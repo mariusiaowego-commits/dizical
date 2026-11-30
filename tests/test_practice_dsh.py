@@ -447,8 +447,8 @@ def test_asset_cache_version_follows_dsh_version(client):
     asset_urls = re.findall(r'/static/practice-dsh-assets/[^"\')\s]+', html)
 
     assert "?v=315" not in html
-    # MRD 3.2.5：票夹删除后少了一处 hero 图引用（21 处）；仪表盘同图仍在。
-    assert len(asset_urls) == 21, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
+    # v3.52：ARQT 档新增一处徽章图引用（22 处）。
+    assert len(asset_urls) == 22, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
     assert [u for u in asset_urls if not u.endswith(f"?v={ver}")] == []
     assert set(re.findall(r"\?v=([A-Za-z0-9._%-]+)", html)) == {ver}
 

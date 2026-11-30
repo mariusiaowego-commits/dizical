@@ -2047,8 +2047,9 @@
       if (dshFrame) dshFrame.addEventListener('load', pushSkinToDsh);
       const want = new URLSearchParams(location.search).get('tab');
       if (want === 'dsh' || want === 'timer') switchTab(want);
+      else switchTab('dsh');   /* 261130：从侧栏进入练习默认落到练习助手（新），老计时页保留 ?tab=timer */
       if (want === 'extra') switchTab('timer');
-      if (want === 'dsh') { setTimeout(fitDshLayout, 60); setTimeout(fitDshLayout, 400); }
+      if (want !== 'timer') { setTimeout(fitDshLayout, 60); setTimeout(fitDshLayout, 400); }
       const videoEl = document.getElementById('videoPreviewEl');
       if (videoEl) {
         videoEl.addEventListener('webkitendfullscreen', function() {
