@@ -2855,9 +2855,11 @@
   /* 计时态：卡片已插入槽内，只留一行（收起标签行） */
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar {
+    /* 计时态固定两行：科目 + BPM / session + 展开箭头。字号在下面收紧，46px 仍放得下。
+       横屏窄槽只有 34px（槽高是几何算出来的），装不下两行 —— 那档在下面的
+       @media (min-width:1024px) 里摊平成一行，不是让第二行被裁。 */
     height: var(--pk-card-exposed-h-run, 46px);
     flex: 0 0 var(--pk-card-exposed-h-run, 46px);
-    /* 计时态固定两行：科目 + BPM / session + 展开箭头。字号在下面收紧，46px 仍放得下。 */
     flex-wrap: nowrap;
     gap: 2px;
     padding: 5px 12px;
@@ -3086,6 +3088,59 @@
   @media (min-width: 1024px) {
     #czTicketStage .pk-card-exposed-bar { gap: 3px !important; padding-top: 6px !important; padding-bottom: 6px !important; }
     #czTicketStage .pk-exposed-tags { height: 26px !important; }
+  }
+  /* 横屏窄槽（票夹 ~260px）计时态只剩 34px 高，装不下 Now Playing 的两行。
+     把两行摊平成一行：状态签 + 科目 + session + BPM（用 order 排回想要的顺序），
+     「本次练习」标签与展开箭头让位 —— session 必须留在屏上，这是这轮的核心需求。 */
+  @media (min-width: 1024px) {
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar {
+      flex-direction: row !important;
+      align-items: center !important;
+      padding-top: 5px !important;
+      padding-bottom: 5px !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-top,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-top,
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bottom,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bottom {
+      display: contents !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-label,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-label { display: none !important; }
+    #czTicketStage .pk-exposed-chip { order: 1; }
+    #czTicketStage .pk-exposed-title { order: 2; }
+    #czTicketStage .pk-np-session { order: 3; }
+    #czTicketStage .pk-np-bpm { order: 4; }
+    #czTicketStage .pk-exposed-expand-hint { order: 5; }
+    /* 摊平成一行后 260px 装五个元素：session 不许缩（宁可科目名截断），
+       其余各降一档字号，才放得下「科目 + session + BPM」都完整。 */
+    /* 选择器要带上计时态限定：上面那几条 `#practiceStage.stage-running ... .pk-exposed-title`
+       特异性更高（两个 id），光写 #czTicketStage 压不住。 */
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-chip,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-chip {
+      font-size: 7.5px !important; padding: 1px 3px !important; flex: 0 0 auto !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title {
+      font-size: 12px !important; flex: 0 1 auto !important; max-width: 60% !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-session,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-session {
+      font-size: 11.5px !important; flex: 0 0 auto !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm {
+      padding: 1px 5px !important; flex: 0 0 auto !important;
+    }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b { font-size: 12px !important; }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm em,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm em { font-size: 7px !important; }
+    #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-expand-hint,
+    #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-expand-hint {
+      font-size: 9px !important; padding: 0 4px !important; flex: 0 0 auto !important;
+    }
   }
   #czTicketStage.is-compact .pk-card-exposed-bar,
   .pk-card-exposed-bar.is-compact,
@@ -7463,8 +7518,9 @@ function selectItem(id, isArchived) {
   cur = all.find(i => i.id === id) || cur || all[0];
   /* 换科目时旧 session 不属于新科目，留着会把上一科的环节名带到新科目上。 */
   const sessionNames = activeSessionList().map(function (s) { return s.name; });
-  if (!content || sessionNames.indexOf(content) < 0) {
-    content = sessionNames.length ? sessionNames[0] : '';
+  /* 只有新科目自己带环节表时才纠正；不带环节表的科目保留用户手输的自定义内容。 */
+  if (!content || (sessionNames.length && sessionNames.indexOf(content) < 0)) {
+    content = sessionNames.length ? sessionNames[0] : (content || '');
   }
   const tempo = resolveSessionTempo(content);
   bpm = tempo.bpm;
