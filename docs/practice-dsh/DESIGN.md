@@ -1,12 +1,14 @@
 # practice-dsh 设计规范（练习助手 · 拟物仪表盘）
 
-> 版本：v3.48 · 2026-11-11 · 对应代码 `src/kid_app/templates/practice-dsh.html`（26243 行，单文件）
+> 版本：v3.54 · 2026-11-22 · 对应代码 `src/kid_app/templates/practice-dsh.html`（单文件）
 > 上一版合并提交：`d7f9f6c`（PR #399，v3.47）· 本版在 `feat/practice-dsh-v3.48` 分支（PR #400），待合并
 > 镜像：`/Users/mt16/dev/uiux-asset-library/design-system/practice-dsh/`
 
 ## 0. 这份文档是什么
 
-`practice-dsh` 是 dizical kid-app 里「练习助手」标签页的完整前端实现 —— 一个**拟物仪表盘 + 展票**界面：左侧是练习票夹（选科目 / 练习内容 / 速度 / 时长），右侧是仪表盘与可组合的卡片横排。
+`practice-dsh` 是 dizical kid-app 里左侧导航「练习」目录下「练习助手NEW」子项（`/practice?tab=dsh`）的完整前端实现 —— 一个**拟物仪表盘 + 展票**界面：左侧是练习票夹（选科目 / 练习内容 / 速度 / 时长），右侧是仪表盘与可组合的卡片横排。
+
+261111 起，practice 页不再用顶部 tab 切换两个练习入口；改为左侧「练习」目录下的两个子项：「练习助手」(`/practice?tab=timer`，旧计时练习页) 与「练习助手NEW」(`/practice?tab=dsh`，本页)。页面顶部只保留皮肤切换按钮。
 
 本文是它的**产品层设计规范**：布局系统、token、组件、动效、交互契约、多视口验收清单。
 品牌层（珊瑚红 / 朱橙 / 苹方 / 圆角 / 间距）以 `dizicute` 为准，见 `DESIGN.md`（仓根）与 `uiux-asset-library/design-system/dizicute/DESIGN.md`。
@@ -136,9 +138,37 @@ body（宿主页）
 
 **不变**：珊瑚 / 朱橙两套皮肤共用；深墨下选中 pill 用珊瑚底 + 页底色字。
 
+**v3.55 Q 卡拟物材质**（`<template id="tpl-Q">` 内定义，不改画布 token）：
+
+| Token | 浅色 | 深墨 | 用途 |
+|---|---|---|---|
+| `--qc-paper` / `--qc-paper-hi` | `#FEFCF7` / `#FFFEFB` | `#262D35` / `#2B323A` | 卡纸面微渐变 |
+| `--qc-edge` | `#CFC9BE` | `#4E5864` | 模切纸边（**唯一外轮廓**） |
+| `--qc-edge-thick` | `#DFDAD1` | `#3A434F` | 卡底 2px 纸厚切面（深墨下切面受光，比纸面亮） |
+| `--qc-frame-line` | `rgba(44,62,80,.13)` | `rgba(222,215,205,.18)` | 8px 内缩印刷框线 |
+| `--qc-note` / `--qc-note-label` | `#FFF4E3` / `#9E4A1A` | `#313A44` / `#FF9E7A` | 老师便签纸 / 标签 |
+| `--qc-note-shadow-near` / `-far` | `rgba(44,62,80,.10)` / `.10` | `rgba(0,0,0,.35)` / `.30` | 便签外投影（挂 `.ctn-wrap`，不挂被 `clip-path` 的便签本体） |
+| `--qc-foot` | `#F5F1E8` | `#1B222A` | 卡底登记带 |
+| `--qc-rule-soft` | `rgba(44,62,80,.07)` | `rgba(222,215,205,.09)` | 正文分组线 / 卡底分隔（低于内印框 `.13`） |
+| `--qc-stamp` / `--qc-stamp-line` | `#A04217` / `rgba(160,66,23,.45)` | `#FF9E7A` / `rgba(255,158,122,.42)` | 印泥速度章 |
+| `--qc-dot` / `--qc-dot-on` | `rgba(44,62,80,.60)` / `#2C3E50` | `rgba(222,215,205,.55)` / `#DED7CD` | 活页孔 / 当前孔 |
+| `--qc-btn-line` | `rgba(44,62,80,.55)` | `rgba(222,215,205,.46)` | 印刷体按钮描边（3.0:1） |
+
+`--qc-edge` 不是随手取色：`#czCanvas` 在 350–393px 宿主宽下会把 440 设计宽整体 `scale(k≈0.79–0.89)`，45° 弧段 1px 边的像素覆盖率只剩 `c≈0.55–0.65`；因此 1× 亮度差必须 ≥40（浅色 50.3、深墨 42.2），才能保证缩后仍 ≥20 / ≥18。`rgba(44,62,80,.60)` 的孔底是 `runContractAudit` D4-2 的下限（0.56 时恰好 3.00:1）。
+
+**v3.56 全站卡片外框 token**（画布 `window.__CZ_TOKENS` 与 `MODULE_SCOPE` 各声明一份，iframe 之间 CSS 变量不跨界）：
+
+| Token | 浅色 | 深墨 | 用途 |
+|---|---|---|---|
+| `--cz-card-radius` | `24px` | `24px` | 七类卡片统一外圆角 |
+| `--cz-card-border` | `#CFC9BE` | `#4E5864` | 卡体 1px 实体外描边 |
+| `--cz-card-shadow` | `0 1px 2px rgba(44,62,80,.10), 0 12px 26px -12px rgba(44,62,80,.28)` | `0 1px 2px rgba(0,0,0,.35), 0 12px 26px -12px rgba(0,0,0,.55)` | 宿主 `.cz-mod` / `.cz-tcard` 唯一外投影 |
+
 ### 4.2 圆角
 
-票卡 18 / 黑条竖 22（横 14，计时态横条 16）/ 面板 24 / 仪表盘外壳 24 / 节拍器卡 28 / 竖条节拍器 22 / 今日时长卡 42 / 老师要求机身 28、叠卡 20 / 抽屉 `18px 0 0 18px` / pill 一律 9999px。
+票卡 18 / 黑条竖 22（横 14，计时态横条 16）/ 面板 24 / 仪表盘外壳 24 / 节拍器卡 28 / 竖条节拍器 22 / 今日时长卡 42（独立打开）/ 老师要求叠卡 24（内层纸面 23、内印线 15、机身不设圆角，由纸边与纸厚切面构成外轮廓）/ 抽屉 `18px 0 0 18px` / pill 一律 9999px。
+
+**v3.56 起嵌入画布（`html.cz-fill`）内所有卡片统一 24px 外圆角**：`.dash` / `.card-wrap` / `.metro-card` / `.console` / `.strip` / `.qc-shell` / `.cz-tcard` 同走 `var(--cz-card-radius, 24px)`，不再有 20/24/28/42 分裂（独立打开的 `tpl-D` 仍保留 42px 机身角）。
 
 ### 4.3 间距
 
@@ -203,7 +233,7 @@ body（宿主页）
 
 ### 5.5 节拍器
 
-- S 竖条 `.strip` 140×468 圆角 22px；feed 档变横条 92px 高 / 圆角 20px。子：`name`、`leds .led` 14px、`nudge` ± 36px、`.bpm` 48/800、`unit`、`go`。
+- S 竖条 `.strip` 140×468 圆角 22px（嵌入画布统一 24px）；feed 档变横条 92px 高 / 圆角 24px。子：`name`、`leds .led` 14px、`nudge` ± 36px、`.bpm` 48/800、`unit`、`go`。
 - B 卡 `.metro-card` 圆角 28px 内边距 `14px 16px 12px`。子：`m-sig-badge`、`led-row .led-bulb` 18px、`m-accent-toggle`、`rotary-knob` **168px**、`dial-outer-ring` 220px、`step-btn` 44px、`bpm-hero-val` 42/900、`primary-toggle-btn`、`timbre-capsule`、`preset-chip`。
 - 长按 ± 必须**加速但能停**：按住自动加速连续加减，松开立即停；长按要抑制浏览器右键菜单（`contextmenu` preventDefault）。
 - 节拍器音色：多音色胶囊（自然生态鼓点 + Nikko 风格），默认音量要响。
@@ -251,7 +281,7 @@ body（宿主页）
 顶栏最右 `#pkVerWrap > button#pkVer + #pkVerPop`：平时只显示 `v3.48`（10px / opacity .5 / tabular-nums）；悬停或点一下弹出 5 行构建信息（版本 / 分支 / 提交 / 构建时间 / 来源 checkout）。
 - **按设备能力分流**：`hover:hover` 设备走 mouseenter/mouseleave（160ms 延时收起），点击不再 toggle；触屏只认点击 —— 触屏 tap 会合成 mouseenter 再 click，共用一个开关会「先开再关」＝永远打不开。
 - 弹层必须按画布宽度夹取（窄屏顶栏换行时 `right:0` 会跑出屏幕）。
-- 数据来自 `/static/build-info.json`（部署打包时落盘，镜像无 `.git`）；版本常量唯一手改点 `DSH_VERSION` `:20169`。
+- 数据来自 `/static/build-info.json`（部署打包时落盘，镜像无 `.git`）；版本常量唯一手改点 `DSH_VERSION`（行号随模板增长漂移，用 `rg -n "DSH_VERSION =" src/kid_app/templates/practice-dsh.html` 定位，当前 `:21016`）。
 
 ---
 
@@ -369,7 +399,7 @@ body（宿主页）
 
 ## 11. 版本与发布
 
-- `DSH_VERSION`（`:20169`）是唯一手改的版本号常量，当前 `v3.48`。
+- `DSH_VERSION`（`:21016`）是唯一手改的版本号常量，当前 `v3.54`。
 - 两处派生值都从 `DSH_VERSION` 自动派生，改版本号只需改模板这一处：
   - `X-Dsh-Build` 响应头 —— `app.py` 的 `dsh_version()` 解析模板常量
   - iframe 的 `?v=` 缓存绕过参数 —— `app.py` 的 `dsh_cache_bust()` 直接透出版本号（`v3.25` → `?v=v3.25`，`quote` 编码）。早期的「只留数字」派生（`v3.24` → `324`）已废弃：`v3.24` / `v3.24-beta` / `v3.2.4` 会撞成同一个 `324`，版本变了缓存不失效。
@@ -409,3 +439,80 @@ body（宿主页）
 - **`C7` + `C18` 科目累计练习记录 Pop-out**：双入口触发（`#pkCardExposedBar` 上部 `#pkExposedStatsTrigger` 与 `panel-foot .c-left` 的 `昨天练了 x.x分` 按钮 `#yesterdaySubjBtn`），共享挂载于 `#canvasBody`（`--cz-band-t` / `--cz-band-h`）的 `#pkSubjectStatsModal`（`width: min(520px, 92vw)`，打开 `280ms cubic-bezier(0.22, 1, 0.36, 1)`，关闭 `200ms cubic-bezier(0.55, 0, 0.86, 0.35)`）。
 - **`C16` 换科目卡片动画**：跨科目切换时执行 `540ms` 双段式换卡动画 —— Phase 1 旧卡上拔退场（`220ms cubic-bezier(0.55, 0, 0.86, 0.35)`，`translateY(-28px -> -68px)`）→ Midpoint 刷新 DOM → Phase 2 新卡从上方落槽回弹停靠在 `-28px` 准备态悬停位（`320ms cubic-bezier(0.16, 1, 0.3, 1)`），不叠加 `0.78s` 折叠延迟。
 - **`C19` 音符节奏与 BPM 全局小弹窗**：`panel-foot .c-right` 显示 `♩=xx ♪=xx`，点击通过 `DizicalPracticeBus` 呼出挂载在 `#canvasBody` 的全局小弹窗 `#pkTempoModal`（`width: min(340px, 90vw)`），内含 `♩ / ♪` 二选一分段胶囊、`40–200` BPM 长按步进器与快捷预设，确认后广播同步 Card A 与 Card B 节拍器。
+
+---
+
+## 13. v3.54 · 结构化练习环节（sessions）与 T 卡重构
+
+### 13.1 数据契约（零 schema 变更）
+- 练习环节存在 `practice_items.content_options`：JSON 数组 `[{name, bpm, note, requirement}]`；历史逗号/换行文本仍可解析。BPM 40–200，note ∈ `♩ / ♪ / ♬`。
+- 历史文本解析 BPM 时先认显式 `♩/♪/♬=nn`（含全角 `＝`，越界值跳过继续找），没有才认速度语境：`速度80` / `72 bpm` / `每分钟80拍` / `速度＝88`。裸数字与 `NN拍` 一律不算——`中音54`、`第48条`、`[1001]`、`第100拍` 都是音名/编号/拍数，取它会把节拍器打错。`80乐段 ♪=90` 仍取 90，不被名称前缀的 80 抢走。前端与后端同一张表，由 `test_frontend_and_backend_extract_bpm_agree` 用 node 对照锁定。
+- 老师要求在 `weekly_assignments.items[]` 内带可选 `sessions`（同上结构）。保存时同步聚合平铺的 `metronome`（`♩=60 / ♪=98`）与 `requirements`，老消费者不用改。
+- API：`GET /config/api/practice/items`、`GET /api/items`、`GET /config/api/assignments`、`GET /config/api/assignments/by-item` 都补 `sessions`；`PUT /config/api/practice/items/{id}/content-options` 接受 `sessions`（纯文本仍兼容）。
+
+### 13.2 速度联动（消灭回落 ♪=80）
+- `selectItem` / session 选择器 / 票夹胶囊都经 `resolveSessionTempo` + `applySessionTempo`：选中环节立即写 `bpm / noteIdx / currentBeatNote`，经 `DizicalPracticeBus.tempo` 与广播同步节拍器、A 卡读数；`buildPracticeLogBody` 直接用这组真值。
+- 用户手动改速度（节奏弹窗）仍以手动值为准；手输自定义内容不套环节速度。
+
+### 13.3 Q 卡（老师要求）
+- 删除 `.qc-item.is-hero`：第一条要求不再提权，层级由环节名承担。
+- 按 `sessions` 分组：环节名 + 速度胶囊 + 该环节要求；无结构化 requirement 时按环节名归属正文，归属失败退回纯编号清单。
+- 归属比对会先剥掉环节名里的速度后缀与引号再比核心名；多环节时只命中 1 个视为对不上，直接退回编号清单，不硬塞「通用要求」。
+- 环节自带 BPM 时不再显示全局「速度」行，避免与环节速度打架。
+- 底栏（进度点 + 上一张/下一张）移进卡内纸面层底部，`margin-top:auto` + 独立浅底 + 顶部分隔线；卡高与兄弟卡一致（`html.cz-fill:not(.cz-feed) .deck-card { height:100% }`）。v3.55 起底栏改满宽登记带，见 §13.5。
+- 圆角描边（v3.54 做法，**v3.55 已废弃**）：曾用 `.deck-card::before` 画全周 1px。该写法在圆角弧段的边带与父级裁剪弧重合，实测四角无边，被 §13.5 的三层结构替代。
+- 翻页动画：`navTo()` 统一按钮 / 指示点 / 拖拽，`isAnimating` 门闩防连点；旧卡飞出 + 下一张抬升 240ms。
+- 历史卡不回落：后端只对每科最新一条回落 sessions；画布 `updateSubjectAssignment` 也只在 `idx === 0` 才用科目预置。否则 1034 的 21 张旧卡会全部显示今天的环节与速度。
+
+### 13.5 Q 卡拟物重做与四角描边根治（v3.55）
+- **根因**：20px 卡角沿 45° 的外缘在 8.28px（`20×(√2−1)`），1px 边带占 8.28–9.28px；宿主 `.cz-mod[data-mod="Q"]` 的 24px 裁弧在 9.94px、旧 `.req-card-chassis` 的 28px 裁弧在 11.60px，两层 `overflow:hidden` 把弧段边带 100% 切掉，只剩直边。手机档还叠加 `.deck-card` 的 `preserve-3d` + `#czCanvas scale(k)` 二次采样，透明 `::before` 弧段 alpha 被吞到 <0.04。
+- **三层结构**：`.deck-card`（位姿/动画，禁 `border`/`overflow`/`preserve-3d`/`container-type`）→ `.qc-shell`（实体 `border:1px solid var(--cz-card-border, var(--qc-edge))`、`border-radius:var(--qc-r)`（v3.56 = 24px）、`padding-bottom:2px` 露出 2px 纸厚、无 `overflow`）→ `.qc-sheet`（`border-radius:calc(var(--qc-r) - 1px)`（23px）、`overflow:hidden`、`container: qcard / inline-size`）→ `.qc-paper-body` + `.deck-footer-bar`。
+- **容器查询**：容器从 `.deck-card` 下沉到 `.qc-sheet`，content-box 变成「卡宽 − 2px」，断点由 468/348 重标为 480/380（556 档不触发、440/408 中档、368 紧凑档）。
+- **内印线**：`.qc-paper-body::before` 8px 内缩印刷框，底边开口由登记带上沿收口；无底栏时 `:only-child` 四边闭合。它离任何祖先裁剪边界 ≥8px，是描边的第二道保险。
+- **宿主摘壳（v3.55）→ 统一宿主（v3.56）**：v3.55 曾把 `.cz-mod[data-mod="Q"]` 的圆角/投影/裁剪全摘掉；v3.56 改为**全部 `.cz-mod` 统一** `border-radius: var(--cz-card-radius); box-shadow: var(--cz-card-shadow); overflow: visible`，所有 `> iframe` 一律 `border-radius: 0`，Q 不再有特例。`sizeBox()` 对全部模块写 `overflow: visible`；`cz-fill` 下 `.stage-frame`/`.req-card-chassis` 依旧不裁剪。
+- **补 `--font-mono`**：`tpl-Q` 的 `:root` 原本没有这个 token（它在 `tpl-D` 里才有），模板内 5 处 `font-family: var(--font-mono)` 一直静默退化成无衬线，日期/时长/速度数字全成了比例字。v3.55 补上同值定义。
+- **日期排版**：宿主 `html.cz-fill .card-date-badge { font-size:14px !important; font-weight:500 !important }` 会把卡头 11.5px/700 等宽日期整段压掉，现收窄为 `html.cz-fill:not(.cz-qcard)`。
+- **活页孔命中垫**：6px 孔配 12×28 命中垫，孔距 10px → 节距 16px，相邻垫留 4px 空档（原 16px 垫在 12px 节距下重叠 4px，点第 N 颗会落到第 N+1 颗）。
+- **跨张点选**：指示点可一次跳 2–6 张，而抛飞动画只抬 `current±1` 的邻居卡，跨张时改为直接换内容，避免 240ms 内先抬错卡。
+- **叠卡 2D**：静态顶卡 `transform:none`，底层卡 `translateY + scale`，翻页/拖拽只用 2D；`perspective:none`。去掉 GPU 合成层后 1px 边与文字不再被 canvas 二次采样发虚。
+- **部件**：速度章 `-1.5°` 绕中心朱橙单线框（去掉 5% wash 内框）；「最新」墨灰细印框；`.qc-idx` 去灰底改页边压印序号；便签直裁 + 撕口 `clip-path` + `-0.4°`；卡底登记带满宽 `--qc-foot`，dots 改活页孔（`::before` 12×28 命中垫），`>7` 张只渲染以当前卡为中心的 7 个点。
+- **便签投影**：`filter: drop-shadow` 与 `clip-path` 不能挂在同一元素（裁剪会把投影裁成 0 像素），所以旋转、外投影与 `margin` 上移到 `.ctn-wrap`，内层 `.card-teacher-note` 只留撕口裁剪与纸色。深墨投影用纯黑（纸面比便签暗，浅蓝灰会变成亮边）。
+- **验收**（8765 + Playwright，`deviceScaleFactor=2`）：440/375/1133 三档 × 浅色/深墨，四角 45° 亮度差浅色 37.8–52.5、深墨 37.7–49.0；翻页/回弹后不变；底栏底边 = 纸面底边；1133 档 A/Q/R 等高 744。
+
+### 13.6 全站卡片统一外框 + 补充说明结构化（v3.56）
+- **四条规则**：① 外阴影只挂宿主 `.cz-mod`（原生 T 卡挂 `.cz-tcard`）；② 卡体 1px 描边挂卡根（`.dash` / `.qc-shell` / `.console` / `.metro-card` / `.card-wrap` / `.strip` / `.cz-tcard`）；③ 全站 24px（`--cz-card-radius`）；④ 所有宿主 `> iframe { border-radius: 0 }`、`overflow: visible`，永不裁弧。
+- **轨道呼吸带**：`.cz-rail` padding-bottom `12px → 18px`、`.cz-combo` padding `0 → 2px 4px 18px`，避免 `.pk-stage-wrap { overflow-x: auto }` 把 `overflow-y` 强制成 `auto` 后把贴底阴影切平；1133 档 A/Q/R 仍严格 744 等高。
+- **Q 卡去双影**：`html.cz-fill .qc-shell { box-shadow: none }`，背景叠卡同样零外影；整叠卡只由宿主承担一道投影，`cz-feed` 下 `.deck-card` 的 14px 底 margin 清零。
+- **量高不能算裁切内容**：`measureCardContent()` 的内容扫描新增 `visibleBottom()`，被祖先 `overflow: hidden/auto/scroll/clip` 藏住的子节点按裁切盒底边截断。此前折叠「补充说明」的隐藏文字把 440 档 Q 卡量成 822px（真实卡体 738.8px），宿主阴影落到卡体下方 83px，形成用户截图里的「圆角下面还有一层影」。修复后宿主 739px ≈ 卡体 738.8px。
+- **补充说明结构化**：`formatNoteBlocks()` 把 `- ` 条目切成 `<ul class="ctn-list">`（2 空格以上缩进 → `li.is-sub`），句末粘连的短标题（≤24 字、不含标点）拆成 `<h4 class="ctn-section">`，首段无标题无缩进 → `<p class="ctn-lead">`；折叠态仍只露 2 行 + 「展开全文」。
+- **解析边界**：没有 `- ` 条目的多行备注按 `\n` 还原成 `.ctn-line`（真实库多数备注是 2–3 行普通说明，不能被压成一段或拆出悬空标题）；尾标题只在后面仍有条目时提取；行首 `- ` 记作 bullet，首条不会退化成 `ctn-lead`；`第3 - 4小节` 这类数字区间不拆。
+- **feed 展开重测**：切换 `is-open` 后调 `pokeFeedReflow()`；Q 卡量高以 `.qc-shell` 实测高为准，同时写 iframe `height` / `min-height` / `flex-basis`——只改 height 会被循环里遗留的 `flex-basis: 1414px` 盖回去。实测折叠 739 / 展开 854（shell 853.3）/ 收起 739。
+- **验收**（8765 + Playwright，`deviceScaleFactor=2`）：
+  - Computed style：浅/深墨 × 1133/440 × combo 6/5/4 + 自定义 D 共 8 组，宿主 radius 24px、shadow 等于 token、overflow visible；卡根 `1px solid` 且色值正确；iframe radius 0px。
+  - 像素：A/Q/R 四角 45° 亮度差浅色 18.6–53.5（A 底缘为 `#E8E5E0`，按 ≥16 判）、深墨 36.4–47.8；A/Q/R 底影在 `y1+4/+6/+8` 三点完全同为 `ΔY 19.4/16.6/14.1`（浅）、`6.9/5.9/4.9`（深墨）；Q 与 R 底角外三角差 0.0（无第二道影）。
+
+### 13.7 补充说明覆盖式展开 + 票夹手机字号（v3.57）
+- **竖排 feed**：`.ctn-wrap` 高度锁死折叠值（注入的 `height:auto !important` 规则排除 `.is-expanded`），便签转 `position:absolute; bottom:0` 向上长，卡高与宿主 iframe 高度不变；目标高 `min(内容高, min(距纸面顶 −48, 320))`，正文区 `flex:1 1 auto`，落定后 `overflow-y:auto` 内部滚动。
+- **横排 1133**：卡高固定，便签走 in-flow `height`，目标高 `min(内容高, max(120, min(260, 纸面高 −120)))`，`.card-req-body` 收缩（`min-height:96px`），不遮挡仍可滚动的正文。
+- **动效**：竖横两档统一过渡 `height`——展开 240ms `cubic-bezier(.22,1,.36,1)`、收起 180ms `cubic-bezier(.4,0,1,1)`；`prefers-reduced-motion` 瞬时落定；`dataset.seq` 令牌丢弃过期回调，`transitionend` + 超时兜底收口，不监听 `transitioncancel`（连点中断时它的异步派发会误命中新监听导致瞬跳）。收起半途重开按 `wrap.dataset.collapsedH` 的稳定折叠高算锁高与可用空间，避免把半途高度写回 `wrap`。
+- **视觉**：便签是压在纸上的实物，边界保持硬线——1px 内棕线（`inset 0 1px 0`）+ 收紧的上投影；不做自身渐隐（6px 遮不住 24.75px 行高，反而把纸边糊掉）。标签与「收起」随面板上移，整条 `.ctn-head` 可点，粗指针下 44px。
+- **票夹手机档**：画布宽 ≤480px 时标题 18 / 条目名 16 / 副行 13 / 环节 pill 13.5（36 高）/ 徽标 12.5（30 高）/ 分类 pill 12.5（32 高）/ 归档展开按钮 14（44 高）；1133 档保持 16/14/12/12/11.5。
+- **验收**（8765 + Playwright，DSF=2）：440 折叠 103.8 → 展开 321.9（wrap 锁 103.9，卡高 714.1→714.2，body 270/756 内滚）→ 收起 103.8；1133 卡高 744 不变、展开 261.9、不遮挡；票夹 390 视口 324×720、无横向溢出。
+
+### 13.4 T 卡（今日时间轴）
+- 删除内嵌 D 卡 iframe 与 R 迷你卡拼接；改为原生 DOM Day Rail：头部小标签「今日时间轴 + 日期」、44px 总时长 + 段数、中部刻度轨、底部「最近 HH:MM」+「查看记录明细」。
+- **块高就是真实时长**：`height = max(2, dur / (win.end - win.start) × 0.92H)`。实测 20/8/45/12 分 → 13.8 / 5.5 / 31.1 / 8.3px，45 分 vs 8 分 = 5.65:1（真值 5.625）。位置只由开始时间决定；2px 地板只保证细线可见，**不参与下推**（抬高的底边会把后续段依次挤下去，11 段可累积漂移 38px）。真实时间重叠时两条叠画，不再移位。
+- 没有 `started_at` 的记录（真实库 22 条）不参与刻度与窗口，列表形态里以 `—` 出现在末尾；不再用 06:00 或上一段末尾顶上。
+- 刻度窗口：非空态取「首段 −30 分 ~ 末段 +30 分」并贴整 30 分，最小 4 小时；空态才用 06:00–22:00。23:00 后的练习把 `start` 往前推，刻度闭合在 00–24，不出现次日 01/02。
+- 刻度：起点对齐整点，步长按 `H × 0.92 / 30px` 计算（`tRailStep`），11px mono；1133×744 实测 08–20 共 13 格、间距 43px。
+- 标签在块右侧「科目 + 环节」；按块中心放，撞标签时下移 ≤18px，超过就隐藏文字交给 `title`；右列时长仅最长一段用朱橙（`is-long`）。
+- 窄档（轨高 < 200 或轨宽 < 240）不画轴，切 `.cz-t-rows` 紧凑列表：`HH:MM + 科目 + 环节 + 时长`，行高 27.8px；440×956 实测 4 行 `scrollHeight = clientHeight = 119`，不内滚。
+- 「现在」游标：当前时刻落在窗口内时画珊瑚虚线 + 6px 点 + 「现在 HH:MM」，空态同样出现。日期与当前分钟统一走 `cstParts()`（`Intl.DateTimeFormat` + `Asia/Shanghai`），设备不在 +8 也不会与记录时间错一天。
+- 空态：满刻度 + 居中两句「今天还没有练习 / 从常练科目开始」，不重复段数。
+- 对比度：浅色块 `#DCD6CB` on `#FFFDFB` = 1.42:1；深墨块 `#2F3742` on `#232931` = 1.22:1，加 `inset 0 0 0 1px rgba(222,215,205,.14)` 后 1.43:1。最长段浅色 `rgba(255,87,34,.08)`、深墨 `rgba(255,87,34,.16)` + `rgba(255,158,122,.45)` 内描边（skin 规则需单独提权，否则被 `:root[data-skin="ink"] .cz-t-bar` 盖掉）。
+- 触控：底部按钮 `min-height: 44px`；文案去掉 U+2197，iOS Safari 会把它渲染成彩色 emoji。
+- 数据从票夹抽屉真节点反读（`pkRecords` / `.pk-drawer-item` / A 卡 iframe 内的 `todayTotal`），`applyDayToModules` 后 `refreshTCard` 同步重绘；总量按秒级口径，`<60s` 显示「N 秒」。
+- 总量解析统一认「1 小时 25 分 / 25分 / 45秒」，不再只抓最后一段数字（否则 85 分钟会显示成 25 分）。
+- 不再展示「目标 N 分」进度条：票卡侧没有可靠的目标节点（`pkCollapsedProgressVal` 已删除），写死 10 分钟属于编数。
+- 卡高锁到票卡高 H（与 A/B/Q 一致），宽档轨道不内部滚动（`overflow:hidden`），只有窄档列表允许纵向滚动；窄档 feed 下保持整卡，不再 `display:contents` 拆成 D/R。
+- 尺寸变化后重绘：`applyComboSizes` / `applyComboSizesNarrow` / `sizeLooseTCards` 锁完高都调 `refreshTCard`，否则块还停在默认 180px 轨高算出的位置。

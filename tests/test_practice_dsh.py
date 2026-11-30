@@ -24,18 +24,45 @@ def client(monkeypatch):
     return TestClient(app)
 
 
-def test_practice_page_has_two_tabs(client):
-    """dad 261102 拍板：快速补录整页删除，只剩计时练习 / 练习助手两个 Tab."""
+def test_practice_page_has_no_top_tab_row(client):
+    """261111 dad 拍板：两个练习入口移出顶部 tab，改为左侧「练习」目录下的子项。"""
     resp = client.get("/practice")
     assert resp.status_code == 200
     html = resp.text
 
-    assert "计时练习" in html
-    assert "练习助手" in html
+    # 顶部不再有 tab 按钮
+    assert "计时练习" not in html
+    assert "practice-tab-row" not in html
+    assert "theme-toggle-btn" not in html
+    assert "sidebarSkinToggle" in html
+    assert "v4-tab-header" not in html
+    assert "tab-btn" not in html
+    # 面板与切页逻辑仍在
+    assert 'id="tabTimer"' in html
+    assert 'id="tabDsh"' in html
     assert "快速补录" not in html
     assert "tabExtra" not in html
-    assert 'class="tab-btn practice-dsh-tab"' in html or "practice-dsh-tab" in html
-    assert "switchTab('dsh')" in html or 'switchTab("dsh")' in html
+    # 面板切换由 ?tab= 参数驱动，不再有 onclick 按钮
+    assert "switchTab(want)" in html
+
+
+def test_skin_toggle_only_on_practice_page(client):
+    """皮肤按钮只在 practice 页渲染（ink 样式只在该页），其它页 footer 不出现死按钮。"""
+    assert "sidebarSkinToggle" not in client.get("/prepare").text
+    assert "sidebarSkinToggle" not in client.get("/report").text
+
+
+def test_sidebar_practice_has_two_subitems(client):
+    """左侧「练习」目录下有「练习助手」/「练习助手NEW」两个子项，且当前子项高亮。"""
+    html = client.get("/practice?tab=dsh").text
+    assert 'href="/practice?tab=timer"' in html
+    assert 'href="/practice?tab=dsh"' in html
+    assert "练习助手" in html
+    assert "练习助手NEW" in html
+    assert 'class="sidebar-subitem active"' in html
+
+    timer_html = client.get("/practice?tab=timer").text
+    assert 'href="/practice?tab=timer" class="sidebar-subitem active"' in timer_html
 
 
 def test_practice_page_embeds_practice_dsh_iframe(client):
@@ -100,6 +127,25 @@ def test_practice_dsh_structure_and_contracts():
 
     # 科目列表走真实接口。打卡 payload 仍在页面外的 practice 壳，不在这份画布模板里。
     assert "fetch('/api/items')" in html, "必须接入 GET /api/items"
+
+
+def test_practice_dsh_tcard_is_day_rail_not_plain_list():
+    """T 卡 = 今日时间轴：刻度轨 + 按真实时间落块，块高就是真实时长。"""
+    html = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    assert 'data-t-rail' in html, "T 卡必须有刻度轨容器"
+    assert "'<div class=\"cz-t-axis\"></div>'" in html, "刻度轨必须画时间轴虚线"
+    assert "cz-t-tick" in html and "cz-t-bar" in html, "必须有刻度与时长条"
+    assert "tRailWindow" in html and "tClockMin" in html, "块的纵坐标必须由真实开始时间换算"
+    # 诚实块高：高度 = 时长 / 窗口跨度 × 可用高度，只留 2px 可见地板；
+    # 旧实现的 28px 地板会把 45 分和 8 分画成一样高。
+    assert "(it.dur, 0) / span * usable" in html, "块高必须与真实时长成正比"
+    assert "Math.max(2," in html, "只允许 2px 可见地板"
+    # 地板不能参与下推：抬高的底边会把后续段依次往下挤，累积漂移十几分钟。
+    assert "prevBottom" not in html, "块位置不得因可见地板被下推"
+    # 窄卡 / 矮轨不假装是图表：切紧凑列表，但仍然给真实 HH:MM。
+    assert "H < 200 || W < 240" in html and "cz-t-rows" in html, "窄档必须有列表形态"
+    assert "untimed" in html, "没有 started_at 的记录不能顶到 06:00"
+    assert 'data-t-list' not in html, "旧的平铺列表结构必须移除"
 
 
 def test_run_state_keeps_prep_ticket_width():
@@ -177,7 +223,7 @@ def test_stage_duration_reads_mysql_json_string(client, monkeypatch):
     monkeypatch.setattr(
         config_routes.db,
         "get_practice_items",
-        lambda: [{"item_id": 1350, "name": "春耕曲"}],
+        lambda **kwargs: [{"item_id": 1350, "name": "春耕曲"}],
     )
 
     resp = client.get("/config/api/assignments?weeks=24&item=1350")
@@ -459,3 +505,252 @@ def test_asset_cache_version_negative_control(client, monkeypatch, tmp_path):
     html = client.get("/practice-dsh").text
     assert "?v=315" not in html
     assert set(re.findall(r"\?v=([A-Za-z0-9._%-]+)", html)) == {"v9.99"}
+
+
+def _q_template_src() -> str:
+    """Q 卡内联模板（tpl-Q）的 HTML/CSS 源，用于静态结构契约断言。"""
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    return src[src.index('<template id="tpl-Q">'):src.index("</template>", src.index('<template id="tpl-Q">'))]
+
+
+def test_qcard_edge_is_painted_by_shell_border_not_pseudo_element():
+    """261122 四角缺边根因：描边曾被挂在与裁剪弧重合的 ::before 上。
+
+    现在外轮廓必须由 .qc-shell 的实体 1px border 承担（不被祖先裁剪），
+    内层 .qc-sheet 只负责内容裁剪，且 ::before 不再画 1px 全周描边。
+    """
+    tpl = _q_template_src()
+    shell = re.search(r"\.qc-shell\s*\{(.*?)\}", tpl, re.S).group(1)
+    sheet = re.search(r"\.qc-sheet\s*\{(.*?)\}", tpl, re.S).group(1)
+
+    assert "border: 1px solid var(--cz-card-border, var(--qc-edge));" in shell
+    assert "border-radius: var(--qc-r, 24px);" in shell
+    assert "overflow: hidden" not in shell, "纸壳层不许裁剪，否则 45° 弧段描边会被吃回"
+    assert "border-radius: calc(var(--qc-r, 24px) - 1px);" in sheet
+    assert "overflow: hidden;" in sheet
+    assert "container-name: qcard;" in sheet, "容器查询必须下沉到纸面层"
+
+    deck = re.search(r"\.deck-card\s*\{(.*?)\}", tpl, re.S).group(1)
+    assert "overflow: hidden" not in deck
+    assert "preserve-3d" not in deck
+    assert "backface-visibility" not in deck
+    assert "container-type" not in deck
+    assert ".deck-card::before" not in tpl, "旧的全周 1px 伪元素描边必须删干净"
+
+
+def test_all_card_hosts_share_one_frame_and_never_clip():
+    """全站卡片统一外框：圆角 + 落影挂宿主 .cz-mod，1px 描边挂卡本体。
+
+    宿主一旦带圆角裁剪，就会把卡内 1px 弧段整条切掉（PR #411 的回归点），
+    所以 iframe 必须 border-radius: 0，模块盒必须 overflow: visible。
+    """
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    m = re.search(r"'\.cz-mod \{([^']*)\}'", src)
+    assert m, "缺宿主 .cz-mod 规则"
+    rule = m.group(1)
+    assert "border-radius: var(--cz-card-radius, 24px)" in rule
+    assert "box-shadow: var(--cz-card-shadow)" in rule
+    assert "overflow: visible !important" in rule
+    assert "'.cz-mod > iframe { display: block; border: 0; border-radius: 0 !important;" in src
+    assert "'.cz-mod[data-mod=\"Q\"] {" not in src, "Q 不再有摘壳特例，统一走 .cz-mod"
+    assert "el.style.overflow = 'visible';" in src, "sizeBox 必须对全部模块放行 overflow: visible"
+
+
+def test_qcard_feed_stack_uses_2d_transforms():
+    """静态顶卡不写 transform；叠卡只用 2D，避免 GPU 层被 canvas scale(k) 二次采样。"""
+    tpl = _q_template_src()
+    assert "card.style.transform = stackOffset === 0 ? 'none'" in tpl
+    assert "translate3d(" not in tpl, "Q 卡内不许再出现 translate3d()"
+    assert "perspective: none;" in tpl
+
+
+def test_card_measure_ignores_content_hidden_by_clipping_ancestor():
+    """折叠说明的隐藏文字不能计入卡高。
+
+    440 档折叠态 .ctn-body 用 overflow:hidden 裁字，子节点 rect 仍会伸出 80+px；
+    按它量高会把宿主撑高，统一外框的落影就飘到卡体下方（用户截图里的第二道影）。
+    """
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    assert "function visibleBottom(el, bottom)" in src
+    assert "visibleBottom(el, r.bottom - origin" in src
+    assert "oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'clip'" in src
+
+
+def test_teacher_note_body_renders_structured_blocks():
+    """补充说明要按条目/子条目/短标题结构化渲染，不再是一坨纯文本。"""
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    assert "function formatNoteBlocks(raw)" in src
+    assert "function splitNoteSegments(text)" in src
+    assert "function takeTrailingHeading(text)" in src
+    assert "ctn-lead" in src and "ctn-list" in src and "ctn-section" in src
+    assert "li${seg.sub ? ' class=\"is-sub\"' : ''}" in src
+
+
+def _frontend_note_parser_block() -> str:
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    start = src.index("    function splitNoteSegments(text)")
+    return src[start:src.index("    function formatTeacherNote", start)]
+
+
+def test_note_parser_keeps_plain_multiline_notes_intact():
+    """真实库多数备注是多行普通说明，没有「- 」条目，不能被拆成悬空标题或丢换行。"""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不可用，跳过补充说明解析器行为测试")
+    cases = [
+        "注意：呼吸有速度和力度的区别\n口风：要从镜子里看到吹孔1/3\n下周三首考级曲都要检查",
+        "“▼” 顿音，更短的吐音\n“¯” 保持音连吐\n“>” 重音，更响的吐音",
+        "- 先练基本功\n- 再练第三段",
+        "第3 - 4小节要连着吹",
+        "- 主条\n   - 子条",
+        # #80 (2026-08-16)：换行分隔的普通条目，句末短句不是标题
+        "- 要贴在对着镜子吹的时候能看见一个细条。垂直于吹孔位置贴\n- 看两张照片，正确的口风吹高音需要用力。",
+        # 2026-11-21 春耕曲老师要求原文（curl /config/api/assignments 取回）
+        "下周检查吐音基本功今天怎么练- 开吹前先问自己：今天要练什么？最想把哪一段吹好？"
+        "- 先吹基本功。刚吹完时脑子最清楚、力气最足，马上练最想练好的地方。"
+        "- 打五角星的地方，要把最多时间和最好力气留给它们：  - 《小看戏》第一段、第三段（第三段要背下来）"
+        "  - 《春耕曲》第三段（最难，还在加速）练习顺序- 基本功 → 《小看戏》第三段（时间给最多）"
+        "→ 《小看戏》第一段（其他段先不吹）→ 《春耕曲》第三段。- 别等吹了二三十分钟、人累了脑子糊涂了，才去练最难的。"
+        "《春耕曲》每天这样练（不用加时间）- 第三段专心吹 5 分钟。- 再挑另一段吹 2 分钟，每天换着搭。"
+        "不要这样做- 不要每天把所有曲子、每一段都吹一遍。- 认真记练习记录，老师会看记录。",
+    ]
+    driver = (
+        "const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')"
+        ".replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
+        + _frontend_note_parser_block()
+        + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+        "\nprocess.stdout.write(JSON.stringify(cases.map(formatNoteBlocks)));"
+    )
+    out = subprocess.run(
+        [node, "-e", driver], input=json.dumps(cases), text=True,
+        capture_output=True, check=True, timeout=30,
+    ).stdout
+    htmls = json.loads(out)
+
+    for idx in (0, 1):
+        assert htmls[idx].count('class="ctn-line"') == 3, htmls[idx]
+        assert "ctn-section" not in htmls[idx] and "ctn-list" not in htmls[idx]
+    assert htmls[2].count("<li") == 2 and "ctn-lead" not in htmls[2]
+    assert htmls[3].count('class="ctn-line"') == 1 and "<li" not in htmls[3]
+    assert 'class="is-sub"' in htmls[4]
+    assert "ctn-section" not in htmls[5]
+    assert "ctn-lead" not in htmls[5]
+    assert htmls[5].count("<li") == 2
+    assert "ctn-lead" in htmls[6]
+    assert '<h4 class="ctn-section">练习顺序</h4>' in htmls[6]
+    assert '<h4 class="ctn-section">《春耕曲》每天这样练（不用加时间）</h4>' in htmls[6]
+    assert '<h4 class="ctn-section">不要这样做</h4>' in htmls[6]
+
+
+def test_unified_frame_followups_from_agy_review():
+    """agy 复审的 4 条 P1/2 条 P2：S 卡圆角、T 卡裁剪、展开重测、空态内印线、mini 卡双影。"""
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    strip_rule = re.search(r"'html\.cz-fill\.cz-feed \.strip \{([^']*)\}'", src).group(1)
+    assert "border-radius: var(--cz-card-radius, 24px) !important" in strip_rule
+    assert "el.classList.contains('cz-tcard')) ? 'hidden' : 'visible'" in src
+    assert "wrap.classList.add('is-expanded')" in src
+    assert "wrap.style.height = baseH + 'px';" in src
+    assert "const baseH = note.classList.contains('is-open') ? +(wrap.dataset.collapsedH || startH) : startH;" in src
+    assert "const overlay = wrap.classList.contains('is-expanded') || (feed && room >= 180);" in src
+    assert "const open = note.dataset.open !== '1';" in src
+    assert "transitioncancel" not in src
+    assert "note.__noteTimer = setTimeout(settle" in src
+    assert "if (feed && !overlay) { requestAnimationFrame(pokeFeedReflow); }" in src
+    assert "if (w === noteResetW && feed === noteResetFeed) { return; }" in src
+    assert "border-radius: calc(var(--qc-r, 24px) - 9px);\n    inset: 8px;" in src
+    assert "0 12px 28px rgba(0,0,0,0.30)" not in src
+    assert "'.cz-mod > iframe { border-radius: 0 !important; }'" in src
+    assert "f.style.setProperty('flex', '0 0 ' + h + 'px', 'important');" in src
+    assert "if (shellH > 40) { h = Math.min(hCap, shellH); }" in src
+
+
+def test_teacher_note_toggle_behaviour():
+    """展开/收起的行为契约：浮层锁高、短卡回退可滚、连点方向、丢 transitionend 兜底。"""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不可用，跳过补充说明展开行为测试")
+    src = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    start = src.index("function toggleTeacherNote(note)")
+    end = src.index("/* 正文可滚动提示", start)
+    fn = src[start:end]
+    driver = (
+        "class CL{constructor(){this.s=new Set();}"
+        "add(...a){a.forEach(x=>this.s.add(x));}"
+        "remove(...a){a.forEach(x=>this.s.delete(x));}"
+        "contains(c){return this.s.has(c);}"
+        "toggle(c,f){const on=f===undefined?!this.s.has(c):!!f;on?this.s.add(c):this.s.delete(c);return on;}}\n"
+        "function el(o){const e={classList:new CL(),style:{},dataset:{},offsetHeight:100,offsetTop:300,"
+        "clientHeight:400,scrollHeight:300,scrollTop:0,__noteTimer:0,listeners:{},attrs:{}};"
+        "e.addEventListener=function(t,f){(this.listeners[t]=this.listeners[t]||[]).push(f);};"
+        "e.removeEventListener=function(t,f){this.listeners[t]=(this.listeners[t]||[]).filter(x=>x!==f);};"
+        "e.fire=function(t,ev){(this.listeners[t]||[]).slice().forEach(f=>f(ev));};"
+        "e.q={};e.querySelector=function(s){return this.q[s]||null;};"
+        "e.setAttribute=function(k,v){this.attrs[k]=v;};"
+        "Object.assign(e,o||{});return e;}\n"
+        "let FEED=true, REDUCED=false, reflow=0;\n"
+        "const toggle=new Function('isFeedDeck','pokeFeedReflow','window','requestAnimationFrame',"
+        + json.dumps(fn + "\nreturn toggleTeacherNote;")
+        + ")(()=>FEED,()=>{reflow++;},"
+        "{matchMedia:()=>({matches:REDUCED})},(f)=>f());\n"
+        "function setup(o){o=o||{};const wrap=el({offsetTop:o.top==null?300:o.top,offsetHeight:100});"
+        "const body=el({scrollHeight:o.scroll==null?400:o.scroll,clientHeight:60,scrollTop:80});"
+        "const btn=el();btn.textContent='展开全文';btn.setAttribute=function(k,v){this.attrs[k]=v;};"
+        "const head=el({offsetHeight:30});const paper=el({clientHeight:o.paperH==null?640:o.paperH});"
+        "const note=el({offsetHeight:100});"
+        "Object.defineProperty(note,'offsetHeight',{get(){"
+        "return this.__h!=null?this.__h:(parseFloat(this.style.height)||100);}});"
+        "note.q={'.ctn-body':body,'.ctn-toggle':btn,'.ctn-head':head};"
+        "note.parentElement=wrap;note.closest=()=>paper;wrap.querySelector=()=>note;"
+        "return {wrap,body,btn,head,paper,note};}\n"
+        "const out={};\n"
+        "FEED=true;REDUCED=false;let a=setup({});toggle(a.note);"
+        "out.open={h:a.note.style.height,wrapH:a.wrap.style.height,expanded:a.wrap.classList.contains('is-expanded'),"
+        "openCls:a.note.classList.contains('is-open'),btn:a.btn.textContent,aria:a.btn.attrs['aria-expanded']};"
+        "a.note.fire('transitionend',{propertyName:'height'});"
+        "out.openSettled={scrollable:a.note.classList.contains('is-scrollable'),timer:a.note.__noteTimer};"
+        "toggle(a.note);out.closing={openFlag:a.note.dataset.open,closing:a.note.classList.contains('is-closing'),btn:a.btn.textContent};"
+        "toggle(a.note);out.reopen={openFlag:a.note.dataset.open,openCls:a.note.classList.contains('is-open'),"
+        "h:a.note.style.height,btn:a.btn.textContent};"
+        "out.listeners=(a.note.listeners['transitionend']||[]).length;"
+        "out.cancelBound=(a.note.listeners['transitioncancel']||[]).length;\n"
+        "let d=setup({top:180});toggle(d.note);d.note.fire('transitionend',{propertyName:'height'});"
+        "toggle(d.note);d.note.__h=190;toggle(d.note);"
+        "out.midReopen={wrapH:d.wrap.style.height,h:d.note.style.height,"
+        "closing:d.note.classList.contains('is-closing'),openCls:d.note.classList.contains('is-open')};\n"
+        "reflow=0;let b=setup({top:20});toggle(b.note);"
+        "out.short={h:b.note.style.height,expanded:b.wrap.classList.contains('is-expanded'),wrapH:b.wrap.style.height||''};"
+        "b.note.fire('transitionend',{propertyName:'height'});"
+        "out.shortSettled={scrollable:b.note.classList.contains('is-scrollable'),reflow};\n"
+        "REDUCED=true;let c=setup({});toggle(c.note);"
+        "out.reduced={scrollable:c.note.classList.contains('is-scrollable'),timer:c.note.__noteTimer,h:c.note.style.height};\n"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    proc = subprocess.run(
+        [node, "-e", driver], text=True, capture_output=True, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = proc.stdout
+    res = json.loads(out)
+    assert res["open"]["h"] == "320px", res
+    assert res["open"]["wrapH"] == "100px", res
+    assert res["open"]["expanded"] and res["open"]["openCls"], res
+    assert res["open"]["btn"] == "收起" and res["open"]["aria"] == "true", res
+    assert res["openSettled"] == {"scrollable": True, "timer": 0}, res
+    assert res["closing"]["openFlag"] == "0" and res["closing"]["closing"], res
+    assert res["reopen"]["openFlag"] == "1" and res["reopen"]["openCls"], res
+    assert res["reopen"]["h"] == "320px", res
+    assert res["listeners"] == 1, res
+    assert res["cancelBound"] == 0, res
+    assert res["midReopen"]["wrapH"] == "100px", res
+    assert res["midReopen"]["h"] == "232px", res
+    assert res["midReopen"]["openCls"] and not res["midReopen"]["closing"], res
+    assert res["short"]["h"] == "260px" and not res["short"]["expanded"], res
+    assert res["short"]["wrapH"] == "", res
+    assert res["shortSettled"]["scrollable"] is True and res["shortSettled"]["reflow"] >= 1, res
+    assert res["reduced"]["scrollable"] is True and res["reduced"]["timer"] == 0, res
