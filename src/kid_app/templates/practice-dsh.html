@@ -441,17 +441,12 @@
     /* ── 261130 练习助手「Now Playing 露出条 / 展开卡」token ──
        新卡片的字号与几何只在这里改；选择器里不再写字面量。
        两态各一套：准备态更宽松，计时态窄条（34–96px）内收一档。 */
-    --pk-np-title-size: clamp(16px, 2.2cqw, 19px);
-    --pk-np-bpm-size: 16px;
-    --pk-np-bpm-unit: 8.5px;
-    --pk-np-bpm-sym: 12px;
-    --pk-np-title-run: 15.5px;
-    --pk-np-bpm-run: 14px;
-    --pk-np-bpm-unit-run: 7.5px;
-    /* 露出条里三个「小字」也是 token：状态签 / 操作提示 / session 胶囊 */
-    --pk-chip-size: 10px;
-    --pk-hint-size: 10.5px;
-    --pk-tag-size: 12px;
+    /* 261201 R4：卡面只剩一行「科目 + 换一首」，字号抬到 20–22px；
+       速度胶囊收回屏幕右下角，卡面不再出现 BPM 字样。 */
+    --pk-np-title-size: clamp(20px, 3.6cqw, 23px);
+    --pk-np-title-run: 17px;
+    --pk-hint-size: 13.5px;
+    --dash-chip-size: 15px;
     /* 261201 卡片内仍写死的质感面：深色圆钮 / 遮罩艺术图 / 刻度尺未来刻度 */
     --pk-key-hi: #2A3036;
     --pk-key-lo: #101316;
@@ -2864,8 +2859,8 @@
     flex-wrap: nowrap;
     justify-content: center;
     gap: 0;
-    /* 261201 R3：顶部 28px 留给折耳（26px）+ 2px 缝；底部 20px 是槽口前唇的让位红线 */
-    padding: 28px 12px 20px;
+    /* 261201 R4：折耳与 session 标签行都撤了，卡面只留一行「科目 + 换一首」 */
+    padding: 12px 14px;
     background: linear-gradient(180deg, var(--dash-surface-soft) 0%, var(--dash-surface-2) 52%, var(--dash-shell-lo) 120%);
     border-radius: 12px 12px 0 0;
     border-bottom: none;
@@ -2875,79 +2870,32 @@
     overflow: hidden;
     transition: height 0.46s cubic-bezier(0.22, 0.9, 0.26, 1), flex-basis 0.46s cubic-bezier(0.22, 0.9, 0.26, 1);
   }
-  /* 折耳：从卡片上沿垂下来的小舌头，只放 session 名 */
-  .pk-fold-tab {
-    position: absolute;
-    top: 0;
-    left: 12px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 26px;
-    /* 限宽 64%：名字再长也保持「一张小舌头」的比例，超出走省略号 */
-    max-width: 64%;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 0 0 10px 10px;
-    background: linear-gradient(180deg, var(--dash-surface-2) 0%, var(--dash-surface-soft) 100%);
-    box-shadow:
-      inset 0 -1px 0 var(--dash-ink-a12),
-      0 3px 6px -4px var(--dash-shell-shadow);
-    color: var(--dash-text);
-    font: inherit;
-    font-size: 13.5px;
-    font-weight: 750;
-    letter-spacing: 0.01em;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .pk-fold-tab:hover { background: linear-gradient(180deg, var(--dash-surface-3) 0%, var(--dash-surface-2) 100%); }
-  .pk-fold-tab:active { transform: translateY(1px); }
-  .pk-fold-v {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .pk-fold-tab[data-empty="1"] { background: var(--dash-surface-soft); }
-  .pk-fold-tab[data-empty="1"] .pk-fold-v { color: var(--dash-text-soft); font-weight: 650; }
   /* 计时态：卡片已插入槽内，只留一行（收起标签行） */
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar {
-    /* 计时态只剩一行（科目 + 速度胶囊 + 展开箭头）：选中的 session 已经移到
-       下方计时区展示，卡面只负责「练哪个科目」。折耳随卡片一起收起。 */
+    /* 计时态只剩一行（科目 + 展开箭头）：选中的 session 在下方计时区展示，
+       卡面只负责「练哪个科目」。 */
     height: var(--pk-card-exposed-h-run, 46px);
     flex: 0 0 var(--pk-card-exposed-h-run, 46px);
     flex-wrap: nowrap;
     gap: 0;
     /* 计时态露出高度由视口算出来（39–77px），不能用固定上下 padding，否则矮档被裁。
-       这里必须 !important：横屏档的 28/20 是带 !important 写的。 */
-    padding: 0 12px !important;
+       这里必须 !important：横屏档的 12/14 是带 !important 写的。 */
+    padding: 0 14px !important;
   }
-  #practiceStage.stage-running .pk-fold-tab,
-  #practiceStage.cz-ticket-live .pk-fold-tab { display: none !important; }
-  #practiceStage.stage-running .pk-exposed-tags,
-  #practiceStage.cz-ticket-live .pk-exposed-tags { display: none !important; }
   /* 计时态：字号各降一档 */
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title {
     font-size: var(--pk-np-title-run) !important;
   }
-  #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-pill b,
-  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-pill b {
-    font-size: var(--pk-np-bpm-run);
-  }
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-pill,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-pill {
-    height: 24px;
+    height: 26px;
   }
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-seg,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-seg {
-    padding: 0 8px;
+    padding: 0 10px;
   }
-  #practiceStage.stage-running .pk-np-div,
-  #practiceStage.cz-ticket-live .pk-np-div,
   #practiceStage.stage-running .pk-np-seg.is-swap,
   #practiceStage.cz-ticket-live .pk-np-seg.is-swap { display: none !important; }
   #practiceStage.stage-running .pk-np-seg.is-arrow,
@@ -2957,17 +2905,16 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 26px;
-    flex: 0 0 26px;
+    height: 30px;
+    flex: 0 0 30px;
     min-width: 0;
   }
-  /* BPM 是「本 session 的速度」，不是全局设置：常驻在科目名右侧，带单位与朱砂底 */
-  /* 长胶囊：左段速度 / 右段换一首，中间一道竖隔断 */
+  /* 长胶囊：整段打开票夹换科目；计时态右侧换成展开箭头 */
   .pk-np-pill {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: stretch;
-    height: 26px;
+    height: 30px;
     border-radius: 999px;
     background: var(--dash-surface-soft);
     border: 1px solid var(--dash-vermilion-line);
@@ -2978,8 +2925,8 @@
   .pk-np-seg {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    padding: 0 10px;
+    gap: 4px;
+    padding: 0 13px;
     border: 0;
     background: transparent;
     font: inherit;
@@ -2993,19 +2940,12 @@
   .pk-np-seg.is-swap {
     color: var(--dash-text-soft);
     font-size: var(--pk-hint-size);
-    font-weight: 700;
+    font-weight: 750;
   }
-  .pk-np-div {
-    flex: 0 0 1px;
-    width: 1px;
-    align-self: center;
-    height: 14px;
-    background: var(--dash-ink-a12);
-  }
-  /* 计时态：胶囊只留速度，右侧换成下箭头 */
+  /* 计时态：胶囊只剩展开箭头 */
   .pk-np-seg.is-arrow {
     display: none;
-    padding: 0 8px;
+    padding: 0 10px;
     color: var(--dash-text-soft);
   }
   .pk-np-caret {
@@ -3016,8 +2956,6 @@
     border-bottom: 1.6px solid currentColor;
     transform: rotate(45deg);
   }
-  .pk-np-bpm-sym { font-size: var(--pk-np-bpm-sym); font-weight: 700; }
-  .pk-np-pill b { font-size: var(--pk-np-bpm-size); font-weight: 850; letter-spacing: -0.01em; }
   .pk-exposed-title {
     font-family: var(--font-base);
     font-size: var(--pk-np-title-size) !important;
@@ -3032,96 +2970,27 @@
     min-width: 0;
     flex: 1 1 auto;
   }
-  /* 准备态卡面：前 3 个 session 标签，占满第二行 */
-  .pk-exposed-tags {
-    /* 261130：纵向 flex 条里不能用 flex-grow。原来它会吃掉条高，把科目/BPM 首行顶到裁切区外。 */
-    flex: 0 0 auto;
-    height: 24px;
-    margin-top: 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    /* 261201 R3：备选 session 从 3 个放到更多，横向滑动看剩下的 */
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-    /* 右侧一档渐隐：提醒后面还有标签可以滑，不至于像被裁坏 */
-    -webkit-mask-image: linear-gradient(90deg, #000 86%, rgba(0, 0, 0, 0.18) 100%);
-    mask-image: linear-gradient(90deg, #000 86%, rgba(0, 0, 0, 0.18) 100%);
-  }
-  .pk-exposed-tags::-webkit-scrollbar { display: none; }
-  .pk-exposed-tags[hidden] { display: none !important; }
-  .pk-exposed-tag {
-    font: inherit;
-    font-size: var(--pk-tag-size);
-    font-weight: 650;
-    line-height: 1;
-    padding: 5px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--dash-ink-a12);
-    background: var(--dash-surface-3);
-    color: var(--dash-text-soft);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 0 0 auto;
-    max-width: 160px;
-    scroll-snap-align: start;
-    cursor: pointer;
-  }
-  .pk-exposed-tag:hover { color: var(--dash-text); border-color: var(--dash-ink-a16); }
-  .pk-exposed-tag.is-active {
-    background: var(--dash-accent-wash);
-    border-color: var(--dash-vermilion-line);
-    color: var(--dash-text);
-  }
-  /* v3.38 空态「常练快选」：虚线朱砂描边 = 可点、是推荐入口，与已选 session 实线区分 */
-  .pk-exposed-tag.is-quick-pick {
-    border-style: dashed;
-    border-color: var(--dash-vermilion-line);
-    background: var(--dash-surface-soft);
-    color: var(--dash-text);
-  }
-  .pk-exposed-tag.is-quick-pick:hover {
-    background: var(--dash-vermilion-wash);
-    color: var(--dash-vermilion-text);
-  }
   @media (max-width: 600px) {
-    .pk-exposed-title { font-size: 16px !important; max-width: none !important; }
-    .pk-exposed-tag { font-size: 15px !important; padding: 4px 8px !important; }
-    .pk-np-seg.is-swap { font-size: 13px !important; }
-    .pk-np-pill b { font-size: 13.5px; }
-    .pk-fold-tab { font-size: 13.5px; }
+    .pk-exposed-title { font-size: 21px !important; max-width: none !important; }
+    .pk-np-seg.is-swap { font-size: 14.5px !important; }
   }
-  @media (max-width: 400px) {
-    .pk-exposed-tags .pk-exposed-tag.is-quick-pick:nth-child(3) { display: none; }
-  }
-  /* iPad mini / 平板档（601–1023）：露出条的三个小字与 Now Playing 整体抬一档。
-     只动字号不动几何 —— 露出条两行结构与 150px 准备态高度不变，第二行标签不会被挤出裁切区。 */
+  /* iPad mini / 平板档（601–1023）：露出条只有一行字，整体抬一档。 */
   @media (min-width: 601px) and (max-width: 1023px) {
     :root {
-      --pk-np-title-size: clamp(17px, 2.6cqw, 21px);
-      --pk-np-bpm-size: 17px;
-      --pk-np-bpm-sym: 13px;
-      --pk-chip-size: 11.5px;
-      --pk-hint-size: 12px;
-      --pk-tag-size: 13px;
+      --pk-np-title-size: clamp(21px, 3.2cqw, 24px);
+      --pk-hint-size: 14.5px;
+      --dash-chip-size: 16px;
     }
   }
   /* 261130/261201：横屏档票夹只有 ~264px 宽，露出条高度跟 A 卡槽位走（106px），
-     这里只收行距与标签行高，字号不降 —— Now Playing 的可读性优先于留白。 */
+     字号不降 —— Now Playing 的可读性优先于留白。 */
   @media (min-width: 1024px) {
-    /* 261201 R3：横屏露出条只有 106px 高，折耳 26 + 首行 26 + 缝 8 + 标签 24 + 让位 20 正好塞满 */
-    #czTicketStage .pk-card-exposed-bar { padding: 28px 12px 20px !important; }
-    #czTicketStage .pk-exposed-tags { height: 24px !important; margin-top: 8px !important; }
+    #czTicketStage .pk-card-exposed-bar { padding: 12px 14px !important; }
   }
   #czTicketStage.is-compact .pk-card-exposed-bar,
   .pk-card-exposed-bar.is-compact,
   .is-compact .pk-card-exposed-bar {
-    padding: 28px 8px 20px !important;
+    padding: 10px 8px !important;
   }
   #czTicketStage.is-compact .pk-np-top,
   .pk-card-exposed-bar.is-compact .pk-np-top,
@@ -3135,12 +3004,6 @@
     font-size: 11px !important;
     padding: 0 6px !important;
     flex-shrink: 0 !important;
-  }
-  #czTicketStage.is-compact .pk-fold-tab,
-  .is-compact .pk-fold-tab {
-    left: 8px !important;
-    padding: 0 9px !important;
-    font-size: 11.5px !important;
   }
   #czTicketStage.is-compact .pk-exposed-title,
   .pk-card-exposed-bar.is-compact .pk-exposed-title,
@@ -5607,27 +5470,16 @@
           <!-- 计时态扁平信用卡：由卡槽硬遮罩挡住下 4/5，仅露上 1/5（点击展开完整卡片覆盖层） -->
           <div id="czTicketStage" role="button" tabindex="0" aria-label="练习票卡，点击展开完整卡片覆盖层">
             <div class="pk-card-exposed-bar" id="pkCardExposedBar">
-              <!-- 261201 R3：折耳挂在卡片左上角，里面只放「本次练哪一段」的 session 名 -->
-              <button type="button" class="pk-fold-tab" id="pkFoldTab" title="点击换一段">
-                <span class="pk-fold-v" id="pkFoldSession" data-empty="1">选一段</span>
-              </button>
               <div class="pk-np-top">
                 <span class="pk-exposed-title" id="pkCcgName">吸气长音</span>
-                <!-- 一个长胶囊两段：左=速度（点开调速），右=换一首（点开票夹） -->
+                <!-- 261201 R4：卡面只留科目 + 选择入口；速度与 session 都归到屏幕里 -->
                 <span class="pk-np-pill" id="pkNpPill">
-                  <button type="button" class="pk-np-seg is-tempo" id="pkNpBpm" data-act="tempo" title="当前练习速度（跟随科目与本次 session）">
-                    <span class="pk-np-bpm-sym" id="pkNpBpmSym">♩</span>
-                    <b id="pkNpBpmNum">60</b>
-                  </button>
-                  <span class="pk-np-div" id="pkNpDiv" aria-hidden="true"></span>
                   <button type="button" class="pk-np-seg is-swap" id="pkExposedHint" data-mode="reselect" data-act="swap">选一首</button>
                   <button type="button" class="pk-np-seg is-arrow" id="pkRunArrow" data-act="expand" aria-label="展开卡片">
                     <span class="pk-np-caret" aria-hidden="true"></span>
                   </button>
                 </span>
               </div>
-              <!-- MRD 2.3.1.5：准备态卡面多露出一行 session 标签（只放前 3 个，可直接点选） -->
-              <div class="pk-exposed-tags" id="pkExposedTags" hidden></div>
             </div>
             <!-- 下方 4/5 卡身（硬遮罩挡住，槽口下和黑色读数区零可见） -->
             <div class="pk-card-body-masked" aria-hidden="true">
@@ -7902,9 +7754,61 @@ function quickPickItems() {
   return known.slice(0, 3);
 }
 
+/* 261201 R4：屏幕里的「本次练哪一段」选择器。
+   有科目 → 列出该科目全部 session（历史高频优先，当前那段排第一并高亮）；
+   没科目 → 退化成「常练快选」，点一下直接选科目。
+   签名比对避免每次 sync 都重建 DOM，滑动位置不会被打回起点。 */
+function paintDashSessionChips(ad, isRun) {
+  if (!ad) return;
+  const box = ad.getElementById('dashSessionChips');
+  if (!box) return;
+  if (isRun) {
+    if (box.dataset.sig !== 'run') {
+      box.innerHTML = '';
+      box.dataset.sig = 'run';
+    }
+    box.setAttribute('hidden', '');
+    return;
+  }
+  const active = sessionRawText();
+  const pickItem = !cur;
+  const rows = pickItem
+    ? quickPickItems().map(function (it) { return { label: it.name, itemId: it.id }; })
+    : orderSessionTags(cur.id, (typeof PracticeSessionSelector !== 'undefined') ? PracticeSessionSelector.parse(cur.content_options || '') : [], active, 8)
+        .map(function (name) { return { label: name, session: name }; });
+  const sig = (pickItem ? 'i:' : 's:') + rows.map(function (r) { return r.label; }).join('\u0001') + '\u0002' + active;
+  if (!rows.length) {
+    box.innerHTML = '';
+    box.dataset.sig = '';
+    box.setAttribute('hidden', '');
+    return;
+  }
+  if (box.dataset.sig !== sig) {
+    box.innerHTML = '';
+    rows.forEach(function (row) {
+      const b = ad.createElement('button');
+      b.type = 'button';
+      b.className = 'dash-session-chip'
+        + (pickItem ? ' is-quick' : (row.label === active ? ' is-active' : ''));
+      b.textContent = row.label;
+      b.title = row.label;
+      b.addEventListener('click', function () {
+        if (pickItem) {
+          if (typeof window.selectItem === 'function') window.selectItem(row.itemId, false);
+          return;
+        }
+        applyExposedSession(row.session);
+      });
+      box.appendChild(b);
+    });
+    box.dataset.sig = sig;
+  }
+  box.removeAttribute('hidden');
+}
+window.paintDashSessionChips = paintDashSessionChips;
+
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
-  const dispContent = sessionRawText();
   const stage = cd.getElementById('czTicketStage');
   if (!stage) return;
   const cardW = parseFloat(stage.dataset.cardWidth || stage.style.width || '') || stage.offsetWidth;
@@ -7929,71 +7833,21 @@ function syncRunRailCard() {
   set('pkCcgDays', stats.days || 0);
   set('pkCcgSessions', stats.sessions || 0);
 
-  /* MRD 2.3.1.5/6：卡槽露出条。准备态 = 「重新选择」+ 前 3 个 session 标签；
-     计时态 = 原来的「展开卡片」，标签收起。 */
+  /* MRD 2.3.1.5/6：卡槽露出条只留科目与入口；计时态只剩展开箭头。 */
   const stageCls = (cd.getElementById('practiceStage') || {}).className || '';
   const isRun = /(^|\s)stage-running(\s|$)/.test(stageCls) || /(^|\s)cz-ticket-live(\s|$)/.test(stageCls);
-  /* 261201 R3：卡面左上角是折耳 —— 里面只放「本次练哪一段」。没选时给回默认文案。 */
-  const foldTab = cd.getElementById('pkFoldTab');
-  const foldV = cd.getElementById('pkFoldSession');
-  if (foldV) {
-    foldV.textContent = dispContent || '选一段';
-    foldV.title = dispContent || '还没选这一段';
-  }
-  if (foldTab) {
-    if (dispContent) foldTab.removeAttribute('data-empty');
-    else foldTab.setAttribute('data-empty', '1');
-    foldTab.setAttribute('aria-label', (dispContent ? '本次练习：' + dispContent : '还没选这一段') + '，点击换一段');
-  }
-  /* 261201：卡面只标「练哪个科目」，选中的 session 写到下方计时区（A 卡读数下）。 */
-  paintDashSession((cd.querySelector('.cz-mod[data-mod="A"] > iframe') || cd.querySelector('.cz-astack > iframe') || {}).contentDocument);
-  const npBpmNum = cd.getElementById('pkNpBpmNum');
-  if (npBpmNum) npBpmNum.textContent = String(typeof bpm !== 'undefined' ? bpm : 60);
-  const npBpmSym = cd.getElementById('pkNpBpmSym');
-  /* 以 currentBeatNote 为准（A 卡同源）；noteIdx 只服务旧读数，可能不同步 */
-  if (npBpmSym) npBpmSym.textContent = (typeof currentBeatNote !== 'undefined' && currentBeatNote === 'eighth') ? '♪' : '♩';
+  /* 261201 R4：卡面只标「练哪个科目」；本次 session 名挂在缩略图下方，
+     选段入口（chips）落在屏幕上、刻度尺与状态行之间的空档。 */
+  const aFrame = cd.querySelector('.cz-mod[data-mod="A"] > iframe') || cd.querySelector('.cz-astack > iframe');
+  const aDoc = aFrame ? aFrame.contentDocument : null;
+  paintDashSession(aDoc);
+  paintDashSessionChips(aDoc, isRun);
   const exposedHint = cd.getElementById('pkExposedHint');
   if (exposedHint) {
     exposedHint.textContent = cur ? '换一首' : '选一首';
     exposedHint.setAttribute('aria-label', exposedHint.textContent);
     exposedHint.dataset.mode = 'reselect';
   }
-  const exposedTags = cd.getElementById('pkExposedTags');
-  if (exposedTags) {
-    exposedTags.innerHTML = '';
-    if (!cur && !isRun) {
-      /* v3.38：未选科目时卡槽第二行改放「常练快选」（最近练最多的 3 个科目），
-         点一下直达开练，替代原本空白的 session 标签位。 */
-      const picks = quickPickItems();
-      picks.forEach((it) => {
-        const b = cd.createElement('button');
-        b.type = 'button';
-        b.className = 'pk-exposed-tag is-quick-pick';
-        b.dataset.quickItemId = String(it.id);
-        b.textContent = it.name;
-        b.title = it.name;
-        exposedTags.appendChild(b);
-      });
-      if (!picks.length) exposedTags.setAttribute('hidden', '');
-      else exposedTags.removeAttribute('hidden');
-    } else {
-      const rawTags = (cur && window.PracticeSessionSelector) ? PracticeSessionSelector.parse(cur.content_options || '') : [];
-      /* 261201 R3：备选不再只给 3 个，按历史高频排序后最多 8 个（横向可滑）。 */
-      const tags = isRun ? [] : orderSessionTags(cur && cur.id, rawTags, dispContent, 8);
-      tags.forEach((tag) => {
-        const b = cd.createElement('button');
-        b.type = 'button';
-        b.className = 'pk-exposed-tag' + (dispContent === tag ? ' is-active' : '');
-        b.dataset.session = tag;
-        b.textContent = tag;
-        b.title = tag;
-        exposedTags.appendChild(b);
-      });
-      if (!tags.length) exposedTags.setAttribute('hidden', '');
-      else exposedTags.removeAttribute('hidden');
-    }
-  }
-
   // Overlay popup fields
   set('czPopupTitle', cur ? (cur.name || '练习曲目') : '未选择科目');
   set('czPopupNo', cur && cur.id ? ('第' + cur.id + '号') : '第----号');
@@ -8166,31 +8020,12 @@ function initRunRailCard() {
   const stage = cd.getElementById('czTicketStage');
   if (stage && stage.dataset.bound !== '1') {
     stage.dataset.bound = '1';
-    /* MRD 2.2：命中区只保留「展开卡片」胶囊；其余位置是 session 标签 / 重新选择。 */
+    /* 261201 R4：卡面只剩「换一首」与展开箭头两个命中区。 */
     stage.addEventListener('click', (ev) => {
-      const tagBtn = ev.target.closest ? ev.target.closest('.pk-exposed-tag') : null;
-      if (tagBtn) {
-        ev.stopPropagation();
-        if (tagBtn.dataset.quickItemId) {
-          if (typeof window.selectItem === 'function') {
-            window.selectItem(Number(tagBtn.dataset.quickItemId), false);
-          }
-          return;
-        }
-        applyExposedSession(tagBtn.dataset.session);
-        return;
-      }
-      /* 261201 R3：折耳 = 换一段；胶囊左段 = 调速；右段 = 换一首；箭头 = 展开 */
-      const fold = ev.target.closest ? ev.target.closest('#pkFoldTab') : null;
-      if (fold) { ev.stopPropagation(); openFolio(); return; }
       const act = ev.target.closest ? ev.target.closest('.pk-np-seg') : null;
       if (!act) return;
       ev.stopPropagation();
       const kind = act.dataset.act;
-      if (kind === 'tempo') {
-        openTempoModal(bpm, currentBeatNote);
-        return;
-      }
       if (kind === 'swap') { openFolio(); return; }
       toggleCardOverlay();
     });
@@ -9690,6 +9525,22 @@ function closeRecordsDrawer() {
 <link rel="stylesheet" href="/static/practice-dsh-assets/shared/ruler-production.css?v={{ dsh_v }}">
 <style>
   :root {
+    /* 261201 R4：深色圆钮 / 刻度尺未来刻度的质感 token。
+       它们原来只写在画布层 :root，A 卡跑在独立 iframe 里读不到（iframe 不共享变量文档），
+       var() 全部失效 → +/− 圆钮退化成两枚纯字符。必须在 A 卡自己的 :root 再声明一次。 */
+    --pk-key-hi: #2A3036;
+    --pk-key-lo: #101316;
+    --pk-key-ink: #FFF8F0;
+    --pk-key-edge: rgba(255, 255, 255, 0.16);
+    --pk-key-edge-ink: rgba(255, 255, 255, 0.20);
+    --pk-key-inset-hi: rgba(255, 255, 255, 0.35);
+    --pk-key-inset-hi-ink: rgba(255, 255, 255, 0.25);
+    --pk-key-inset-lo: rgba(255, 255, 255, 0.10);
+    --pk-key-shadow-near: rgba(0, 0, 0, 0.30);
+    --pk-key-shadow-far: rgba(0, 0, 0, 0.20);
+    --pk-key-shadow-press: rgba(0, 0, 0, 0.40);
+    --pk-ruler-tick-major-future: #B6B1A9;
+    --pk-ruler-tick-minor-future: #D5CFC7;
     --font-base: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, serif;
     --dash-page: #F5F2EE;
@@ -10058,6 +9909,7 @@ function closeRecordsDrawer() {
   /* 屏幕中段：封面 + 读数一行，ruler 进度条独占下一行整宽（不再与读数叠压） */
   .panel-main {
     flex: 1 1 auto; min-height: 0;
+    position: relative;
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
     grid-template-rows: auto auto;
@@ -10090,11 +9942,11 @@ function closeRecordsDrawer() {
   .dash-session {
     display: flex; flex-direction: column; align-items: center; gap: 1px;
     width: 100%; max-width: 100%; min-width: 0;
-    font-size: 13px; font-weight: 700; line-height: 1.15; text-align: center;
+    font-size: 15px; font-weight: 750; line-height: 1.15; text-align: center;
     color: var(--dash-text);
   }
   .dash-session-k {
-    flex: 0 0 auto; font-size: 9.5px; font-weight: 700;
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 700;
     letter-spacing: 0.08em; color: var(--dash-text-soft);
   }
   .dash-session-v {
@@ -10103,10 +9955,54 @@ function closeRecordsDrawer() {
     overflow: hidden; word-break: break-word;
   }
   .dash-session-v[data-empty] {
-    font-size: 12px; font-weight: 600; line-height: 1;
+    font-size: 14px; font-weight: 600; line-height: 1;
     letter-spacing: 0.14em; color: var(--dash-text-soft);
   }
-  html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 14px; }
+  html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 15.5px; }
+  /* 261201 R4：本次练哪一段的选择器从卡面搬进屏幕，落在刻度尺与底部状态行之间的空档。
+     绝对定位挂在 .panel-main 上方（卡槽下沿与封面之间恒定 44px 的空档），
+     不参与 grid 排版，才不会把封面/读数/刻度尺一起往上顶。 */
+  .dash-session-chips {
+    position: absolute;
+    left: 0; right: 0;
+    top: -36px;
+    height: 30px;
+    display: flex; align-items: center; gap: 8px;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    z-index: 6;
+    -webkit-mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
+    mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
+  }
+  .dash-session-chips::-webkit-scrollbar { display: none; }
+  .dash-session-chips[hidden] { display: none !important; }
+  .dash-session-chip {
+    flex: 0 0 auto;
+    height: 30px; padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid var(--dash-ink-a16);
+    background: var(--dash-surface-3);
+    color: var(--dash-text-soft);
+    font: inherit; font-size: var(--dash-chip-size); font-weight: 700; line-height: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 200px;
+    cursor: pointer;
+  }
+  .dash-session-chip:hover { color: var(--dash-text); border-color: var(--dash-ink-a25); }
+  .dash-session-chip.is-active {
+    background: var(--dash-accent-wash);
+    border-color: var(--dash-vermilion-line);
+    color: var(--dash-text);
+    box-shadow: inset 0 0 0 1px var(--dash-vermilion-line);
+  }
+  /* 空态：还没选科目时退化成「常练快选」，虚线表示推荐入口 */
+  .dash-session-chip.is-quick {
+    border-style: dashed;
+    border-color: var(--dash-vermilion-line);
+    background: var(--dash-surface-soft);
+    color: var(--dash-text);
+  }
   /* 练习科目：读数上方的标题（黑屏内，不再和 ruler 叠压） */
   /* S9：黑屏内不再重复科目名/副标题 —— 卡槽露头条已承载这些信息 */
   .readout-title,
@@ -10376,7 +10272,7 @@ function closeRecordsDrawer() {
   }
   .metro-sound-toggle::before {
     content: '速度';
-    font-size: 8.5px;
+    font-size: 10.5px;
     font-weight: 800;
     letter-spacing: 0.08em;
     color: var(--dash-text-soft);
@@ -10386,23 +10282,15 @@ function closeRecordsDrawer() {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    font-size: 15px;
+    font-size: 19px;
     font-weight: 850;
     color: var(--dash-text);
   }
-  .bpm-unit {
-    font-size: 8.5px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    color: var(--dash-text-soft);
-    align-self: flex-end;
-    padding-bottom: 1px;
-  }
   @media (max-width: 420px) {
-    /* 窄卡也保留「速度」二字，只缩字号：BPM 不知道是什么，是女儿一直读不出来的根因之一 */
-    .metro-sound-toggle::before { font-size: 7.5px; letter-spacing: 0.04em; }
+    /* 窄卡也保留「速度」二字，只缩一档：BPM 三个字母已按 dad 要求删掉，只留音符+数字 */
+    .metro-sound-toggle::before { font-size: 9.5px; letter-spacing: 0.04em; }
     .metro-sound-toggle { padding: 2px 6px; gap: 2px; }
-    #bpmRead { font-size: 14px !important; }
+    #bpmRead { font-size: 17.5px !important; }
   }
 
   /* 中段 mid-row：旋钮与弧点联动 */
@@ -10931,6 +10819,8 @@ function closeRecordsDrawer() {
               <input class="ruler-input" id="rulerInput" type="range" min="1" max="30" step="1" value="10" tabindex="-1" aria-label="练习时长（分钟）">
             </div>
           </div>
+          <!-- 261201 R4：本次练哪一段的选择器 —— 卡槽下沿与封面之间的空档 -->
+          <div class="dash-session-chips" id="dashSessionChips" role="group" aria-label="本次练习段落" hidden></div>
         </div>
         <div class="panel-foot grid-3col">
           <div class="c-left">
@@ -10940,7 +10830,7 @@ function closeRecordsDrawer() {
           <div class="c-mid"></div>
           <div class="c-right">
             <button type="button" class="metro-sound-toggle" id="bpmToggleBtn" onclick="triggerOpenTempoModal()" title="设置节拍音符与BPM速度">
-                <span id="bpmRead">♩ 96</span><span class="bpm-unit">BPM</span>
+                <span id="bpmRead">♩ 96</span>
             </button>
           </div>
         </div>
@@ -22156,7 +22046,7 @@ function closeRecordsDrawer() {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.59';
+  var DSH_VERSION = 'v3.60';
   var DSH_BUILD = null;
   var NARROW = 1024;                                    /* 画布/轨的分档断点（agy P0-2） */
 
@@ -23061,12 +22951,10 @@ window.__CZ_CSS = [
      --cz-card-mask-top 仍写入，语义 = 上下层接缝线（孔中线），verify 契约沿用 */
   '#pkInsertedHead { display: none !important; }',
   '/* ── 卡片露出条紧凑排版 ── */',
-  '#czTicketStage.is-compact .pk-card-exposed-bar, .pk-card-exposed-bar.is-compact { padding: 28px 8px 20px !important; }',
+  '#czTicketStage.is-compact .pk-card-exposed-bar, .pk-card-exposed-bar.is-compact { padding: 10px 8px !important; }',
   '#czTicketStage.is-compact .pk-np-top, .pk-card-exposed-bar.is-compact .pk-np-top, .is-compact .pk-np-top { flex: 1 1 auto !important; min-width: 0 !important; gap: 4px !important; }',
   '#czTicketStage.is-compact .pk-np-seg, .pk-card-exposed-bar.is-compact .pk-np-seg, .is-compact .pk-np-seg { font-size: 11px !important; padding: 0 6px !important; flex-shrink: 0 !important; }',
-  '#czTicketStage.is-compact .pk-fold-tab, .is-compact .pk-fold-tab { left: 8px !important; padding: 0 9px !important; font-size: 11.5px !important; }',
   '#czTicketStage.is-compact .pk-exposed-title, .pk-card-exposed-bar.is-compact .pk-exposed-title, .is-compact .pk-exposed-title { font-size: 11.5px !important; max-width: none !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; flex: 1 1 auto !important; }',
-  '#czTicketStage.is-compact .pk-np-bpm-sym { display: none !important; }',
   '/* ── 今日练习记录小卡。浅色对齐 D 卡浅银：白瓷底 #FFFDFB + 墨字 #2C3E50。深墨才用深炭 #161A1E。强调色仍是珊瑚/朱，不另造绿。 ── */',
   '.card-records-mini { flex: 0 0 auto; box-sizing: border-box; width: 100%; height: 100%; max-height: 100%; overflow-y: auto; overflow-x: hidden;',
   '  background: var(--dash-surface-soft, #FFFDFB); border: 1px solid var(--cz-card-border, #CFC9BE); border-radius: var(--cz-card-radius, 24px); color: var(--dash-text, #2C3E50);',
@@ -25320,10 +25208,8 @@ window.__CZ_CSS = [
         step: 1, title: '挑一下这次练哪一段',
         body: '点曲目册里的段落标签，或者自己写一句这次要练的内容。',
         cta: '去选练习段落 →',
-        targets: ['#pkExposedTags', '#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap'],
+        targets: ['#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap'],
         act: function () {
-          var firstTag = doc.querySelector('#pkExposedTags .pk-exposed-tag');
-          if (firstTag) { firstTag.click(); return; }
           var hint = doc.getElementById('pkExposedHint');
           if (hint) { hint.click(); }
         }
@@ -25342,8 +25228,7 @@ window.__CZ_CSS = [
       return null;
     }
 
-    /* 锚点必须真实可指：节点存在、没被 hidden、且有非零矩形。
-       #pkExposedTags 在科目没有分段标签时是 hidden（0×0），必须跳过落到下一个候选。 */
+    /* 锚点必须真实可指：节点存在、没被 hidden、且有非零矩形。 */
     function findTarget(f) {
       var cfg = FIELDS[f];
       if (!cfg) { return null; }
@@ -26586,9 +26471,8 @@ window.__CZ_CSS = [
     'html.cz-feed .diag-btn { font-size: 13px !important; min-height: 32px !important; padding: 5px 11px !important; }',
     'html.cz-feed .mic-status-btn { font-size: 14px !important; min-height: 32px !important; padding: 3px 10px !important; }',
     'html.cz-feed .pill button { font-size: 16px !important; }',
-    'html.cz-feed #bpmRead { font-size: 17px !important; }',
-    'html.cz-feed .bpm-unit { font-size: 10px !important; }',
-    'html.cz-feed .metro-sound-toggle::before { font-size: 10px !important; }',
+    'html.cz-feed #bpmRead { font-size: 20px !important; }',
+    'html.cz-feed .metro-sound-toggle::before { font-size: 11.5px !important; }',
     'html.cz-feed .panel-foot-link { font-size: 12.5px !important; }',
     /* B 节拍器：拍点标签、速度预设、术语 */
     'html.cz-feed .led-label { font-size: 13px !important; }',
@@ -26628,8 +26512,7 @@ window.__CZ_CSS = [
     /* 横屏 / 宽档组合：卡高固定，只把最影响阅读的小字抬 1 档，避免撑破固定高卡片 */
     'html.cz-expand .diag-btn { font-size: 12px !important; }',
     'html.cz-expand .mic-status-btn { font-size: 12.5px !important; }',
-    'html.cz-expand #bpmRead { font-size: 16px !important; }',
-    'html.cz-expand .bpm-unit { font-size: 9.5px !important; }',
+    'html.cz-expand #bpmRead { font-size: 19px !important; }',
     'html.cz-expand .led-label { font-size: 12px !important; }',
     'html.cz-expand .pc-label { font-size: 13px !important; }',
     'html.cz-expand .pc-note { font-size: 12px !important; }',

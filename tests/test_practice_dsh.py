@@ -161,10 +161,13 @@ def test_run_state_keeps_prep_ticket_width():
     assert 'id="pkCcgBpm"' not in html
     assert 'id="pkCcgDuration"' not in html
     assert 'id="pkCcgSession"' not in html
-    # 261201 R3：露出条改成「折耳放 session + 换一首/速度合并胶囊」，旧 chip/hint 已删
-    assert 'id="pkFoldTab"' in html
-    assert 'id="pkNpPill"' in html
-    assert 'data-act="tempo"' in html and 'data-act="swap"' in html
+    # 261201 R4：卡面只剩「科目 + 换一首 + 展开箭头」；session 选择器搬进屏幕
+    assert 'id="pkCardExposedBar"' in html
+    assert 'id="pkCcgName"' in html
+    assert 'id="pkExposedHint"' in html and 'data-act="swap"' in html
+    assert 'id="pkFoldTab"' not in html, "折耳已按 dad 要求撤掉"
+    assert 'id="pkExposedTags"' not in html, "session 标签不再挂在卡面上"
+    assert 'id="dashSessionChips"' in html, "选段入口必须在屏幕内"
 
 
 def test_post_api_log_with_session_fields(client):

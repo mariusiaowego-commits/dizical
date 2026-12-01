@@ -125,7 +125,7 @@ MEASURE = r"""
   const ad = aFrame ? aFrame.contentDocument : null;
   const q = (sel) => cd.querySelector(sel);
   const bar = cd.getElementById('pkCardExposedBar');
-  const tags = cd.getElementById('pkExposedTags');
+  const chips = ad && ad.getElementById('dashSessionChips');
   const rect = (el) => { const b = el && el.getBoundingClientRect(); return b ? {t:+b.top.toFixed(1), b:+b.bottom.toFixed(1), h:+b.height.toFixed(1), w:+b.width.toFixed(1)} : null; };
   const svg = ad && ad.querySelector('#readoutDigits svg');
   const frame = ad && ad.getElementById('dashCoverFrame');
@@ -163,7 +163,17 @@ MEASURE = r"""
     session: sess ? sess.textContent : null,
     oldSessionNode: !!cd.querySelector('.pk-np-session'),
     bar: bar ? Object.assign(rect(bar), {clipped: bar.scrollHeight > bar.clientHeight + 1}) : null,
-    tags: tags && !tags.hasAttribute('hidden') ? Object.assign(rect(tags), {bottomGap: bar ? +(bar.getBoundingClientRect().bottom - tags.getBoundingClientRect().bottom).toFixed(1) : null, count: tags.children.length}) : null,
+    /* 261201 R4：选段入口已从卡面搬进屏幕，检查它不压刻度尺、也不压底部状态行 */
+    chips: chips && !chips.hasAttribute('hidden') ? (() => {
+      const c = chips.getBoundingClientRect();
+      const panel = ad.querySelector('.panel').getBoundingClientRect();
+      const main = ad.querySelector('.panel-main').getBoundingClientRect();
+      return Object.assign(rect(chips), {
+        count: chips.children.length,
+        gapTop: +(c.top - panel.top).toFixed(1),
+        gapMain: +(main.top - c.bottom).toFixed(1)
+      });
+    })() : null,
     digits: rect(svg),
     cover: rect(frame),
     contrast,
@@ -234,8 +244,9 @@ def run_viewport(ws, base, w, h, mobile, label):
 
     results.append(check("subject", "准备态露出条显示所选科目名", lambda o: bool(o) and o in picked["name"], prep["subject"]))
     results.append(check("session", "曲名区显示当前 session", lambda o: bool(o) and o != "" and "未选" not in o, prep["session"]))
-    results.append(check("tags", "准备态有可点 session 标签且离条底 >=20px",
-                         lambda t: bool(t) and t["count"] > 0 and t["bottomGap"] >= 20, prep["tags"]))
+    results.append(check("chips", "屏幕内有可点 session 选择器，落在卡槽下沿与封面之间",
+                         lambda c: bool(c) and c["count"] > 0 and c["gapTop"] >= 0 and c["gapMain"] >= 0,
+                         prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
     results.append(check("cover", "缩略图高度=读数高度且顶边对齐",
                          lambda _: abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1 and abs(prep["cover"]["t"] - prep["digits"]["t"]) <= 1,
