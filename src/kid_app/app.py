@@ -2261,6 +2261,16 @@ def api_items(include_archived: bool = False):
     return JSONResponse({"items": items, "categories": categories})
 
 
+@app.get("/api/practice/session-usage")
+def api_practice_session_usage(days: int = 180):
+    """各科目近 N 天实际练过的 session 频次（练习助手卡面按高频排序用）。
+
+    只读；不碰 content_options 的静态顺序，dizical-minip 不调用。
+    """
+    window = max(7, min(730, int(days)))
+    return JSONResponse({"days": window, "items": practice_module.session_usage_index(window)})
+
+
 # ─── API: 归档 / 取消归档练习项目 ───────────────────────────────────────────
 @app.post("/api/items/{item_id}/archive")
 async def api_archive_item(item_id: int):

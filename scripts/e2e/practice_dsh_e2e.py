@@ -133,10 +133,24 @@ MEASURE = r"""
   const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number);
     const a = m.slice(0,3).map(v => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); });
     return 0.2126*a[0] + 0.7152*a[1] + 0.0722*a[2]; };
-  let bg = 'rgb(255,253,251)';
-  let walk = ad && ad.querySelector('.dash');
-  while (walk) { const c = walk.style && walk.style.getPropertyValue('--dash-surface-soft');
-    if (c) { bg = c.trim(); break; } walk = walk.parentElement; }
+  // 背景取屏幕渐变 46% 处的实色 token（数字就落在这一段），不再靠祖先 inline
+  // --dash-surface-soft 猜：深墨皮肤下那条 inline 仍是浅色，会把对比度算成 1.4 的假阴性。
+  const toRgb = (c) => {
+    const h = c.trim();
+    if (!h.startsWith('#')) return h;
+    const v = h.length === 4 ? h.slice(1).split('').map(x => x + x).join('') : h.slice(1);
+    return 'rgb(' + [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16)).join(',') + ')';
+  };
+  let bg = '';
+  const panelEl = ad && ad.querySelector('.panel');
+  if (panelEl) { const mid = ad.defaultView.getComputedStyle(panelEl).getPropertyValue('--screen-mid').trim();
+    if (mid) bg = toRgb(mid); }
+  if (!bg) {
+    bg = 'rgb(255,253,251)';
+    let walk = ad && ad.querySelector('.dash');
+    while (walk) { const c = walk.style && walk.style.getPropertyValue('--dash-surface-soft');
+      if (c) { bg = c.trim(); break; } walk = walk.parentElement; }
+  }
   let contrast = null;
   if (svg) {
     const fg = getComputedStyle(svg).color;
