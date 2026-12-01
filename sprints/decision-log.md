@@ -45,3 +45,4 @@
 | 2026-12-01 | 26120101 | session 备选按 `behavior_log` 近 180 天频次排序，正在练的置顶，最多 8 个 | 静态 `content_options` 是 dad 录的清单，不代表女儿最近在练什么；高频段应该第一个够得着 |
 | 2026-12-01 | 26120101 | 六套扬声孔全做、顶栏可切换，选择存 `localStorage.dizical_grille` | dad 明确「每个都做一点，可以切换」，不是选一套 |
 | 2026-12-01 | 26120101 | 端测对比度背景改取 `.panel` 的 `--screen-mid` 实色 | 原先读祖先 inline `--dash-surface-soft`，深墨皮肤下那条 inline 仍是浅色，把 10.8 算成 1.41 假阴性 |
+| 2026-12-01 | 26120101 | PR #417 squash 合入 main（`1519920`），分支 `feat/practice-dsh-ui-round3` 保留不删 | 仓库 `delete_branch_on_merge=false`，分支留给部署回滚；dad 本轮授权合并 + 部署云端 |
