@@ -46,3 +46,8 @@
 | 2026-12-01 | 26120101 | 六套扬声孔全做、顶栏可切换，选择存 `localStorage.dizical_grille` | dad 明确「每个都做一点，可以切换」，不是选一套 |
 | 2026-12-01 | 26120101 | 端测对比度背景改取 `.panel` 的 `--screen-mid` 实色 | 原先读祖先 inline `--dash-surface-soft`，深墨皮肤下那条 inline 仍是浅色，把 10.8 算成 1.41 假阴性 |
 | 2026-12-01 | 26120101 | PR #417 squash 合入 main（`1519920`），分支 `feat/practice-dsh-ui-round3` 保留不删 | 仓库 `delete_branch_on_merge=false`，分支留给部署回滚；dad 本轮授权合并 + 部署云端 |
+| 2026-12-01 | 26120102 | 选段入口放 `.panel-main` 上方 `top:-36px`，不放面板底部空档 | 卡槽下沿到 main 顶三档恒定 44px；放底部（37px）时 744 档旋钮弧顶会把标签遮掉 |
+| 2026-12-01 | 26120102 | 卡面只留科目 + `换一首` + 箭头，折耳/tempo/tags 全删 | dad 明确「session 的选择不放在卡片里」「折页也不要了」；一条胶囊才装得下 21px 科目名 |
+| 2026-12-01 | 26120102 | `--pk-key-*` / `--pk-ruler-tick-*` 在 tpl-A `:root` 再声明一份 | iframe 不共享变量文档，R3 搬卡后 `+/−` 的 var() 全失效，退化成纯字符 |
+| 2026-12-01 | 26120102 | e2e 的「无 JS 错误」改收 CDP `Runtime.exceptionThrown`，并在导航前清空事件 | 原断言读 `window.__errs`，全仓库无人赋值 → 6 条 PASS 恒真；页面内 onerror 又会随模块 iframe 重建丢监听 |
+| 2026-12-01 | 26120102 | chips 断言加 `gapBar`（chips 顶 − 卡槽露出条底） | `top:-36px` 让 `gapMain` 恒为 6，只测 `gapTop/gapMain` 是几何恒等式，测不到「压了卡槽」 |
