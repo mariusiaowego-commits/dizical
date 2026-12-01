@@ -161,7 +161,10 @@ def test_run_state_keeps_prep_ticket_width():
     assert 'id="pkCcgBpm"' not in html
     assert 'id="pkCcgDuration"' not in html
     assert 'id="pkCcgSession"' not in html
-    assert "pk-exposed-expand-hint" in html
+    # 261201 R3：露出条改成「折耳放 session + 换一首/速度合并胶囊」，旧 chip/hint 已删
+    assert 'id="pkFoldTab"' in html
+    assert 'id="pkNpPill"' in html
+    assert 'data-act="tempo"' in html and 'data-act="swap"' in html
 
 
 def test_post_api_log_with_session_fields(client):

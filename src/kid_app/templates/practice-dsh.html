@@ -3018,16 +3018,6 @@
   }
   .pk-np-bpm-sym { font-size: var(--pk-np-bpm-sym); font-weight: 700; }
   .pk-np-pill b { font-size: var(--pk-np-bpm-size); font-weight: 850; letter-spacing: -0.01em; }
-  .pk-exposed-chip {
-    font-size: var(--pk-chip-size);
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: var(--dash-vermilion-wash);
-    color: var(--dash-vermilion-text);
-    border: 1px solid var(--dash-vermilion-line);
-    white-space: nowrap;
-  }
   .pk-exposed-title {
     font-family: var(--font-base);
     font-size: var(--pk-np-title-size) !important;
@@ -3042,47 +3032,6 @@
     min-width: 0;
     flex: 1 1 auto;
   }
-  .pk-exposed-expand-hint {
-    font: inherit;
-    font-size: var(--pk-hint-size);
-    color: var(--dash-text-soft);
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: var(--dash-surface-3);
-    border: 1px solid var(--dash-ink-a12);
-    white-space: nowrap;
-    cursor: pointer;
-    margin-left: auto;
-    flex: 0 0 auto;
-  }
-  .pk-exposed-expand-hint:hover {
-    color: var(--dash-text);
-    border-color: var(--dash-ink-a16);
-  }
-  .pk-exposed-expand-hint:active { transform: translateY(1px); }
-  /* 计时态只留一枚下箭头：科目名要占满整行，文字按钮会把宽度吃回去（换行/降字号都不做） */
-  .pk-exposed-expand-hint.is-arrow {
-    flex: 0 0 24px;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-    border-radius: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .pk-exposed-expand-hint.is-arrow::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    margin-top: -3px;
-    border-right: 1.6px solid currentColor;
-    border-bottom: 1.6px solid currentColor;
-    transform: rotate(45deg);
-  }
-  .pk-exposed-expand-hint.is-arrow:hover { border-color: transparent; }
   /* 准备态卡面：前 3 个 session 标签，占满第二行 */
   .pk-exposed-tags {
     /* 261130：纵向 flex 条里不能用 flex-grow。原来它会吃掉条高，把科目/BPM 首行顶到裁切区外。 */
@@ -3141,7 +3090,6 @@
     color: var(--dash-vermilion-text);
   }
   @media (max-width: 600px) {
-    .pk-exposed-chip { font-size: 12px !important; padding: 1px 4px !important; }
     .pk-exposed-title { font-size: 16px !important; max-width: none !important; }
     .pk-exposed-tag { font-size: 15px !important; padding: 4px 8px !important; }
     .pk-np-seg.is-swap { font-size: 13px !important; }
@@ -7985,7 +7933,6 @@ function syncRunRailCard() {
      计时态 = 原来的「展开卡片」，标签收起。 */
   const stageCls = (cd.getElementById('practiceStage') || {}).className || '';
   const isRun = /(^|\s)stage-running(\s|$)/.test(stageCls) || /(^|\s)cz-ticket-live(\s|$)/.test(stageCls);
-  const isPaused = isRun && (typeof paused !== 'undefined' ? !!paused : (typeof window.isPaused === 'function' ? window.isPaused() : false));
   /* 261201 R3：卡面左上角是折耳 —— 里面只放「本次练哪一段」。没选时给回默认文案。 */
   const foldTab = cd.getElementById('pkFoldTab');
   const foldV = cd.getElementById('pkFoldSession');
@@ -7998,8 +7945,6 @@ function syncRunRailCard() {
     else foldTab.setAttribute('data-empty', '1');
     foldTab.setAttribute('aria-label', (dispContent ? '本次练习：' + dispContent : '还没选这一段') + '，点击换一段');
   }
-  if (isRun && foldTab) foldTab.dataset.state = isPaused ? 'paused' : 'run';
-  else if (foldTab) delete foldTab.dataset.state;
   /* 261201：卡面只标「练哪个科目」，选中的 session 写到下方计时区（A 卡读数下）。 */
   paintDashSession((cd.querySelector('.cz-mod[data-mod="A"] > iframe') || cd.querySelector('.cz-astack > iframe') || {}).contentDocument);
   const npBpmNum = cd.getElementById('pkNpBpmNum');
@@ -9984,6 +9929,8 @@ function closeRecordsDrawer() {
     --screen-lo: #D2D9E2;
     --screen-well: rgba(70, 92, 118, 0.34);
     --screen-gloss: rgba(255, 255, 255, 0.95);
+    /* 冷银屏底压到 #D2D9E2 后，11px 的屏底注脚用默认 #666 只剩 4.04:1，压深一档 */
+    --dash-panel-dim: #555;
     background-color: var(--dash-panel);
     background:
       linear-gradient(180deg, var(--screen-gloss) 0%, rgba(255, 255, 255, 0) 30%),
@@ -10012,6 +9959,7 @@ function closeRecordsDrawer() {
     --screen-lo: #12171C;
     --screen-well: rgba(0, 0, 0, 0.80);
     --screen-gloss: rgba(255, 255, 255, 0.10);
+    --dash-panel-dim: rgba(222, 215, 205, 0.62);
   }
   /* 冷银只属于默认浅银皮肤。暖纸/夜读/手绘各自延续自己的纸温，否则夜读会变成
      「浅色屏 + 浅色字」的隐形读数，暖纸/手绘也会丢掉各自的材质。 */
@@ -10021,6 +9969,7 @@ function closeRecordsDrawer() {
     --screen-lo: #DCC7A9;
     --screen-well: rgba(90, 62, 40, 0.30);
     --screen-gloss: rgba(255, 255, 255, 0.92);
+    --dash-panel-dim: #5A4334;
   }
   :root[data-skin="night"] .panel {
     --screen-hi: #2A231D;
@@ -10028,6 +9977,7 @@ function closeRecordsDrawer() {
     --screen-lo: #12100E;
     --screen-well: rgba(0, 0, 0, 0.75);
     --screen-gloss: rgba(255, 255, 255, 0.08);
+    --dash-panel-dim: rgba(243, 230, 212, 0.62);
   }
   :root[data-skin="plop"] .panel {
     --screen-hi: #FFFDF7;
@@ -10035,6 +9985,7 @@ function closeRecordsDrawer() {
     --screen-lo: #DFD3B4;
     --screen-well: rgba(70, 60, 30, 0.28);
     --screen-gloss: rgba(255, 255, 255, 0.90);
+    --dash-panel-dim: #3B4A92;
   }
   .dash[data-depth="32"] .panel,
   .dash[data-dome="deep"] .panel,
@@ -10546,6 +10497,8 @@ function closeRecordsDrawer() {
   }
   .grille-6x8 {
     display: grid;
+    /* 蜂窝错位量：窄档（44px 盒子）由注入 CSS 收到 0，否则第 8 列会顶出容器 */
+    --grille-stagger: 3.5px;
     width: var(--cover-w, 72px);
     height: var(--cover-w, 72px);
     grid-template-columns: repeat(8, 6px);
@@ -10586,9 +10539,13 @@ function closeRecordsDrawer() {
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.30), inset 0 1.5px 2px rgba(0, 0, 0, 0.70);
   }
   /* C 蜂窝：奇数行错位半格 + 六边形开口 */
-  #dash[data-grille="c"] .grille-6x8 { grid-template-columns: repeat(8, 7px); grid-template-rows: repeat(8, 8px); }
+  /* 右侧留出半格错位量：否则奇数行最后一枚会顶出容器 3.5px */
+  #dash[data-grille="c"] .grille-6x8 {
+    grid-template-columns: repeat(8, 6.5px); grid-template-rows: repeat(8, 8px);
+    padding-right: var(--grille-stagger);
+  }
   #dash[data-grille="c"] .hole {
-    width: 7px; height: 8px;
+    width: 6.5px; height: 8px;
     border-radius: 0;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     box-shadow: none;
@@ -10596,7 +10553,7 @@ function closeRecordsDrawer() {
   #dash[data-grille="c"] .hole[data-row="1"],
   #dash[data-grille="c"] .hole[data-row="3"],
   #dash[data-grille="c"] .hole[data-row="5"],
-  #dash[data-grille="c"] .hole[data-row="7"] { margin-left: 3.5px; }
+  #dash[data-grille="c"] .hole[data-row="7"] { margin-left: var(--grille-stagger); }
   /* D 金属网：孔全部隐去，容器自己画一块穿孔金属板 */
   #dash[data-grille="d"] .hole { opacity: 0; }
   #dash[data-grille="d"] .grille-6x8 {
@@ -10615,11 +10572,11 @@ function closeRecordsDrawer() {
   /* E 声波柱：8 列竖条，柱高由脚本按音量点亮底部 N 格 */
   #dash[data-grille="e"] .grille-6x8 {
     grid-template-columns: repeat(8, 6px);
-    grid-template-rows: repeat(8, 9px);
+    grid-template-rows: repeat(8, 8px);
     align-content: space-between;
   }
   #dash[data-grille="e"] .hole {
-    width: 6px; height: 9px;
+    width: 6px; height: 8px;
     border-radius: 2px;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
   }
@@ -10628,6 +10585,15 @@ function closeRecordsDrawer() {
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.55),
       inset 0 1px 2px rgba(0, 0, 0, 0.72);
+  }
+  /* 440 档屏幕缩到 54px，b/c/e 按原尺寸会外溢 2–18px；格子整体缩到 6px 一档 */
+  @media (max-width: 520px) {
+    #dash[data-grille="b"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6px); }
+    #dash[data-grille="b"] .hole { width: 6px; height: 6px; }
+    #dash[data-grille="c"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6.5px); --grille-stagger: 3px; }
+    #dash[data-grille="c"] .hole { width: 6px; height: 6.5px; }
+    #dash[data-grille="e"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6.5px); }
+    #dash[data-grille="e"] .hole { width: 6px; height: 6.5px; }
   }
   /* 负控分支（测试专用）：强制模拟旧版 CSS 自循环动画 */
   .grille-6x8.is-negctl-loop .hole {
@@ -11638,14 +11604,24 @@ function closeRecordsDrawer() {
     hole.dataset.scale = '1.0';
   }
 
+  var lastGrilleStyle = null;
   function applyGrilleLevel(level, colBands) {
     var grilles = document.querySelectorAll('#speakerGrille, #speakerGrilleR');
     if (!grilles || grilles.length === 0) return;
 
     var style = grilleStyle();
+    var styleChanged = style !== lastGrilleStyle;
+    lastGrilleStyle = style;
     var isZero = typeof level !== 'number' || level <= 0.001;
 
     grilles.forEach(function (g) {
+      /* 换套先清上一套的内联残留：e 写过 opacity，f 写过 boxShadow，d 写过容器 filter；
+         D 的打不过内联，不清就会把旧孔点留在金属板上。 */
+      if (styleChanged) {
+        g.style.filter = '';
+        var stale = g.querySelectorAll('.hole');
+        for (var s = 0; s < stale.length; s++) resetHole(stale[s]);
+      }
       if (style === 'd') {
         /* D 金属网整块发光，不逐孔画 */
         g.style.filter = isZero ? '' : 'brightness(' + (1 + level * 0.35).toFixed(2) + ')';
@@ -11731,6 +11707,10 @@ function closeRecordsDrawer() {
       currentInjectedLevel = null;
       applyGrilleLevel(0, null);
     }
+  };
+  /* 换孔阵时立刻按当前电平重画一遍：否则上一套的内联 opacity/boxShadow 会留在新孔型上 */
+  window.__grilleRefresh = function () {
+    applyGrilleLevel(currentInjectedLevel == null ? 0 : currentInjectedLevel, null);
   };
 
   Object.defineProperty(window, '__grilleMode', {
@@ -22478,7 +22458,7 @@ function closeRecordsDrawer() {
        这一档把点阵缩到 44px（孔径 6→5，仍 8×8 保持 8 段频段与镜像律动），药丸内边距降到 10px。 */
     '@container dash (max-width: 400px) {',
     '  html.cz-fill .transport-main .grille-6x8,',
-    '  html.cz-fill.cz-feed .transport-main .grille-6x8 { width: 44px !important; height: 44px !important; grid-template-columns: repeat(8, 5px) !important; grid-template-rows: repeat(8, 5px) !important; }',
+    '  html.cz-fill.cz-feed .transport-main .grille-6x8 { width: 44px !important; height: 44px !important; grid-template-columns: repeat(8, 5px) !important; grid-template-rows: repeat(8, 5px) !important; --grille-stagger: 0; }',
     '  html.cz-fill .transport-main .grille-6x8 .hole,',
     '  html.cz-fill.cz-feed .transport-main .grille-6x8 .hole { width: 5px !important; height: 5px !important; }',
     '  html.cz-fill .pill { --cz-pill-btn-pad: 10px; }',
@@ -27713,6 +27693,7 @@ window.__CZ_CSS = [
     if (cardWin && cardWin.document) {
       var dashEl = cardWin.document.getElementById('dash');
       if (dashEl) dashEl.dataset.grille = style;
+      if (typeof cardWin.__grilleRefresh === 'function') cardWin.__grilleRefresh();
     }
     [].slice.call(document.querySelectorAll('#czGrille .cz-btn')).forEach(function (btn) {
       btn.classList.toggle('is-on', btn.dataset.grille === style);

@@ -104,3 +104,20 @@ plop   读数 rgb(40,72,216)  vs rgb(241,233,211)              5.76:1
 3. **冷银屏漏了非浅银皮肤**：第一版把 `--screen-*` 只写在 `.panel` 与 `ink` 上，夜读沿用浅银屏
    → 读数 `#F3E6D4` 落在亮屏上等于隐形（暖纸/手绘也丢纸温）。已按皮肤各补一组，
    五套实测 5.76–14.28:1 见上表。
+
+## 六、独立审计处置（只读子 agent，基线 `79faa2d..36d4960`）
+
+结论 `APPROVE WITH NITS`，无功能/数据/契约级缺陷。逐条处置：
+
+| 审计项 | 处置 | 证据 |
+|--------|------|------|
+| P2 浅银屏底 11px 灰字 4.04:1 | **修**：`.panel` 内 `--dash-panel-dim` 压到 `#555`（暖纸 `#5A4334`、手绘 `#3B4A92`；深墨/夜读保持浅色） | 屏底实测 `rgb(85,85,85)` on `--screen-lo #D2D9E2` = **5.24:1**（原 4.04） |
+| P2 夜读刻度尺 past 段不可见 | **parked**：`ruler-production.css` 只有 `ink` 覆盖，属既有缺口；本轮未改共享刻度尺 CSS | 登记为遗留项，另开 sprint |
+| P2 刻度尺 future 段全皮肤透明 | **parked**：`--pk-ruler-tick-*` 定义在画布模板、消费在 A 模块 iframe，跨文档丢失；v3.58 遗留 | 同上，另开 sprint |
+| P2 孔阵切到 d 留上一套内联残留 | **修**：`applyGrilleLevel` 记 `lastGrilleStyle`，换套先 `resetHole()` + 清容器 filter；`setGrille()` 调 `__grilleRefresh()` | e→d 实测 `inlineOpacity 0 / inlineBg 0 / inlineShadow 0`，容器 `brightness(1.28)` |
+| P3 440 档 b/c/e 孔阵越界 | **修**：c 列宽 6.5px + 右留半格错位量；窄档（44px 盒）`--grille-stagger:0`；E 行高 9→8px | 三视口六套孔阵真实包围盒越界 ≤0；f 的 1.1px 是 `scale()` 动画本身 |
+| P3 折耳 `data-state` 死代码 | **删**：连同不再使用的 `isPaused` 计算 | — |
+| P3 测试断言死 class | **改**：`test_run_state_keeps_prep_ticket_width` 断言 `#pkFoldTab` / `#pkNpPill` / `data-act="tempo|swap"`；删 `.pk-exposed-chip`、`.pk-exposed-expand-hint` 死 CSS | `pytest` 74 passed |
+
+审计另指出：`session-usage` 只对上 47/215 个历史 `(item,name)`（自由输入内容本来不在备选里）、
+括号形式 `（♩=65）` 的尾巴未剥 —— 后者记为后续小修，不影响本轮排序生效。
