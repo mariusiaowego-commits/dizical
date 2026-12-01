@@ -346,4 +346,14 @@ node --check 13 段脚本 0 失败
 
 ### 1 条 next
 
-- 等 dad 当轮授权后合并 PR #414（先确认 `base == latest main`），再打 tag `sprint-26113001-dsh-ui-round2-complete`。
+- 已合并。PR #414 squash → `168e2c62a70406dde7a44801000d56e203970c74`（2026-12-01 16:09 CST）。合并前 `origin/main` `0abf13d` 是祖先，`mergeable=MERGEABLE`。`git diff origin/practice-frontend origin/main` 为空。tag `sprint-26113001-dsh-ui-round2-complete` 打在 closeout 提交上。8765 未重启，未部署。
+
+## Sprint 26113001 Closeout
+
+**What shipped (3 bullets):**
+1. 计时区改成专辑封面加曲名，封面高度等于读数、顶边对齐，BPM 胶囊常驻。
+2. 侧栏「练习」默认进练习助手 NEW；5 卡左对齐、ARQT 四卡、展开卡可滚动。
+3. plop-ui 只搬 token 和 Sketchpop，做成第 5 套手绘皮肤，顶栏可来回切。
+
+**1 thing we learned:**
+- 外层浅/深回推会在刷新后盖掉自定义皮肤。自定义主题要单独记住，回推进来时不要覆盖。
