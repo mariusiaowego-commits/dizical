@@ -441,6 +441,20 @@
     --pk-chip-size: 10px;
     --pk-hint-size: 10.5px;
     --pk-tag-size: 12px;
+    /* 261201 卡片内仍写死的质感面：深色圆钮 / 遮罩艺术图 / 刻度尺未来刻度 */
+    --pk-key-hi: #2A3036;
+    --pk-key-lo: #101316;
+    --pk-key-ink: #FFF8F0;
+    --pk-key-edge: rgba(255, 255, 255, 0.16);
+    --pk-key-edge-ink: rgba(255, 255, 255, 0.20);
+    --pk-key-inset-hi: rgba(255, 255, 255, 0.35);
+    --pk-key-inset-hi-ink: rgba(255, 255, 255, 0.25);
+    --pk-key-inset-lo: rgba(255, 255, 255, 0.10);
+    --pk-key-shadow-near: rgba(0, 0, 0, 0.30);
+    --pk-key-shadow-far: rgba(0, 0, 0, 0.20);
+    --pk-key-shadow-press: rgba(0, 0, 0, 0.40);
+    --pk-ruler-tick-major-future: #B6B1A9;
+    --pk-ruler-tick-minor-future: #D5CFC7;
     --cz-popup-w: clamp(300px, 92%, 520px);
     --cz-popup-min-h: 300px;
     --cz-popup-pad: 18px 20px;
@@ -3095,7 +3109,7 @@
     height: 64px;
     border-radius: 8px;
     overflow: hidden;
-    background: #2A3038;
+    background: var(--pk-key-hi);
   }
   .pk-card-body-masked-art img {
     width: 100%;
@@ -9981,8 +9995,8 @@ function closeRecordsDrawer() {
   }
   /* 261201：计时刚开始时几乎全是 future 刻度，共享件的浅灰在米白卡面上等于隐形 */
   .ruler {
-    --ruler-tick-major-future: #B6B1A9;
-    --ruler-tick-minor-future: #D5CFC7;
+    --ruler-tick-major-future: var(--pk-ruler-tick-major-future);
+    --ruler-tick-minor-future: var(--pk-ruler-tick-minor-future);
   }
   /* 261201 兜底：ruler-production.css 万一没加载，也不要把浏览器原生蓝滑杆露出来 */
   .ruler-input {
@@ -10009,13 +10023,13 @@ function closeRecordsDrawer() {
   /* 深色圆盘操作圆钮：58px，深色盘带强烈立体浮起阴影 */
   .round {
     width: 58px; height: 58px; border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: linear-gradient(180deg, #2A3036 0%, #101316 100%);
-    color: #FFF8F0;
+    border: 1px solid var(--pk-key-edge);
+    background: linear-gradient(180deg, var(--pk-key-hi) 0%, var(--pk-key-lo) 100%);
+    color: var(--pk-key-ink);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.35),
-      0 6px 14px rgba(0, 0, 0, 0.30),
-      0 2px 4px rgba(0, 0, 0, 0.20);
+      inset 0 1px 0 var(--pk-key-inset-hi),
+      0 6px 14px var(--pk-key-shadow-near),
+      0 2px 4px var(--pk-key-shadow-far);
     font-size: 26px; font-weight: 400; line-height: 1;
     display: grid; place-items: center;
     cursor: pointer;
@@ -10025,16 +10039,16 @@ function closeRecordsDrawer() {
   .round:active:not(:disabled) {
     transform: translateY(1px) scale(0.96);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 4px 8px rgba(0, 0, 0, 0.40);
+      inset 0 1px 0 var(--pk-key-inset-lo),
+      0 4px 8px var(--pk-key-shadow-press);
   }
   .round:disabled { opacity: 0.38; cursor: default; }
   :root[data-skin="ink"] .round {
-    border: 1px solid rgba(255, 255, 255, 0.20);
+    border: 1px solid var(--pk-key-edge-ink);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.25),
-      0 8px 18px rgba(0, 0, 0, 0.60),
-      0 2px 5px rgba(0, 0, 0, 0.40);
+      inset 0 1px 0 var(--pk-key-inset-hi-ink),
+      0 8px 18px var(--pk-key-shadow-press),
+      0 2px 5px var(--pk-key-shadow-press);
   }
 
   /* panel-foot 正常流：左右边缘与 MIC / 封面 / 电池共用 panel 的 12px 基线。 */

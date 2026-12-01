@@ -2906,8 +2906,8 @@ def practice_page(request: Request):
     subject_info_json = json.dumps(subject_info_dict, ensure_ascii=False)
 
     # 左侧「练习」目录下的子项：练习助手(timer) / 练习助手NEW(dsh)。
-    # 子项靠 query 参数定位，未带参数时落在 timer 上。
-    practice_sub = request.query_params.get("tab") if request.query_params.get("tab") in ("timer", "dsh") else "timer"
+    # 子项靠 query 参数定位；未带参数时默认高亮 NEW（与页面默认落点一致）。
+    practice_sub = request.query_params.get("tab") if request.query_params.get("tab") in ("timer", "dsh") else "dsh"
 
     return render(
         "practice",
