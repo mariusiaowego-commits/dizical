@@ -3565,7 +3565,6 @@
     margin: 4px auto 0;
     border-radius: 12px;
     position: relative;
-    overflow: hidden;
     pointer-events: none !important;
     cursor: default !important;
   }
@@ -10077,10 +10076,6 @@ window.addEventListener('message', function (ev) {
     color: var(--dash-text);
     margin-bottom: 2px;
   }
-  .dash-session-k {
-    flex: 0 0 auto; font-size: 10.5px; font-weight: 700;
-    letter-spacing: 0.08em; color: var(--dash-text-soft);
-  }
   .dash-session-v {
     min-width: 0; max-width: 100%;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1;
@@ -10551,8 +10546,6 @@ window.addEventListener('message', function (ev) {
     border: 0;
     box-sizing: border-box;
   }
-  /* 多出来的 34 个孔位不参与排版（display:none 才会从 grid 流里退出） */
-  .grille-6x8 .hole:nth-child(n+31) { display: none; }
   /* 板面斜向高光，模拟金属拉丝的反光带 */
   .grille-6x8::after {
     content: '';
@@ -10589,36 +10582,26 @@ window.addEventListener('message', function (ev) {
   }
 
   /* ══════ 261201 R3：六套孔阵（#dash[data-grille] 切换，默认 a 沉头孔） ══════ */
+  /* 六套共用同一批 30 个孔位与 5×6 网格：只换孔形状/材质，不再各自声明 px 网格
+     （px 网格在 44px 盒子里会外溢，逼出 overflow:hidden 又把底排切掉）。 */
   /* B 同心圆：孔略放大，留一圈亮边，涟漪由脚本按离中心距离点亮 */
-  #dash[data-grille="b"] .grille-6x8 { grid-template-columns: repeat(8, 7px); grid-template-rows: repeat(8, 7px); }
-  /* 默认 A 只留 30 个孔位；b/c/e/f 仍是 8×8，需要把隐藏的 34 个放回来 */
-  #dash[data-grille="b"] .grille-6x8 .hole,
-  #dash[data-grille="c"] .grille-6x8 .hole,
-  #dash[data-grille="e"] .grille-6x8 .hole,
-  #dash[data-grille="f"] .grille-6x8 .hole { display: block; }
   #dash[data-grille="b"] .hole {
-    width: 7px; height: 7px;
+    width: 88%; height: 88%;
     border-radius: 50%;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.30), inset 0 1.5px 2px rgba(0, 0, 0, 0.70);
   }
   /* C 蜂窝：奇数行错位半格 + 六边形开口 */
-  /* 右侧留出半格错位量：否则奇数行最后一枚会顶出容器 3.5px */
-  #dash[data-grille="c"] .grille-6x8 {
-    grid-template-columns: repeat(8, 6.5px); grid-template-rows: repeat(8, 8px);
-    padding-right: var(--grille-stagger);
-  }
   #dash[data-grille="c"] .hole {
-    width: 6.5px; height: 8px;
+    width: 86%; height: 92%;
     border-radius: 0;
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     box-shadow: none;
   }
   #dash[data-grille="c"] .hole[data-row="1"],
   #dash[data-grille="c"] .hole[data-row="3"],
-  #dash[data-grille="c"] .hole[data-row="5"],
-  #dash[data-grille="c"] .hole[data-row="7"] { margin-left: var(--grille-stagger); }
+  #dash[data-grille="c"] .hole[data-row="5"] { transform: translateX(2.2px); }
   /* D 金属网：孔全部隐去，容器自己画一块穿孔金属板 */
-  #dash[data-grille="d"] .hole { opacity: 0; }
+  #dash[data-grille="d"] .hole { display: none; }
   #dash[data-grille="d"] .grille-6x8 {
     border-radius: 9px;
     background:
@@ -10635,13 +10618,8 @@ window.addEventListener('message', function (ev) {
     transition: filter 0.09s linear;
   }
   /* E 声波柱：8 列竖条，柱高由脚本按音量点亮底部 N 格 */
-  #dash[data-grille="e"] .grille-6x8 {
-    grid-template-columns: repeat(8, 6px);
-    grid-template-rows: repeat(8, 8px);
-    align-content: space-between;
-  }
   #dash[data-grille="e"] .hole {
-    width: 6px; height: 8px;
+    width: 72%; height: 88%;
     border-radius: 2px;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
   }
@@ -10651,15 +10629,7 @@ window.addEventListener('message', function (ev) {
       0 0 0 1px rgba(255, 255, 255, 0.55),
       inset 0 1px 2px rgba(0, 0, 0, 0.72);
   }
-  /* 440 档屏幕缩到 54px，b/c/e 按原尺寸会外溢 2–18px；格子整体缩到 6px 一档 */
-  @media (max-width: 520px) {
-    #dash[data-grille="b"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6px); }
-    #dash[data-grille="b"] .hole { width: 6px; height: 6px; }
-    #dash[data-grille="c"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6.5px); --grille-stagger: 3px; }
-    #dash[data-grille="c"] .hole { width: 6px; height: 6.5px; }
-    #dash[data-grille="e"] .grille-6x8 { grid-template-columns: repeat(8, 6px); grid-template-rows: repeat(8, 6.5px); }
-    #dash[data-grille="e"] .hole { width: 6px; height: 6.5px; }
-  }
+  /* 261201 R6b：440 档不再需要单独缩格——全部改成 1fr 比例孔，跟着盒子走。 */
   /* 负控分支（测试专用）：强制模拟旧版 CSS 自循环动画 */
   .grille-6x8.is-negctl-loop .hole {
     animation: negctlWaveLoop 0.75s ease-in-out infinite !important;
@@ -10806,14 +10776,18 @@ window.addEventListener('message', function (ev) {
      改成绝对定位浮层，悬停时只显隐、不推布局。 */
   .diag-card { position: relative; }
   .diag-card .toast-banner {
+    /* 261201 R6b：原来浮在卡上方，440/744 会把「开始/暂停」主按钮压掉 14–21px。
+       默认仍挂上方；下面有位置时由 bindDiagToast 加 .is-below 翻到状态行下方。
+       高度压到 22px（padding 3/line-height 16），744 档卡底只剩 27px 也放得下。 */
     position: absolute; left: 12px; right: 12px; bottom: calc(100% + 6px); z-index: 20;
     background: var(--dash-surface-soft);
     border: 1px solid var(--dash-ink-a16);
     border-radius: 10px;
-    padding: 6px 10px;
+    padding: 3px 10px; line-height: 16px;
     box-shadow: 0 6px 18px var(--dash-shell-shadow);
     pointer-events: none;
   }
+  .diag-card .toast-banner.is-below { top: calc(100% + 2px); bottom: auto; }
   .diag-card.is-toast .toast-banner { display: flex; }
   .toast-tag { font-size: 10px; font-weight: 700; color: var(--dash-notice-ink); }
 
@@ -11365,15 +11339,17 @@ window.addEventListener('message', function (ev) {
   }
   fetchYesterdayPractice();
 
-  // 2. 纯沉头孔扬声器格栅 (64 孔 8x8，双侧对称驱动，对齐 cover-frame 宽度并提供自下而上声波延迟)
+  // 2. 沉头孔扬声器格栅 (30 孔 5x6，双侧对称驱动，对齐 cover-frame 宽度并提供自下而上声波延迟)
+  //    261201 R6b：44px 盒子里塞 64 孔会糊成灰噪点，改成 5x6；列/行/RFB 全部写进 dataset，
+  //    下面的电平算法只读 dataset，不再按 index 反推 8 列（否则视觉 5 列、相位还是 8 列）。
   function buildGrille(gEl) {
     if (!gEl) return;
     gEl.textContent = '';
-    for (var i = 0; i < 64; i++) {
-      var col = i % 8;
-      var row = Math.floor(i / 8);
-      var rowFromBottom = 7 - row;
-      var colDist = Math.abs(col - 3.5);
+    for (var i = 0; i < 30; i++) {
+      var col = i % 5;
+      var row = Math.floor(i / 5);
+      var rowFromBottom = 5 - row;
+      var colDist = Math.abs(col - 2);
       var delaySec = (rowFromBottom * 0.015 + colDist * 0.005).toFixed(3);
       var hole = document.createElement('span');
       hole.className = 'hole';
@@ -11722,20 +11698,22 @@ window.addEventListener('message', function (ev) {
         var hole = holes[h];
         if (isZero) { resetHole(hole); continue; }
 
-        var col = h % 8;
-        var row = Math.floor(h / 8);
-        var rfb = 7 - row;
+        /* 几何一律读 dataset：A 是 5 列，b/c/e/f 复用同一批节点，不再假设 8 列 */
+        var col = parseInt(hole.dataset.col, 10) || 0;
+        var row = parseInt(hole.dataset.row, 10) || 0;
+        var rfb = parseInt(hole.dataset.rfb, 10) || 0;
 
         var colL = level;
-        if (colBands && colBands.length === 8) {
-          colL = Math.min(1.0, level * 0.70 + (colBands[col] || 0) * 0.30);
+        if (colBands && colBands.length) {
+          var bandIdx = Math.min(colBands.length - 1, Math.floor(col * colBands.length / 5));
+          colL = Math.min(1.0, level * 0.70 + (colBands[bandIdx] || 0) * 0.30);
         }
 
         if (style === 'b') {
           /* B 同心涟漪：波前按离中心距离向外推 */
-          var dx = col - 3.5;
-          var dy = row - 3.5;
-          var dist = Math.sqrt(dx * dx + dy * dy) / 4.95;
+          var dx = col - 2;
+          var dy = (row - 2.5) * 0.85;
+          var dist = Math.sqrt(dx * dx + dy * dy) / 3.2;
           var ringW = Math.max(0, 1 - Math.abs(dist - colL) * 2.4);
           hole.style.transform = ringW > 0.02 ? 'scale(' + (1 + ringW * 0.55).toFixed(2) + ')' : '';
           hole.style.backgroundColor = ringW > 0.55 ? 'var(--dash-hole-active)'
@@ -11746,7 +11724,7 @@ window.addEventListener('message', function (ev) {
 
         if (style === 'e') {
           /* E 声波柱：按自下而上阈值点亮柱子高度 */
-          var barThreshold = 0.05 + (rfb / 7.0) * 0.85;
+          var barThreshold = 0.05 + (rfb / 5.0) * 0.85;
           var on = colL > barThreshold;
           hole.style.backgroundColor = on ? 'var(--dash-hole-active)' : '';
           hole.style.opacity = on ? '1' : '0.16';
@@ -11757,7 +11735,7 @@ window.addEventListener('message', function (ev) {
 
         if (style === 'f') {
           /* F 呼吸：波峰从左下斜扫到右上，缩放 + 亮度双层调制 */
-          var phase = (row + col) / 14;
+          var phase = (row + col) / 8;
           var w = Math.max(0, 1 - Math.abs(phase - colL * 1.15) * 2.0);
           hole.style.transform = 'scale(' + (0.84 + w * 0.55).toFixed(2) + ')';
           hole.style.backgroundColor = w > 0.62 ? 'var(--dash-vermilion-soft)' : '';
@@ -11769,7 +11747,7 @@ window.addEventListener('message', function (ev) {
         }
 
         /* A 沉头 / C 蜂窝：同一套自下而上阈值，C 额外调亮度 */
-        var threshold = 0.05 + (rfb / 7.0) * 0.85;
+        var threshold = 0.05 + (rfb / 5.0) * 0.85;
         if (colL > threshold) {
           var intensity = Math.min(1.0, (colL - threshold) / (1.0 - threshold + 0.001));
           var scale = 1.0 + intensity * 0.42;
@@ -13721,8 +13699,20 @@ window.addEventListener('message', function (ev) {
     var hold = null;
     var HOLD_MS = 420;
     var leaveTimer = null;
+    var toast = card.querySelector('.toast-banner');
+    /* 上方是主按钮：卡底还有 ≥30px 就翻到下方，否则维持上方（440 翻、744 翻、1133 上方） */
+    function placeToast() {
+      if (!toast) { return; }
+      var cardBox = card.getBoundingClientRect();
+      var dash = card.closest('.dash');
+      var limit = dash ? dash.getBoundingClientRect().bottom : cardBox.bottom;
+      /* 隐藏态 offsetHeight 是 0，用实测的 22px 兜底 */
+      var need = (toast.offsetHeight || 22) + 2;
+      toast.classList.toggle('is-below', (limit - cardBox.bottom) >= need);
+    }
     function show() {
       if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
+      placeToast();
       card.classList.add('is-toast');
     }
     function hide() {

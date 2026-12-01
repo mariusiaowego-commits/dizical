@@ -281,10 +281,11 @@ def run_viewport(ws, base, w, h, mobile, label):
                                     and c["gapBar"] is not None and c["gapBar"] >= 0),
                          prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
-    results.append(check("cover", "缩略图高度=读数高度且顶边对齐 session 行",
+    results.append(check("cover", "缩略图高度=读数高度、顶对齐 session 行、session 在读数上方",
                          lambda _: (prep.get("sessionRect") is not None
                                     and abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1
-                                    and abs(prep["cover"]["t"] - prep["sessionRect"]["t"]) <= 6),
+                                    and abs(prep["cover"]["t"] - prep["sessionRect"]["t"]) <= 6
+                                    and prep["sessionRect"]["b"] < prep["digits"]["t"]),
                          {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
     results.append(check("contrast", "读数对背景对比度 >= 4.5:1", lambda c: (c or 0) >= 4.5, prep["contrast"]))
     results.append(check("noerr", "准备态无 JS 错误", lambda e: not e, prep["errs"]))
