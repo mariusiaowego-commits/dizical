@@ -9857,7 +9857,7 @@ function closeRecordsDrawer() {
     align-items: center; align-content: center;
     padding: 0;
   }
-  .cover-col { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; width: 96px; flex: 0 0 auto; align-self: center; }
+  .cover-col { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; width: 96px; flex: 0 0 auto; align-self: start; }
   .cover-halo {
     padding: 3px; border-radius: 15px;
     border: 1px solid var(--dash-cover-line);
@@ -9878,11 +9878,11 @@ function closeRecordsDrawer() {
     gap: 4px; width: 100%;
   }
   .readout { --num-size: var(--dash-num); display: flex; flex-direction: column; align-items: center; gap: 0; transform: translate(var(--cz-readout-dx, -26px), var(--cz-readout-dy, -10.2px)); }
-  /* 261201：选中的 session 属于「正在练什么」，跟读数同区展示；卡面只留科目与待选标签 */
+  /* 261201：缩略图 + 曲名做成「专辑封面 + 曲名」，session 名字挂封面正下方、与封面居中对齐 */
   .dash-session {
-    display: flex; align-items: baseline; gap: 6px;
-    max-width: 100%; min-width: 0;
-    font-size: 13px; font-weight: 700; line-height: 1.2;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    width: 100%; max-width: 100%; min-width: 0;
+    font-size: 13px; font-weight: 700; line-height: 1.15; text-align: center;
     color: var(--dash-text);
   }
   .dash-session-k {
@@ -9890,7 +9890,9 @@ function closeRecordsDrawer() {
     letter-spacing: 0.08em; color: var(--dash-text-soft);
   }
   .dash-session-v {
-    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0; max-width: 100%;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; word-break: break-word;
   }
   html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 14px; }
   /* 练习科目：读数上方的标题（黑屏内，不再和 ruler 叠压） */
@@ -10525,14 +10527,14 @@ function closeRecordsDrawer() {
     .grid-3col .c-left, .grid-3col .c-right {
       width: 64px;
     }
-    .grille-6x8 { width: 56px; height: 56px; }
+    .grille-6x8 { width: var(--cover-w, 56px); height: var(--cover-w, 56px); }
     .round { width: 58px; height: 58px; font-size: 26px; }
     /* dad 2610102107 条2：440 档列宽 58 → 键撑满列宽、对称 padding，文字严格居中 */
     .stand-btn { min-width: 0; width: 100%; height: 50px; padding: 4px 3px; gap: 2px; font-size: 14px; border-radius: 12px; }
     .stand-btn .stand-ico { width: 15px; height: 15px; }
     .pill { --cz-pill-btn-pad: 12px; }
     .pill button { padding: 0 12px; font-size: 16px; }
-    .cover-frame { width: 72px; height: 72px; }
+    .cover-frame { width: var(--cover-w, 72px); height: var(--cover-w, 72px); }
     .readout-sub { font-size: 18px; font-weight: 750; }
     .readout-sub small { font-size: 14px; }
     .readout-digits { --readout-digits-h: 54px; }
@@ -10561,8 +10563,8 @@ function closeRecordsDrawer() {
     .panel-foot.grid-3col .c-left, .panel-foot.grid-3col .c-right { width: 68px !important; }
     .panel-main { grid-template-columns: 68px minmax(0, 1fr) !important; }
     .cover-col { width: 68px !important; }
-    .cover-frame { width: 56px !important; height: 56px !important; }
-    .grille-6x8 { width: 56px !important; height: 56px !important; }
+    .cover-frame { width: var(--cover-w, 56px) !important; height: var(--cover-w, 56px) !important; }
+    .grille-6x8 { width: var(--cover-w, 56px) !important; height: var(--cover-w, 56px) !important; }
     .ac-root { font-size: 32px !important; }
     .readout-sub { font-size: 16px !important; }
     .stand-btn { min-width: 0; width: 100% !important; height: 44px !important; padding: 3px 2px !important; gap: 2px !important; font-size: 10px !important; }
@@ -10625,6 +10627,10 @@ function closeRecordsDrawer() {
                 <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="练习曲目封面" id="dashCoverImg" onerror="this.onerror=null;this.src='/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}'">
               </div>
             </div>
+            <div class="dash-session" id="dashSession" aria-live="polite">
+              <span class="dash-session-k">本次练习</span>
+              <span class="dash-session-v" id="dashSessionText">未选练哪段</span>
+            </div>
           </div>
           <div class="title-col">
             <div class="readout">
@@ -10636,10 +10642,6 @@ function closeRecordsDrawer() {
                 <span class="readout-unit" id="readoutUnit">分钟</span>
               </div>
               <span id="metaVal" class="legacy-readout" aria-hidden="true">10</span>
-            </div>
-            <div class="dash-session" id="dashSession" aria-live="polite">
-              <span class="dash-session-k">本次练习</span>
-              <span class="dash-session-v" id="dashSessionText">未选练哪段</span>
             </div>
           </div>
           <div class="ruler-wrap">
@@ -11074,21 +11076,38 @@ function closeRecordsDrawer() {
     }
   }
 
+  /* 261201：缩略图高度跟着读数走（同一高度、顶边对齐），曲名挂在缩略图下方 */
+  function applyCoverSize() {
+    var svg = document.querySelector('#readoutDigits svg');
+    if (!svg) return;
+    var h = svg.getBoundingClientRect().height;
+    if (!(h > 0)) return;
+    var rootEl = document.documentElement;
+    var prev = parseFloat(rootEl.style.getPropertyValue('--cover-w')) || 0;
+    if (Math.abs(prev - h) < 0.5) return;
+    rootEl.style.setProperty('--cover-w', h.toFixed(1) + 'px');
+  }
+
   function alignReadoutWithCover() {
     var coverBox = document.querySelector('.cover-halo') || document.querySelector('.cover-frame');
     var titleCol = document.querySelector('.title-col');
     var readoutEl = document.querySelector('.readout');
     var panelEl = document.getElementById('panel');
     if (!coverBox || !titleCol || !readoutEl || !panelEl) return;
+    applyCoverSize();
+    var frameBox = document.querySelector('.cover-frame') || coverBox;
     var cRect = coverBox.getBoundingClientRect();
+    var fRect = frameBox.getBoundingClientRect();
     var tRect = titleCol.getBoundingClientRect();
     var pRect = panelEl.getBoundingClientRect();
-    if (!cRect.height || !tRect.height || !pRect.width) return;
-    var coverCy = cRect.top + cRect.height / 2;
-    var naturalCy = tRect.top + tRect.height / 2;
-    var dy = coverCy - naturalCy;
     var digitsEl = readoutEl.querySelector('.readout-digits');
-    var digitsW = digitsEl ? digitsEl.getBoundingClientRect().width : 88;
+    var dRect = digitsEl ? digitsEl.getBoundingClientRect() : fRect;
+    if (!cRect.height || !tRect.height || !pRect.width || !dRect.height) return;
+    /* 顶边对齐：用当前变换矩阵反推未变换的自然位置，避免累积误差 */
+    var curDy = 0;
+    try { curDy = new DOMMatrixReadOnly(getComputedStyle(readoutEl).transform).m42 || 0; } catch (eDy) {}
+    var dy = fRect.top - dRect.top + curDy;
+    var digitsW = digitsEl ? dRect.width : 88;
     var unitEl = readoutEl.querySelector('.readout-unit');
     var unitW = (unitEl && unitEl.offsetParent !== null) ? unitEl.getBoundingClientRect().width : 0;
     var leftBound = cRect.right;
@@ -21997,7 +22016,7 @@ function closeRecordsDrawer() {
     'html.cz-fill .diag-card { flex: 0 0 auto !important; }',
     'html.cz-fill .knob { width: min(144px, 32cqh) !important; height: min(144px, 32cqh) !important; overflow: hidden !important; }',
     'html.cz-fill.cz-feed .knob { width: min(176px, 32cqh) !important; height: min(176px, 32cqh) !important; }',
-    'html.cz-fill .cover-frame, html.cz-fill .grille-6x8 { width: min(72px, max(48px, 16cqh)) !important; height: min(72px, max(48px, 16cqh)) !important; }',
+    'html.cz-fill .cover-frame, html.cz-fill .grille-6x8 { width: var(--cover-w, min(72px, max(48px, 16cqh))) !important; height: var(--cover-w, min(72px, max(48px, 16cqh))) !important; }',
     /* 261109：写死 22px 会把窄档的紧凑内边距盖掉，药丸虚胖 20–40px 直接吃掉两边净距；
        改成变量，窄档（≤440 容器）由下面的容器查询给 12px。 */
     'html.cz-fill .pill button { min-height: min(44px, 10cqh) !important; padding-left: var(--cz-pill-btn-pad, 22px) !important; padding-right: var(--cz-pill-btn-pad, 22px) !important; }',
@@ -22073,7 +22092,7 @@ function closeRecordsDrawer() {
     'html.cz-fill .cz-readout-text { display: none !important; }',
     '@container dash (max-height: 460px) {',
     '  .knob { width: min(96px, 30cqh) !important; height: min(96px, 30cqh) !important; }',
-    '  .cover-frame, .grille-6x8 { width: min(56px, 16cqh) !important; height: min(56px, 16cqh) !important; }',
+    '  .cover-frame, .grille-6x8 { width: var(--cover-w, min(56px, 16cqh)) !important; height: var(--cover-w, min(56px, 16cqh)) !important; }',
     '  .stand-btn { height: 36px !important; }',
     '  .pill button { min-height: 28px !important; }',
     '  .ac-root#metaDigits { min-height: 36px !important; font-size: 28px !important; }',
@@ -22082,7 +22101,7 @@ function closeRecordsDrawer() {
     '}',
     '@container dash (max-height: 360px) {',
     '  .knob { width: 72px !important; height: 72px !important; }',
-    '  .cover-frame, .grille-6x8 { width: 44px !important; height: 44px !important; }',
+    '  .cover-frame, .grille-6x8 { width: var(--cover-w, 44px) !important; height: var(--cover-w, 44px) !important; }',
     '  .deck.transport { padding-top: 0 !important; }',
     '  .panel { padding: 4px 8px 2px !important; }',
     '}',
@@ -22136,7 +22155,7 @@ function closeRecordsDrawer() {
     'html.cz-land .deck.transport { margin-top: auto !important; }',
     'html.cz-land .panel-main { position: relative !important; display: grid !important; grid-template-columns: 96px minmax(0, 1fr) !important; grid-template-rows: auto auto !important; align-items: center !important; align-content: space-between !important; justify-content: stretch !important; min-height: 132px !important; height: auto !important; overflow: visible !important; column-gap: 14px !important; row-gap: 10px !important; flex: 1 1 auto !important; }',
     'html.cz-land .cover-col { position: static !important; left: auto !important; top: auto !important; transform: none !important; width: 96px !important; flex: 0 0 auto !important; z-index: 1 !important; }',
-    'html.cz-land .cover-frame { width: 56px !important; height: 56px !important; }',
+    'html.cz-land .cover-frame { width: var(--cover-w, 56px) !important; height: var(--cover-w, 56px) !important; }',
     'html.cz-land .status, html.cz-fill .status { margin-left: calc(-1 * var(--cz-panel-pad-l, 12px)) !important; margin-right: calc(-1 * var(--cz-panel-pad-r, 12px)) !important; width: calc(100% + var(--cz-panel-pad-l, 12px) + var(--cz-panel-pad-r, 12px)) !important; padding-left: var(--cz-status-pad-left, 0px) !important; padding-right: var(--cz-status-pad-right, 0px) !important; align-items: flex-start !important; }',
     'html.cz-land .status > .mic-status-btn, html.cz-fill .status > .mic-status-btn { align-self: flex-start !important; }',
     'html.cz-land .status > .battery, html.cz-fill .status > .battery { align-self: flex-start !important; }',

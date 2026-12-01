@@ -262,3 +262,46 @@ A 卡内联覆盖 `--ruler-tick-major-future:#B6B1A9 / --ruler-tick-minor-future
 ### 17.7 skipped / 未覆盖
 - WKWebView（DizicalMac.app）未复测 —— 上述「没渲染」结论只在浏览器 8797 验证；mac app 需用户确认打开方式后再补。
 - 夜读/暖纸皮肤下新读数色只在 light 回归过，未逐一截图。
+
+## 十八、261201 第二条：缩略图 + 曲名（专辑封面式）
+
+改动：
+- `.dash-session` 从 `.title-col` 移到 `.cover-col`（封面正下方），纵向排列、居中对齐，名字最多 2 行。
+- `.cover-col` 改为 `justify-content:flex-start; align-self:start`，不再垂直居中。
+- 新增 `applyCoverSize()`：读 `#readoutDigits svg` 的实际高度写进 `--cover-w`；
+  `.cover-frame` / `.grille-6x8` 的字面尺寸全部改为 `var(--cover-w, <原值>)`（6 处，含 cz-fill / cz-land / 容器查询档）。
+- `alignReadoutWithCover()` 由「中心对齐」改为「顶边对齐」：用 `DOMMatrixReadOnly(transform).m42` 反推当前 translateY，避免累积误差。
+
+实测（`probe_cover.py`，4 视口 × 准备/计时）：
+```
+1133×744   cover 76×76  svg h=76  topDiff=0  hDiff=0  coverVar=76.0px
+744×1133   cover 66×66  svg h=66  topDiff=0  hDiff=0  coverVar=66.0px
+580×956    cover 66×66  svg h=66  topDiff=0  hDiff=0  coverVar=66.0px
+440×956    cover 66×66  svg h=66  topDiff=0  hDiff=0  coverVar=66.0px
+计时态 1133 / 440 同样 topDiff=0
+```
+曲名块：封面底 → 曲名顶 6px（`.cover-col` gap），块高 28px，1 行（`八度练习`）。
+面板无裁切：`panel.scrollHeight - clientHeight = 0`，四个视口均无元素越出 `panel` 底边（`probe_clip.py`）。
+
+### 18.1 缩略图覆盖度（回答 dad 第 2 问）
+`getSubjectHeroImg()` 不是每个 item 一张图，是「名字关键词 → 14 张 badge 图」+ 2 类兜底 + 1 张默认票图。
+按预览库 53 个 item 实际落桶（键名匹配顺序即函数顺序）：
+```
+NAME:长音           3   长音 / 长音多练低音 / 基本功长音
+NAME:单吐           4   单吐 / 单吐练习 / 单吐tuku / 单吐基本练习（四级）
+NAME:颤音           3   颤音 / 颤音练习 / 双手无名指颤音
+NAME:双吐           2   双吐 / 双吐tuku
+NAME:茉莉花         2   唱茉莉花（二）/ 茉莉花（二）
+NAME:西藏舞曲       2   唱西藏舞曲 / 西藏舞曲
+NAME:吸气长音/回娘家/采茶扑蝶/萨丽哈/萨利哈/紫竹调/小看戏/春耕曲  各 1
+CAT:基本功类       21   基本功、右手持笛、吹 e1、深呼吸 …（共用 tech_ji_ben_gong_v1.png）
+DEFAULT:默认票图    8   歌曲-唱、歌曲-吹、歌曲-小节、曲-单音、全按作低音re、全按开、回课、考试
+```
+即：8 个 item 目前显示的是通用票图，21 个按大类共用一张。要「每个 item 一张专属图」需要另做生图批次，不在本轮范围。
+
+### 18.2 测试
+```
+pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py tests/test_practice_dsh_popout_data.py -q
+62 passed
+node --check 13 段脚本 0 失败
+```
