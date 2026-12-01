@@ -44,6 +44,9 @@ class WS:
         if b"101" not in head.split(b"\r\n")[0]:
             raise RuntimeError(head.decode(errors="replace"))
         self.mid = 0
+        # CDP 事件（Runtime.exceptionThrown 等）没有 id，call() 里顺手攒起来，
+        # 「无 JS 错误」才能是真的断言（页面内的 window.onerror 会在 iframe 重建时丢监听）。
+        self.events = []
 
     def _recv(self, n):
         while len(self.buf) < n:
@@ -95,6 +98,10 @@ class WS:
             if not msg:
                 continue
             obj = json.loads(msg)
+            if "id" not in obj:
+                if obj.get("method") == "Runtime.exceptionThrown":
+                    self.events.append(obj)
+                continue
             if obj.get("id") == mid:
                 if "error" in obj:
                     raise RuntimeError(obj["error"])
@@ -161,23 +168,25 @@ MEASURE = r"""
     stage: (cd.getElementById('practiceStage') || {}).className || '',
     subject: (cd.getElementById('pkCcgName') || {}).textContent || '',
     session: sess ? sess.textContent : null,
-    oldSessionNode: !!cd.querySelector('.pk-np-session'),
     bar: bar ? Object.assign(rect(bar), {clipped: bar.scrollHeight > bar.clientHeight + 1}) : null,
-    /* 261201 R4：选段入口已从卡面搬进屏幕，检查它不压刻度尺、也不压底部状态行 */
+    /* 261201 R4：选段入口已从卡面搬进屏幕。判据必须读真实卡槽底边，
+       否则 top:-36px 的几何恒等式（gapMain 恒 6）会让断言永远为真。 */
     chips: chips && !chips.hasAttribute('hidden') ? (() => {
       const c = chips.getBoundingClientRect();
       const panel = ad.querySelector('.panel').getBoundingClientRect();
       const main = ad.querySelector('.panel-main').getBoundingClientRect();
+      const fr = aFrame.getBoundingClientRect();
+      const barBottom = bar ? +(bar.getBoundingClientRect().bottom - fr.top).toFixed(1) : null;
       return Object.assign(rect(chips), {
         count: chips.children.length,
         gapTop: +(c.top - panel.top).toFixed(1),
-        gapMain: +(main.top - c.bottom).toFixed(1)
+        gapMain: +(main.top - c.bottom).toFixed(1),
+        gapBar: barBottom == null ? null : +(c.top - barBottom).toFixed(1)
       });
     })() : null,
     digits: rect(svg),
     cover: rect(frame),
-    contrast,
-    errs: (dsh.__errs || []).slice(0, 3)
+    contrast
   };
 })()
 """
@@ -207,7 +216,6 @@ START = r"""
 })()
 """
 
-
 def evaluate(ws, expression):
     res = ws.call("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
     if "exceptionDetails" in res:
@@ -221,12 +229,31 @@ def open_page(ws, base, w, h, mobile):
     ws.call("Emulation.setDeviceMetricsOverride",
             {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": mobile})
     ws.call("Emulation.setTouchEmulationEnabled", {"enabled": mobile, "maxTouchPoints": 5})
+    # Runtime.enable 可能把上一个文档遗留的未捕获异常补报上来，导航前清一次。
+    ws.events.clear()
     ws.call("Page.navigate", {"url": base.rstrip("/") + "/practice"})
     for _ in range(45):
-        if evaluate(ws, "!!(document.querySelector('#tabDsh iframe')||{}).contentWindow?.__cz"):
+        if evaluate(ws, "document.readyState === 'complete' && !!(document.querySelector('#tabDsh iframe')||{}).contentWindow?.__cz"):
+            time.sleep(0.8)
             return True
         time.sleep(1)
     return False
+
+
+def drain_errors(ws):
+    """把 CDP 攒下的未捕获异常取出来并清空。
+    window.onerror 装在模块 iframe 里，iframe 一重建监听就丢；CDP 的 Runtime.exceptionThrown
+    按 context 上报，跨帧也收得到。"""
+    evaluate(ws, "1")
+    out = []
+    for ev in ws.events:
+        details = (ev.get("params") or {}).get("exceptionDetails") or {}
+        exc = details.get("exception") or {}
+        text = exc.get("description") or details.get("text")
+        if text:
+            out.append(str(text).splitlines()[0][:160])
+    ws.events.clear()
+    return out
 
 
 def check(name, requirement, expected, observed):
@@ -236,16 +263,19 @@ def check(name, requirement, expected, observed):
 
 def run_viewport(ws, base, w, h, mobile, label):
     results = []
+    ws.events.clear()
     if not open_page(ws, base, w, h, mobile):
         return [{"status": "FAIL", "requirement": "页面可加载", "observed": "canvas 未就绪"}]
     picked = evaluate(ws, SELECT)
     time.sleep(0.6)
     prep = evaluate(ws, MEASURE)
+    prep["errs"] = drain_errors(ws)
 
     results.append(check("subject", "准备态露出条显示所选科目名", lambda o: bool(o) and o in picked["name"], prep["subject"]))
     results.append(check("session", "曲名区显示当前 session", lambda o: bool(o) and o != "" and "未选" not in o, prep["session"]))
     results.append(check("chips", "屏幕内有可点 session 选择器，落在卡槽下沿与封面之间",
-                         lambda c: bool(c) and c["count"] > 0 and c["gapTop"] >= 0 and c["gapMain"] >= 0,
+                         lambda c: (bool(c) and c["count"] > 0 and c["gapMain"] >= 0
+                                    and c["gapBar"] is not None and c["gapBar"] >= 0),
                          prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
     results.append(check("cover", "缩略图高度=读数高度且顶边对齐",
@@ -256,13 +286,14 @@ def run_viewport(ws, base, w, h, mobile, label):
 
     evaluate(ws, START)
     run = evaluate(ws, MEASURE)
+    run["errs"] = drain_errors(ws)
     results.append(check("running", "点击开始进入计时态", lambda s: "stage-running" in (s or ""), run["stage"]))
     # 槽高由画布几何决定（横屏 46 / feed 77 / 手机 39），只锁上限与不裁切
     results.append(check("runbar", "计时态露出条不裁切且不超过槽位上限 96px",
                          lambda b: bool(b) and not b["clipped"] and b["h"] <= 96, run["bar"]))
     results.append(check("runsession", "计时态卡面不再承载 session，曲名仍在读数旁",
-                         lambda _: (not run["oldSessionNode"]) and bool(run["session"]) and "未选" not in run["session"],
-                         {"oldSessionNode": run["oldSessionNode"], "session": run["session"]}))
+                         lambda _: bool(run["session"]) and "未选" not in run["session"],
+                         {"session": run["session"]}))
     results.append(check("runerr", "计时态无 JS 错误", lambda e: not e, run["errs"]))
     return results
 

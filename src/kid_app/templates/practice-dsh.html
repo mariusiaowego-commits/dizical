@@ -446,7 +446,6 @@
     --pk-np-title-size: clamp(20px, 3.6cqw, 23px);
     --pk-np-title-run: 17px;
     --pk-hint-size: 13.5px;
-    --dash-chip-size: 15px;
     /* 261201 卡片内仍写死的质感面：深色圆钮 / 遮罩艺术图 / 刻度尺未来刻度 */
     --pk-key-hi: #2A3036;
     --pk-key-lo: #101316;
@@ -2979,7 +2978,6 @@
     :root {
       --pk-np-title-size: clamp(21px, 3.2cqw, 24px);
       --pk-hint-size: 14.5px;
-      --dash-chip-size: 16px;
     }
   }
   /* 261130/261201：横屏档票夹只有 ~264px 宽，露出条高度跟 A 卡槽位走（106px），
@@ -7805,8 +7803,6 @@ function paintDashSessionChips(ad, isRun) {
   }
   box.removeAttribute('hidden');
 }
-window.paintDashSessionChips = paintDashSessionChips;
-
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
   const stage = cd.getElementById('czTicketStage');
@@ -9541,6 +9537,8 @@ function closeRecordsDrawer() {
     --pk-key-shadow-press: rgba(0, 0, 0, 0.40);
     --pk-ruler-tick-major-future: #B6B1A9;
     --pk-ruler-tick-minor-future: #D5CFC7;
+    /* 屏幕内选段胶囊的字号：chips 在 A 卡文档里，token 也必须落在这里 */
+    --dash-chip-size: 15px;
     --font-base: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, serif;
     --dash-page: #F5F2EE;
@@ -9961,7 +9959,9 @@ function closeRecordsDrawer() {
   html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 15.5px; }
   /* 261201 R4：本次练哪一段的选择器从卡面搬进屏幕，落在刻度尺与底部状态行之间的空档。
      绝对定位挂在 .panel-main 上方（卡槽下沿与封面之间恒定 44px 的空档），
-     不参与 grid 排版，才不会把封面/读数/刻度尺一起往上顶。 */
+     不参与 grid 排版，才不会把封面/读数/刻度尺一起往上顶。
+     它与 .status 那 24px 空行叠在一起：该行当前是空节点（MIC/时钟已移走），
+     若哪天把状态位补回 .status，需要把 chips 再让开一行。 */
   .dash-session-chips {
     position: absolute;
     left: 0; right: 0;
@@ -10002,6 +10002,9 @@ function closeRecordsDrawer() {
     border-color: var(--dash-vermilion-line);
     background: var(--dash-surface-soft);
     color: var(--dash-text);
+  }
+  @media (min-width: 601px) and (max-width: 1023px) {
+    :root { --dash-chip-size: 16px; }
   }
   /* 练习科目：读数上方的标题（黑屏内，不再和 ruler 叠压） */
   /* S9：黑屏内不再重复科目名/副标题 —— 卡槽露头条已承载这些信息 */
@@ -23627,8 +23630,8 @@ window.__CZ_CSS = [
     var cardH = Math.round(cardW / 1.586);
     /* 露出带 = 卡片全高的 1/5（下面 4/5 完全藏进黑区） */
     var exposedH = Math.max(34, Math.min(96, Math.round(cardH * 0.20)));
-    /* MRD 2.3.1.5：准备态把卡片往上拔出，多露出一行 session 标签。
-       计时态仍用 exposedH（只露 1/5），两档各自的露出高度分开写。 */
+    /* 准备态把卡片往上拔出（比计时态多露一截票面），计时态仍用 exposedH（只露 1/5）。
+       261201 R4 起卡面只留一行「科目 + 换一首」，这 34px 现在是票面留白，不是标签行。 */
     var prepExtra = 34;
     var exposedPrepH = exposedH + prepExtra;
     /* 卡顶高出黑区上沿。要能看见上圆角，再多留一条卡面在槽口外，才像插进去。

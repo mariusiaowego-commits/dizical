@@ -35,11 +35,35 @@ bad: 0
 
 ```
 $ /usr/local/bin/python3 scripts/e2e/practice_dsh_e2e.py --base http://127.0.0.1:8798 --cdp 9223 \
-    --report /private/tmp/dsh-r4/e2e-r4.json > /private/tmp/dsh-r4/e2e-r4.log
-$ grep -c "\[PASS\]" …/e2e-r4.log   → 33
-$ grep -c "\[FAIL\]" …/e2e-r4.log   → 0
+    --report /private/tmp/dsh-r4/e2e-r4d.json > /private/tmp/dsh-r4/e2e-r4d.log
+$ grep -c "\[PASS\]" …/e2e-r4d.log   → 33
+$ grep -c "\[FAIL\]" …/e2e-r4d.log   → 0
 ALL PASS
 ```
+
+### 全量 `pytest tests/`
+
+```
+6 failed, 1286 passed, 8 skipped in 53.52s
+失败项：test_achievements_card_no / test_badge_store_p1(×4) / test_calc_seasonal_count
+```
+
+这些模块本 PR 一行未动（diff 只含 `practice-dsh.html`、两个 practice-dsh 测试、e2e、sprint 文档），
+审计独立跑出的是另一个 9 failed 集合 → 判为既有/环境相关，**未归因于本 PR**，也未修。
+
+## 一之二、独立审计复检后的加固（3 条）
+
+只读子 agent 给 `APPROVE WITH NITS`，其中两条 QA 证据问题已在本轮修掉：
+
+1. **`--dash-chip-size` 跨文档失效（P2）**：token 原来只写在 `tpl-canvas` 的 `:root`，
+   chips 在 `tpl-A` 里消费 → `var()` 无效、回落继承的 16px（设计值 440/1133 是 15px）。
+   已把声明挪进 `tpl-A :root` + tpl-A 内 601–1023 媒体查询。实测 15 / 16 / 15px（440 / 744 / 1133）。
+2. **「无 JS 错误」断言恒真（P2）**：原脚本读 `window.__errs`，全仓库无人赋值 → 6 条 PASS 是空的。
+   改为收 CDP `Runtime.exceptionThrown`（跨 iframe 也收得到，且不受模块 iframe 重建影响）。
+   负控：页面干净时报 `[]`；注入 `setTimeout(()=>{throw new Error('negctl-e2e')},0)` 后报
+   `["Error: negctl-e2e"]`；再跑全量 → 33 PASS / 0 FAIL。
+3. **chips 判据只测几何恒等式（P3）**：新增 `gapBar`（chips 顶 − 卡槽露出条底，换算到同一坐标系），
+   三档实测 8.3 / 6.3 / 8.2px；把 chips 强行下移后 `gapMain` 变 −90 → 断言会红。
 
 ## 二、UI 实测（iframe + 画布坐标，单位 px）
 
