@@ -431,14 +431,10 @@
        新卡片的字号与几何只在这里改；选择器里不再写字面量。
        两态各一套：准备态更宽松，计时态窄条（34–96px）内收一档。 */
     --pk-np-title-size: clamp(16px, 2.2cqw, 19px);
-    --pk-np-session-size: 14px;
-    --pk-np-label-size: 10px;
     --pk-np-bpm-size: 16px;
     --pk-np-bpm-unit: 8.5px;
     --pk-np-bpm-sym: 12px;
     --pk-np-title-run: 15.5px;
-    --pk-np-session-run: 12.5px;
-    --pk-np-label-run: 9.5px;
     --pk-np-bpm-run: 14px;
     --pk-np-bpm-unit-run: 7.5px;
     /* 露出条里三个「小字」也是 token：状态签 / 操作提示 / session 胶囊 */
@@ -2842,7 +2838,8 @@
     flex-wrap: nowrap;
     justify-content: center;
     gap: 6px;
-    padding: 9px 14px;
+    /* 261201：标签行离条底太贴，底部多留 3px 呼吸位 */
+    padding: 9px 14px 14px;
     background: linear-gradient(180deg, var(--dash-surface-soft) 0%, var(--dash-surface-2) 52%, var(--dash-shell-lo) 120%);
     border-radius: 12px 12px 0 0;
     border-bottom: none;
@@ -2855,29 +2852,20 @@
   /* 计时态：卡片已插入槽内，只留一行（收起标签行） */
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar {
-    /* 计时态两行：科目 + BPM / session + 展开箭头。两行内容盒约 40px + 上下 padding 10px，
-       槽高 < 52px 就装不下 —— 那档由 JS 给画布根打 html.pk-run-flat 摊平成一行。
-       兜底 62px：无 A 卡几何时 JS 不写变量，62px 仍装得下两行，不会上下同时被裁。 */
-    height: var(--pk-card-exposed-h-run, 62px);
-    flex: 0 0 var(--pk-card-exposed-h-run, 62px);
+    /* 计时态只剩一行（状态签 + 科目 + BPM + 展开箭头）：选中的 session 已经移到
+       下方计时区展示，卡面只负责「练哪个科目」。槽高 34px 也装得下这一行。 */
+    height: var(--pk-card-exposed-h-run, 46px);
+    flex: 0 0 var(--pk-card-exposed-h-run, 46px);
     flex-wrap: nowrap;
     gap: 2px;
     padding: 5px 12px;
   }
   #practiceStage.stage-running .pk-exposed-tags,
   #practiceStage.cz-ticket-live .pk-exposed-tags { display: none !important; }
-  /* 计时态：两行都留，字号各降一档；科目与 session 仍然同时可见 */
+  /* 计时态：字号各降一档 */
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title {
     font-size: var(--pk-np-title-run) !important;
-  }
-  #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-label,
-  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-label {
-    font-size: var(--pk-np-label-run);
-  }
-  #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-session,
-  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-session {
-    font-size: var(--pk-np-session-run);
   }
   #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b,
   #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b {
@@ -2896,32 +2884,8 @@
     align-items: center;
     gap: 7px;
     width: 100%;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .pk-np-bottom {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-width: 0;
-  }
-  .pk-np-label {
     flex: 0 0 auto;
-    font-size: var(--pk-np-label-size);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--dash-text-soft);
-  }
-  .pk-np-session {
-    flex: 1 1 auto;
     min-width: 0;
-    font-size: var(--pk-np-session-size);
-    font-weight: 650;
-    color: var(--dash-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   /* BPM 是「本 session 的速度」，不是全局设置：常驻在科目名右侧，带单位与朱砂底 */
   .pk-np-bpm {
@@ -3015,7 +2979,7 @@
   .pk-exposed-tags {
     /* 261130：纵向 flex 条里不能用 flex-grow。原来它会吃掉条高，把科目/BPM 首行顶到裁切区外。 */
     flex: 0 0 auto;
-    height: 32px;
+    height: 30px;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -3063,7 +3027,6 @@
     .pk-exposed-expand-hint { font-size: 13px !important; padding: 1px 5px !important; }
     .pk-np-bpm { padding: 1px 6px; }
     .pk-np-bpm b { font-size: 13.5px; }
-    .pk-np-session { font-size: 12px; }
   }
   @media (max-width: 400px) {
     .pk-exposed-tags .pk-exposed-tag.is-quick-pick:nth-child(3) { display: none; }
@@ -3073,8 +3036,6 @@
   @media (min-width: 601px) and (max-width: 1023px) {
     :root {
       --pk-np-title-size: clamp(17px, 2.6cqw, 21px);
-      --pk-np-session-size: 15px;
-      --pk-np-label-size: 11.5px;
       --pk-np-bpm-size: 17px;
       --pk-np-bpm-sym: 13px;
       --pk-chip-size: 11.5px;
@@ -3082,69 +3043,10 @@
       --pk-tag-size: 13px;
     }
   }
-  /* 261130：横屏档票夹只有 ~264px 宽，露出条高度跟 A 卡槽位走（106px），
-     但「科目 + BPM」行 + 「session」行 + 标签行至少要 114px → 底行被裁 4px。
-     这里只收行距和标签行高，字号不降 —— Now Playing 的可读性优先于留白。 */
+  /* 261130/261201：横屏档票夹只有 ~264px 宽，露出条高度跟 A 卡槽位走（106px），
+     这里只收行距与标签行高，字号不降 —— Now Playing 的可读性优先于留白。 */
   @media (min-width: 1024px) {
-    #czTicketStage .pk-card-exposed-bar { gap: 3px !important; padding-top: 6px !important; padding-bottom: 6px !important; }
-    #czTicketStage .pk-exposed-tags { height: 26px !important; }
-  }
-  /* 窄槽摊平：槽高由 A 卡宽度算出（横屏 1133 → 34px，手机 440 → 34–39px），与视口宽度无关，
-     所以不能用 @media 判断。updateCardSlotGeometry() 在 exposedH < 52 时给画布根加
-     html.pk-run-flat，把两行摊平成一行：状态签 + 科目 + session + BPM（order 排顺序）。
-     「本次练习」标签让位 —— session 必须留在屏上，这是这轮的核心需求。 */
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-card-exposed-bar {
-    flex-direction: row !important;
-    align-items: center !important;
-    padding-top: 5px !important;
-    padding-bottom: 5px !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-top,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-top,
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bottom,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bottom {
-    display: contents !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-label,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-label { display: none !important; }
-  html.pk-run-flat #czTicketStage .pk-exposed-chip { order: 1; }
-  html.pk-run-flat #czTicketStage .pk-exposed-title { order: 2; }
-  html.pk-run-flat #czTicketStage .pk-np-session { order: 3; }
-  html.pk-run-flat #czTicketStage .pk-np-bpm { order: 4; }
-  html.pk-run-flat #czTicketStage .pk-exposed-expand-hint { order: 5; }
-  /* 摊平成一行后只有 260px 装五个元素：各降一档字号；title / session 都给可压缩上限，
-     长 session 名只会自己省略，不会把 BPM 胶囊和展开箭头挤出 overflow:hidden。
-     选择器必须带计时态限定：上面 `#practiceStage.stage-running ... .pk-exposed-title`
-     有两个 id，光写 #czTicketStage 压不住。 */
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-chip,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-chip {
-    font-size: 7.5px !important; padding: 1px 3px !important; flex: 0 0 auto !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-title {
-    font-size: 12px !important; flex: 0 1 auto !important; max-width: 60% !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-session,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-session {
-    font-size: 11.5px !important; flex: 0 1 auto !important; min-width: 0 !important;
-    max-width: 45% !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm {
-    padding: 1px 5px !important; flex: 0 0 auto !important;
-  }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm b { font-size: 12px !important; }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm em,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-np-bpm em { font-size: 7px !important; }
-  html.pk-run-flat #practiceStage.stage-running:not(.cz-ticket-exit) #czTicketStage .pk-exposed-expand-hint,
-  html.pk-run-flat #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #czTicketStage .pk-exposed-expand-hint {
-    font-size: 9px !important; padding: 0 4px !important; flex: 0 0 auto !important;
-  }
-  /* 1024+ 准备态：票夹放宽后行距与标签行高各收一点（与摊平无关） */
-  @media (min-width: 1024px) {
-    #czTicketStage .pk-card-exposed-bar { gap: 3px !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+    #czTicketStage .pk-card-exposed-bar { gap: 3px !important; padding-top: 6px !important; padding-bottom: 10px !important; }
     #czTicketStage .pk-exposed-tags { height: 26px !important; }
   }
   #czTicketStage.is-compact .pk-card-exposed-bar,
@@ -3181,13 +3083,6 @@
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
     flex: 1 1 auto !important;
-  }
-  #czTicketStage.is-compact .pk-np-bottom,
-  .pk-card-exposed-bar.is-compact .pk-np-bottom,
-  .is-compact .pk-np-bottom {
-    gap: 4px !important;
-    flex-shrink: 0 !important;
-    min-width: 0 !important;
   }
   .pk-card-body-masked {
     display: block !important;
@@ -5651,10 +5546,6 @@
                   <b id="pkNpBpmNum">60</b>
                   <em>BPM</em>
                 </span>
-              </div>
-              <div class="pk-np-bottom">
-                <span class="pk-np-label">本次练习</span>
-                <span class="pk-np-session" id="pkNpSession">点下面选一段</span>
                 <button type="button" class="pk-exposed-expand-hint" id="pkExposedHint" data-mode="expand">看详情 ▾</button>
               </div>
               <!-- MRD 2.3.1.5：准备态卡面多露出一行 session 标签（只放前 3 个，可直接点选） -->
@@ -7683,13 +7574,13 @@ window.PracticePageConfig = {
 
 /* 元数据与开始按钮同步 */
 function syncRunMeta() {
+  const dispContent = sessionRawText();
   const name = cur ? cur.name : '未选择科目';
   const runItemName = document.getElementById('pkRunItemName');
   if (runItemName) runItemName.textContent = name;
   const ins = document.getElementById('pkInsertedName');
   if (ins) ins.textContent = name;
   const runSessionTag = document.getElementById('pkRunSessionTag');
-  const dispContent = (typeof cleanSessionText === 'function') ? cleanSessionText(content) : (content ? String(content).trim() : '');
   if (runSessionTag) runSessionTag.textContent = dispContent || '待选择本次练习内容';
   const runSpeedVal = document.getElementById('pkRunSpeedVal');
   if (runSpeedVal) runSpeedVal.textContent = NOTES[noteIdx].sym + ' = ' + bpm;
@@ -7725,6 +7616,23 @@ function syncRunMeta() {
 }
 
 /* 仪表盘黑屏标题 = 票夹当前选中练习项目；Card Q 老师要求与历史备忘联动 */
+/* 选中的 session 文案：sessionRawText 给原文（空则空串），sessionDisplayText 补占位 */
+function sessionRawText() {
+  return (typeof cleanSessionText === 'function')
+    ? cleanSessionText(content)
+    : (content ? String(content).trim() : '');
+}
+function sessionDisplayText() {
+  return sessionRawText() || '未选练哪段';
+}
+function paintDashSession(doc) {
+  var el = doc && doc.getElementById('dashSessionText');
+  if (!el) return;
+  var t = sessionDisplayText();
+  el.textContent = t;
+  el.title = t;
+}
+
 function syncDashCover() {
   try {
     var dashFrameEl = document.querySelector('.cz-mod[data-mod="A"] > iframe') || document.querySelector('.cz-astack > iframe');
@@ -7736,6 +7644,7 @@ function syncDashCover() {
       dashCoverImg.src = (typeof getSubjectHeroImg === 'function')
         ? getSubjectHeroImg(cur)
         : '/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}';
+      dashCoverImg.alt = (cur && cur.name) ? cur.name : '练习曲目封面';
     }
     if (dashFrameEl && dashFrameEl.contentWindow && typeof dashFrameEl.contentWindow.updateYesterdaySubjBtn === 'function') {
       dashFrameEl.contentWindow.updateYesterdaySubjBtn(cur);
@@ -7743,6 +7652,7 @@ function syncDashCover() {
     if (dashFrameEl && dashFrameEl.contentWindow && typeof dashFrameEl.contentWindow.setBpm === 'function') {
       dashFrameEl.contentWindow.setBpm(bpm, currentBeatNote);
     }
+    if (dashInner) { paintDashSession(dashInner); }
   } catch (eDashCover) {}
 
   try {
@@ -7875,6 +7785,7 @@ function quickPickItems() {
 
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
+  const dispContent = sessionRawText();
   const stage = cd.getElementById('czTicketStage');
   if (!stage) return;
   const cardW = parseFloat(stage.dataset.cardWidth || stage.style.width || '') || stage.offsetWidth;
@@ -7904,11 +7815,9 @@ function syncRunRailCard() {
   const stageCls = (cd.getElementById('practiceStage') || {}).className || '';
   const isRun = /(^|\s)stage-running(\s|$)/.test(stageCls) || /(^|\s)cz-ticket-live(\s|$)/.test(stageCls);
   const isPaused = isRun && (typeof paused !== 'undefined' ? !!paused : (typeof window.isPaused === 'function' ? window.isPaused() : false));
-  const dispContent = (typeof cleanSessionText === 'function') ? cleanSessionText(content) : (content ? String(content).trim() : '');
   set('pkExposedChip', isRun ? (isPaused ? '暂停' : '正在练') : (cur ? '准备练' : '先选曲子'));
-  /* 261130：卡槽头部 = Now Playing。科目 / session / BPM 三者必须同屏，
-     女儿一眼能读出「现在练的是哪个科目的哪个 session、速度多少」。 */
-  set('pkNpSession', dispContent || (isRun ? '还没选练哪段' : '点下面选一段'));
+  /* 261201：卡面只标「练哪个科目」，选中的 session 写到下方计时区（A 卡读数下）。 */
+  paintDashSession((cd.querySelector('.cz-mod[data-mod="A"] > iframe') || cd.querySelector('.cz-astack > iframe') || {}).contentDocument);
   const npBpmNum = cd.getElementById('pkNpBpmNum');
   if (npBpmNum) npBpmNum.textContent = String(typeof bpm !== 'undefined' ? bpm : 60);
   const npBpmSym = cd.getElementById('pkNpBpmSym');
@@ -9969,6 +9878,21 @@ function closeRecordsDrawer() {
     gap: 4px; width: 100%;
   }
   .readout { --num-size: var(--dash-num); display: flex; flex-direction: column; align-items: center; gap: 0; transform: translate(var(--cz-readout-dx, -26px), var(--cz-readout-dy, -10.2px)); }
+  /* 261201：选中的 session 属于「正在练什么」，跟读数同区展示；卡面只留科目与待选标签 */
+  .dash-session {
+    display: flex; align-items: baseline; gap: 6px;
+    max-width: 100%; min-width: 0;
+    font-size: 13px; font-weight: 700; line-height: 1.2;
+    color: var(--dash-text);
+  }
+  .dash-session-k {
+    flex: 0 0 auto; font-size: 9.5px; font-weight: 700;
+    letter-spacing: 0.08em; color: var(--dash-text-soft);
+  }
+  .dash-session-v {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 14px; }
   /* 练习科目：读数上方的标题（黑屏内，不再和 ruler 叠压） */
   /* S9：黑屏内不再重复科目名/副标题 —— 卡槽露头条已承载这些信息 */
   .readout-title,
@@ -10020,7 +9944,8 @@ function closeRecordsDrawer() {
   .readout-digits { display: inline-flex; align-items: center; justify-content: center; }
   .readout-digits .hollow-digits-svg {
     display: block; height: var(--readout-digits-h, 60px); width: auto;
-    color: var(--dash-panel-text);
+    /* 261201：面板表面已改成浅色卡面，读数必须用正文色；用 panel-text 会变成米白压米白 */
+    color: var(--dash-text, var(--dash-panel-text));
     overflow: visible;
   }
   .readout-digits .hollow-digits-svg path,
@@ -10051,6 +9976,20 @@ function closeRecordsDrawer() {
   }
   .ruler-vine {
     max-width: 100%;
+  }
+  /* 261201：计时刚开始时几乎全是 future 刻度，共享件的浅灰在米白卡面上等于隐形 */
+  .ruler {
+    --ruler-tick-major-future: #B6B1A9;
+    --ruler-tick-minor-future: #D5CFC7;
+  }
+  /* 261201 兜底：ruler-production.css 万一没加载，也不要把浏览器原生蓝滑杆露出来 */
+  .ruler-input {
+    -webkit-appearance: none; appearance: none;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; border: 0; background: transparent; opacity: 0;
+  }
+  .ruler-input::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 0; height: 0; border: 0;
   }
 
   /* 纵向三列强对齐结构：panel-foot / mid-row / transport 共用同一列网格 (68px 1fr 68px) */
@@ -10683,7 +10622,7 @@ function closeRecordsDrawer() {
           <div class="cover-col">
             <div class="cover-halo">
               <div class="cover-frame" id="dashCoverFrame" onclick="triggerOpenFolio()" style="cursor:pointer" title="点击选择曲目" role="button" tabindex="0">
-                <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="萨丽哈" id="dashCoverImg">
+                <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="练习曲目封面" id="dashCoverImg" onerror="this.onerror=null;this.src='/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}'">
               </div>
             </div>
           </div>
@@ -10697,6 +10636,10 @@ function closeRecordsDrawer() {
                 <span class="readout-unit" id="readoutUnit">分钟</span>
               </div>
               <span id="metaVal" class="legacy-readout" aria-hidden="true">10</span>
+            </div>
+            <div class="dash-session" id="dashSession" aria-live="polite">
+              <span class="dash-session-k">本次练习</span>
+              <span class="dash-session-v" id="dashSessionText">未选练哪段</span>
             </div>
           </div>
           <div class="ruler-wrap">
@@ -22719,8 +22662,7 @@ window.__CZ_CSS = [
   '#czTicketStage.is-compact .pk-exposed-expand-hint, .pk-card-exposed-bar.is-compact .pk-exposed-expand-hint, .is-compact .pk-exposed-expand-hint { font-size: 9px !important; padding: 1px 5px !important; flex-shrink: 0 !important; }',
   '#czTicketStage.is-compact .pk-exposed-chip, .pk-card-exposed-bar.is-compact .pk-exposed-chip, .is-compact .pk-exposed-chip { font-size: 8px !important; padding: 1px 4px !important; flex-shrink: 0 !important; }',
   '#czTicketStage.is-compact .pk-exposed-title, .pk-card-exposed-bar.is-compact .pk-exposed-title, .is-compact .pk-exposed-title { font-size: 11.5px !important; max-width: none !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; flex: 1 1 auto !important; }',
-  '#czTicketStage.is-compact .pk-np-bottom, .pk-card-exposed-bar.is-compact .pk-np-bottom, .is-compact .pk-np-bottom { gap: 4px !important; flex-shrink: 0 !important; min-width: 0 !important; }',
-  '#czTicketStage.is-compact .pk-np-label, #czTicketStage.is-compact .pk-np-bpm em, #czTicketStage.is-compact .pk-np-bpm-sym { display: none !important; }',
+  '#czTicketStage.is-compact .pk-np-bpm em, #czTicketStage.is-compact .pk-np-bpm-sym { display: none !important; }',
   '/* ── 今日练习记录小卡。浅色对齐 D 卡浅银：白瓷底 #FFFDFB + 墨字 #2C3E50。深墨才用深炭 #161A1E。强调色仍是珊瑚/朱，不另造绿。 ── */',
   '.card-records-mini { flex: 0 0 auto; box-sizing: border-box; width: 100%; height: 100%; max-height: 100%; overflow-y: auto; overflow-x: hidden;',
   '  background: var(--dash-surface-soft, #FFFDFB); border: 1px solid var(--cz-card-border, #CFC9BE); border-radius: var(--cz-card-radius, 24px); color: var(--dash-text, #2C3E50);',
@@ -23358,11 +23300,7 @@ window.__CZ_CSS = [
   function updateCardSlotGeometry(cd) {
     if (!cd) { return; }
     var aWrap = cd.querySelector('.cz-mod[data-mod="A"]');
-    if (!aWrap) {
-      /* 没有 A 卡就没有槽高几何：撤掉摊平类，露出条退回 62px 兜底两行。 */
-      cd.documentElement.classList.remove('pk-run-flat');
-      return;
-    }
+    if (!aWrap) { return; }
     var W = aWrap.offsetWidth;
     if (!W || W < 100) {
       W = (state.combo === '7') ? 410 : ((state.combo === '5' || state.combo === '6') ? 430 : 460);
@@ -23397,9 +23335,6 @@ window.__CZ_CSS = [
     var cardH = Math.round(cardW / 1.586);
     /* 露出带 = 卡片全高的 1/5（下面 4/5 完全藏进黑区） */
     var exposedH = Math.max(34, Math.min(96, Math.round(cardH * 0.20)));
-    /* 两行 Now Playing 需要 ~50px（内容 40 + padding 10）；低于 52px 的窄槽摊平成一行，
-       否则第二行被 overflow:hidden 裁掉。槽高跟 A 卡宽度走，与视口宽度无关。 */
-    cd.documentElement.classList.toggle('pk-run-flat', exposedH < 52);
     /* MRD 2.3.1.5：准备态把卡片往上拔出，多露出一行 session 标签。
        计时态仍用 exposedH（只露 1/5），两档各自的露出高度分开写。 */
     var prepExtra = 34;

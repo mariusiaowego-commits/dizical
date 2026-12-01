@@ -200,3 +200,65 @@ pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py \
 只写了浅色与 ink 两套，暖纸/夜读没有值。已在 `__diziThemeCss()` 里对 warm/night 追加
 `html[data-skin]{--qc-paper/--qc-paper-hi/--qc-edge/--qc-edge-thick/--qc-edge-hi/--qc-frame-line}`，
 ink 与 light 不动。修后 F/G 两项扫描均 0 处亮底。
+
+## 十七、261201 追加：session 外移 + 三处「像没渲染」的修复
+
+> 旧文档里「计时态摊平成一行（`html.pk-run-flat`）」的机制**已作废**：
+> session 不再挤在卡面第二行，改为在下方计时区（A 卡读数下方 `.dash-session`）展示。
+> 计时态露出条回落 46px，靠槽高驱动，不再需要 `pk-run-flat`。
+
+### 17.1 读数（分钟 / MM:SS）不可见 —— 真 bug，非缓存
+`#readoutDigits svg` 用的是 `var(--dash-panel-text)`（light 主题 = `#F7F4EF`），
+而 A 卡面板已改成浅色卡面 → 米白压米白，对比度约 1.05:1。
+改为 `var(--dash-text, var(--dash-panel-text))` 后实测：
+```
+1133×744  svg color rgb(44,62,80)  aria-label=10 / 00:02
+580×956   svg color rgb(44,62,80)  aria-label=10 / 00:02
+440×956   svg color rgb(44,62,80)  aria-label=10 / 00:02
+```
+命令：`/opt/homebrew/bin/python3 /private/tmp/dizical-ui/final_shots.py`（截图 `f-<vp>-prep.png` / `f-<vp>-run.png`）。
+
+### 17.2 镜头里的「原生蓝滑杆 / 破图萨丽哈」= 旧构建，不是当前分支
+用户截图里刻度尺退化成浏览器原生 range、封面破图显示 alt「萨丽哈」，两点在当前分支都不成立：
+- 刻度尺：共享件 `ruler-production.css` 正常加载，580 宽实测 `.ruler` 203 个子元素、无 404（`probe_580.py`：`HTTP_FAILS []`）。
+- 封面：`getSubjectHeroImg()` 已按科目映射，`#dashCoverImg` 实测 `tech_chang_yin_v1.png` naturalWidth=1024。
+本轮另外补了两层兜底：
+1. 封面 `onerror` 回落到默认票图，`alt` 改为动态科目名（不再写死「萨丽哈」）；
+2. 模板内联一条 `.ruler-input{appearance:none;opacity:0}`，共享 CSS 万一没加载也不露原生滑杆。
+
+### 17.3 `pk-exposed-tags` 离条底留白
+`padding-bottom` 11→14（≥1024 档 6→10）。三视口实测 `bar.bottom - tags.bottom`：
+```
+440×956   28.0px   （原 26.5）
+580×956   44.5px   （原 43.0）
+744×1133  44.5px
+1133×744  32.3px   （原 30.3）
+```
+命令：`probe_widths.py`。
+
+### 17.4 计时态刻度尺「几乎空白」
+计时刚开始时全部是 `.future` 刻度，共享件默认浅灰（`#C2C2CC/#DCDCE4`）在 `#FFFDFB` 上接近隐形。
+A 卡内联覆盖 `--ruler-tick-major-future:#B6B1A9 / --ruler-tick-minor-future:#D5CFC7`（不动共享件，生产 practice 页不受影响）。
+2x 截图实测刻度清晰（`ruler-2x.png` → `ruler-crop.png`）。
+
+### 17.5 计时态回归（session 外移后）
+命令：`verify_session_move.py`
+```
+440×956   bar 308×39  sh=ch=39   clipped=false   session=八度练习
+1133×744  bar 360×46  sh=ch=46   clipped=false   session=八度练习
+744×1133  bar 612×77  sh=ch=77   clipped=false   session=八度练习
+```
+`window.__errs` 均为空（上一轮 `dispContent is not defined` 已修：`syncRunMeta` / `syncRunRailCard`
+各自取 `sessionRawText()` 局部值，`node --check` 13 段脚本全过）。
+
+### 17.6 测试
+```
+/usr/local/bin/python3 -m pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py \
+  tests/test_practice_dsh_popout_data.py -q -p no:cacheprovider
+62 passed, 5 warnings in 1.25s
+```
+`test_asset_cache_version_follows_dsh_version` 的资源引用数 22→23（新增封面 onerror 兜底那一条，带 `?v=`）。
+
+### 17.7 skipped / 未覆盖
+- WKWebView（DizicalMac.app）未复测 —— 上述「没渲染」结论只在浏览器 8797 验证；mac app 需用户确认打开方式后再补。
+- 夜读/暖纸皮肤下新读数色只在 light 回归过，未逐一截图。
