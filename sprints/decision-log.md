@@ -39,3 +39,4 @@
 | 2026-10-17 | 26101701 | PR #371 用 merge commit 合入 main（`f4e9df4`），feature 分支保留，不自动删 | 仓库近期 PR 全是 `Merge pull request #N` 形态；`delete_branch_on_merge=false`，分支留给部署回滚与 dad 验收。合并树与 PR head 树一致（`git diff 956492d f4e9df4` 空）。|
 | 2026-12-01 | 26113001 | 计时区「本次练习」= 专辑封面式：缩略图高度跟读数、顶边对齐，曲名挂封面下方居中 | 卡片宽只有 300–360px，曲名放卡面会和科目抢一行；dad 反馈「像音乐播放器一定展示歌名」，封面+曲名成一组才是那个隐喻。session 改由 A 卡读数下方承载 |
 | 2026-12-01 | 26113001 | plop-ui 走 A 方案：只搬 `@plop-ui/tokens` + Sketchpop 做第 5 套皮肤 `plop`，组件层不引 React | React 19 组件层要构建链，等于给单页引 SPA，且与其余服务端渲染页形成两套心智；token 层是纯 CSS 变量，可整体回退。字体只落数字/拉丁（Sketchpop 无中文字形），中文仍走 PingFang |
+| 2026-12-01 | 26113001 | PR #414 squash 合入 main（`168e2c6`），`practice-frontend` 保留不删 | 仓库 `delete_branch_on_merge=false`，分支留给回滚；dad 本轮授权合并并走 sprint closeout |
