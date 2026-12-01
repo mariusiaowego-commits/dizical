@@ -2027,8 +2027,9 @@
       if (dshFrame) dshFrame.addEventListener('load', pushSkinToDsh);
       const want = new URLSearchParams(location.search).get('tab');
       if (want === 'dsh' || want === 'timer') switchTab(want);
+      else switchTab('dsh');   /* 261130：从侧栏进入练习默认落到练习助手（新），老计时页保留 ?tab=timer */
       if (want === 'extra') switchTab('timer');
-      if (want === 'dsh') { setTimeout(fitDshLayout, 60); setTimeout(fitDshLayout, 400); }
+      if (want !== 'timer') { setTimeout(fitDshLayout, 60); setTimeout(fitDshLayout, 400); }
       /* 左侧「练习」目录下的子项：页内切换，不重载（重载会丢掉助手 iframe 里的进行中练习） */
       document.querySelectorAll('.sidebar-subitem, .sidebar-practice-parent').forEach(function (link) {
         link.addEventListener('click', function (e) {
