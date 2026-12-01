@@ -1543,7 +1543,9 @@
     .pk-mid {
       font-size: 15px;
     }
-    .pk-grow {
+    /* 261201 R6：这条只服务顶栏折行。之前未限定作用域，把
+       #pkDrawerListWrap.pk-grow 也写成 height:0，记录抽屉明细被压没。 */
+    .pk-top .pk-grow {
       flex-basis: 100%;
       height: 0;
       margin: 0;
@@ -2730,7 +2732,11 @@
     border: 1px solid var(--dash-ink-a16);
     border-top: 1px solid rgba(44, 62, 80, 0.38);
     border-bottom: 1px solid var(--dash-ink-a16);
-    box-shadow: inset 0 1px 0 var(--dash-key-hi), inset 0 -14px 22px var(--dash-shell-inset), 0 8px 18px var(--dash-shell-shadow);
+    /* 261201 R6：卡底与孔底对齐后，向下的 8px/18px 外投影会穿过 9px 孔唇，
+       在冷银面板上拉出一条横贯卡宽的灰影。只留顶缘高光与向上抬升影，
+       再用 clip-path 在下边框处截断，槽底不再漏影。 */
+    box-shadow: inset 0 1px 0 var(--dash-key-hi), inset 0 -14px 22px var(--dash-shell-inset), 0 -6px 14px var(--dash-shell-shadow);
+    clip-path: inset(-18px -14px 0 -14px);
     cursor: pointer;
     overflow: hidden;
     display: flex;
@@ -4727,7 +4733,7 @@
     border-radius: 20px;
     box-shadow: var(--shadow-raised);
     width: min(680px, 94vw);
-    max-height: min(720px, calc(var(--cz-band-h, 100vh) - 24px));
+    max-height: min(760px, calc(var(--cz-band-h, 100vh) - 24px));
     height: auto;
     padding: 22px 24px;
     box-sizing: border-box;
@@ -4735,6 +4741,7 @@
     flex-direction: column;
     gap: 12px;
     overflow: hidden;
+    position: relative;
   }
   .pk-folio-scroll-body {
     flex: 1 1 auto;
@@ -4744,6 +4751,27 @@
     gap: 10px;
     min-height: 0;
     padding-right: 4px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--dash-ink-a16) transparent;
+  }
+  .pk-folio-scroll-body::-webkit-scrollbar { width: 8px; }
+  .pk-folio-scroll-body::-webkit-scrollbar-thumb { background: var(--dash-ink-a16); border-radius: 4px; }
+  .pk-folio-more {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    padding: 4px 12px; border-radius: 999px;
+    background: var(--surface-card);
+    border: 1px solid var(--dash-ink-a12);
+    box-shadow: 0 4px 12px var(--dash-shell-shadow);
+    font-size: 11.5px; font-weight: 650; color: var(--text-muted);
+    pointer-events: none;
+  }
+  .pk-folio-more[hidden] { display: none; }
+  /* 提示条下方渐隐，避免“最后一条被硬切”的观感 */
+  .pk-folio-box.has-more .pk-folio-scroll-body {
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(180deg, #000 calc(100% - 34px), transparent 100%);
   }
   .pk-folio-item {
     display: flex;
@@ -5261,10 +5289,12 @@
   .pk-drawer-inner {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    /* 261201 R6：矮视口（1133×744）下 height:100% 会把底栏顶出可视区；
+       改成按内容收缩、到顶才滚，列表永远落在安全高以内。 */
+    height: auto;
     width: 100%;
     max-width: 640px;
-    max-height: 100%;
+    max-height: min(760px, 100%);
     margin: 0 auto;
     background: var(--pk-drawer-bg, var(--dash-surface-soft));
     border: var(--pk-drawer-border, 1px solid var(--dash-ink-a12));
@@ -5322,10 +5352,14 @@
   }
   .pk-drawer-list-wrap {
     overflow-y: auto;
+    flex: 1 1 0%;
     min-height: 0;
     display: flex;
     flex-direction: column;
     padding-right: 2px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
   .pk-drawer-list {
     display: flex;
@@ -5631,6 +5665,9 @@
         <div id="pkFolioArchList" hidden style="margin-top:8px;display:flex;flex-direction:column;gap:8px"></div>
       </div>
     </div>
+    <!-- 261201 R6：列表 2000+px 高、可视 500px，macOS/iOS 默认不画滚动条，
+         不加提示会被当成“被弹窗裁断”。滚到底自动消失。 -->
+    <div class="pk-folio-more" id="pkFolioMore" aria-hidden="true">向下滑动还有更多</div>
   </div>
 </div>
 
@@ -6768,29 +6805,37 @@ function getSubjectHeroImg(item) {
   if (!item) return '/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}';
   var name = item.name || '';
   var cat = item.category || (typeof ITEM_CATEGORIES !== 'undefined' && ITEM_CATEGORIES[item.id]) || '';
+  /* 261201 R6：封面只用 72px，原来直接吃 1.1–1.7MB 的 badge 原图，17 张合计 ~25MB。
+     thumbs/*.webp 每张 22–32KB，视觉无差。 */
+  var B = '/static/badges/thumbs/';
+  var W = '.webp';
 
   // 1. By Item Name Keyword
-  if (name.includes('双吐')) return '/static/badges/tech_shuang_tu_v1.png';
-  if (name.includes('单吐')) return '/static/badges/tech_dan_tu_v1.png';
-  if (name.includes('吸气长音') || name.includes('长音')) return '/static/badges/tech_chang_yin_v1.png';
-  if (name.includes('颤音')) return '/static/badges/tech_chan_yin_v1.png';
-  if (name.includes('滑音')) return '/static/badges/tech_hua_yin_v1.png';
-  if (name.includes('循环换气')) return '/static/badges/tech_xun_huan_qi_v1.png';
-  if (name.includes('春耕曲')) return '/static/badges/rep_chun_geng_qu_v1.png';
-  if (name.includes('茉莉花')) return '/static/badges/rep_moli_hua_v1.png';
-  if (name.includes('紫竹调')) return '/static/badges/rep_zi_zhu_diao_v1.png';
-  if (name.includes('西藏舞曲')) return '/static/badges/rep_xizang_wuqu_v1.png';
-  if (name.includes('回娘家')) return '/static/badges/rep_hui_niangjia_v1.png';
-  if (name.includes('小看戏')) return '/static/badges/rep_xiao_kanxi_v1.png';
-  if (name.includes('采茶扑蝶')) return '/static/badges/rep_caicha_pudie_v1.png';
-  if (name.includes('萨丽哈') || name.includes('萨利哈')) return '/static/badges/rep_saliha_v1.png';
+  if (name.includes('单吐基本练习')) return B + 'tech_dan_tu_4_v1' + W;
+  if (name.includes('双吐')) return B + 'tech_shuang_tu_v1' + W;
+  if (name.includes('单吐')) return B + 'tech_dan_tu_v1' + W;
+  if (name.includes('吸气长音') || name.includes('长音')) return B + 'tech_chang_yin_v1' + W;
+  if (name.includes('颤音')) return B + 'tech_chan_yin_v1' + W;
+  if (name.includes('滑音')) return B + 'tech_hua_yin_v1' + W;
+  if (name.includes('循环换气')) return B + 'tech_xun_huan_qi_v1' + W;
+  if (name.includes('春耕曲')) return B + 'rep_chun_geng_qu_v1' + W;
+  if (name.includes('茉莉花')) return B + 'rep_moli_hua_v1' + W;
+  if (name.includes('紫竹调')) return B + 'rep_zi_zhu_diao_v1' + W;
+  if (name.includes('西藏舞曲')) return B + 'rep_xizang_wuqu_v1' + W;
+  if (name.includes('回娘家')) return B + 'rep_hui_niangjia_v1' + W;
+  if (name.includes('小看戏')) return B + 'rep_xiao_kanxi_v1' + W;
+  if (name.includes('采茶扑蝶')) return B + 'rep_caicha_pudie_v1' + W;
+  if (name.includes('萨丽哈') || name.includes('萨利哈')) return B + 'rep_saliha_v1' + W;
+  if (name.includes('回课')) return B + 'brave_class_back_v1' + W;
+  if (name.includes('考试')) return B + 'brave_exam_pass_v1' + W;
 
   // 2. By Category Default
   if (cat.includes('基本功') || cat.includes('练习曲') || cat.includes('音阶') || cat.includes('吐音') || cat.includes('气息')) {
-    return '/static/badges/tech_ji_ben_gong_v1.png';
+    return B + 'tech_ji_ben_gong_v1' + W;
   }
-  if (cat.includes('曲目') || cat.includes('乐曲') || cat.includes('传统')) {
-    return '/static/badges/rep_xin_qu_kai_huang_v1.png';
+  /* 261201 R6：库里类目叫「曲子」，旧代码只判「曲目」，3 个在册项一直被漏判。 */
+  if (cat.includes('曲目') || cat.includes('曲子') || cat.includes('乐曲') || cat.includes('传统')) {
+    return B + 'rep_xin_qu_kai_huang_v1' + W;
   }
 
   // 3. Fallback
@@ -7445,10 +7490,29 @@ function openFolio() {
   if ((stage && stage.classList.contains('stage-running')) || started || timerRunning) return;
   renderFolioModal();
   document.getElementById('pkFolioModal').classList.add('open');
+  requestAnimationFrame(syncFolioScrollHint);
 }
 function closeFolio() {
   document.getElementById('pkFolioModal').classList.remove('open');
 }
+/* 票夹滚动提示：滚到底撤掉渐隐与“向下滑动”，避免被误判成内容被裁断。 */
+function syncFolioScrollHint() {
+  const body = document.getElementById('pkFolioScrollBody');
+  const hint = document.getElementById('pkFolioMore');
+  if (!body || !hint) return;
+  const more = (body.scrollHeight - body.scrollTop - body.clientHeight) > 8;
+  hint.hidden = !more;
+  const box = body.closest ? body.closest('.pk-folio-box') : body.parentElement;
+  if (box) box.classList.toggle('has-more', more);
+}
+window.syncFolioScrollHint = syncFolioScrollHint;
+document.addEventListener('DOMContentLoaded', function () {
+  const body = document.getElementById('pkFolioScrollBody');
+  if (body && body.dataset.czScrollHint !== '1') {
+    body.dataset.czScrollHint = '1';
+    body.addEventListener('scroll', syncFolioScrollHint, { passive: true });
+  }
+});
 
 /* 老师要求渲染。原文走 textContent，不拼 innerHTML：老师写的 < 与 & 不能变成标签。 */
 function fillReqList(listEl, source) {
@@ -8990,8 +9054,11 @@ function openRecordsDrawer() {
   const drawer = document.getElementById('pkRecordsDrawer');
   const overlay = document.getElementById('pkDrawerOverlay');
   if (drawer && overlay) {
+    try { if (typeof syncCanvasBand === 'function') { syncCanvasBand(); } } catch (e) {}
     drawer.classList.add('open');
     overlay.classList.add('open');
+    const wrap = document.getElementById('pkDrawerListWrap');
+    if (wrap) { wrap.scrollTop = 0; }
   }
 }
 function closeRecordsDrawer() {
@@ -9002,6 +9069,69 @@ function closeRecordsDrawer() {
     overlay.classList.remove('open');
   }
 }
+
+/* ── 261201 R6：弹层状态桥 ──────────────────────────────────────────
+   五个全局弹层都住在画布文档里，position:fixed 只相对画布，宿主侧栏/顶栏
+   始终明亮 → 视觉上像弹窗背后贴了一块灰矩形。开关状态上报给顶层
+   practice.html，由宿主用同一层色压暗侧栏/顶栏；点压暗区回传关闭。 */
+var CZ_MODAL_IDS = ['pkFolioModal', 'pkSubjectStatsModal', 'pkTempoModal', 'pkRecordsDrawer', 'pkFinishConfirmModal'];
+function czModalOpenId() {
+  for (var i = 0; i < CZ_MODAL_IDS.length; i++) {
+    var el = document.getElementById(CZ_MODAL_IDS[i]);
+    if (!el) continue;
+    var st = el.style.display;
+    if (el.classList.contains('open') || (st && st !== 'none')) return CZ_MODAL_IDS[i];
+  }
+  return '';
+}
+function syncModalStateToHost() {
+  var id = czModalOpenId();
+  try {
+    var top = window.top;
+    if (top && top !== window && typeof top.dizicalSetModalState === 'function') {
+      top.dizicalSetModalState(!!id, id);
+    }
+  } catch (e) {}
+}
+window.syncModalStateToHost = syncModalStateToHost;
+window.__czModalOpenId = czModalOpenId;
+window.__czCloseTopModal = function () {
+  var id = czModalOpenId();
+  if (!id) return false;
+  var map = {
+    pkFolioModal: 'pkCloseFolioBtn',
+    pkSubjectStatsModal: 'pkSubjectStatsClose',
+    pkTempoModal: 'pkTempoClose',
+    pkRecordsDrawer: 'pkDrawerClose',
+    pkFinishConfirmModal: 'pkFinishResumeBtn'
+  };
+  var btn = document.getElementById(map[id]);
+  if (btn) { btn.click(); }
+  else {
+    var el = document.getElementById(id);
+    if (el) { el.classList.remove('open'); el.style.display = 'none'; }
+    var ov = document.getElementById('pkDrawerOverlay');
+    if (ov) { ov.classList.remove('open'); }
+    syncModalStateToHost();
+  }
+  return true;
+};
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.__czModalWatch === '1') return;
+  window.__czModalWatch = '1';
+  CZ_MODAL_IDS.forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    new MutationObserver(syncModalStateToHost).observe(el, {
+      attributes: true, attributeFilter: ['class', 'style']
+    });
+  });
+});
+window.addEventListener('message', function (ev) {
+  var m = ev.data;
+  if (!m || m.type !== 'dizical-modal-dismiss') return;
+  window.__czCloseTopModal();
+});
 
 /* 初始化与事件绑定 */
 (function initV4() {
@@ -9397,6 +9527,9 @@ function closeRecordsDrawer() {
     if (pill) { pill.textContent = '练习记录 ' + totalLabel + ' · ' + sessions.length + '次 ▾'; }
     window.__czTodayMins = mins;
     window.__czTodaySessions = sessions.length;
+    /* 261201 R6：时间轴需要秒级 started_at。抽屉 DOM 只留 HH:MM，
+       反读 DOM 会把同一分钟的多段压成同一 Y 坐标（实库单分钟最多 9 段）。 */
+    window.__czDaySessions = sessions.slice();
     paintCollapsedOverview();
     const sumVal = document.getElementById('pkDrawerTotalVal');
     if (sumVal) { sumVal.textContent = '今日 ' + totalLabel + ' · ' + sessions.length + ' 次'; }
@@ -9936,12 +10069,13 @@ function closeRecordsDrawer() {
     gap: 4px; width: 100%;
   }
   .readout { --num-size: var(--dash-num); display: flex; flex-direction: column; align-items: center; gap: 0; transform: translate(var(--cz-readout-dx, -26px), var(--cz-readout-dy, -10.2px)); }
-  /* 261201：缩略图 + 曲名做成「专辑封面 + 曲名」，session 名字挂封面正下方、与封面居中对齐 */
+  /* 261201 R6：session 名搬到计时数字正上方，作为「正在播放」那一行 */
   .dash-session {
     display: flex; flex-direction: column; align-items: center; gap: 1px;
     width: 100%; max-width: 100%; min-width: 0;
-    font-size: 15px; font-weight: 750; line-height: 1.15; text-align: center;
+    font-size: clamp(16px, 2.2cqw, 19px); font-weight: 760; line-height: 1.15; text-align: center;
     color: var(--dash-text);
+    margin-bottom: 2px;
   }
   .dash-session-k {
     flex: 0 0 auto; font-size: 10.5px; font-weight: 700;
@@ -9949,14 +10083,14 @@ function closeRecordsDrawer() {
   }
   .dash-session-v {
     min-width: 0; max-width: 100%;
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-    overflow: hidden; word-break: break-word;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1;
+    overflow: hidden; word-break: break-word; text-overflow: ellipsis;
   }
   .dash-session-v[data-empty] {
     font-size: 14px; font-weight: 600; line-height: 1;
     letter-spacing: 0.14em; color: var(--dash-text-soft);
   }
-  html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 15.5px; }
+  html.cz-feed .dash-session, html.cz-expand .dash-session { font-size: 18px; }
   /* 261201 R4：本次练哪一段的选择器从卡面搬进屏幕，落在刻度尺与底部状态行之间的空档。
      绝对定位挂在 .panel-main 上方（卡槽下沿与封面之间恒定 44px 的空档），
      不参与 grid 排版，才不会把封面/读数/刻度尺一起往上顶。
@@ -10392,20 +10526,52 @@ function closeRecordsDrawer() {
     --grille-stagger: 3.5px;
     width: var(--cover-w, 72px);
     height: var(--cover-w, 72px);
-    grid-template-columns: repeat(8, 6px);
-    grid-template-rows: repeat(8, 6px);
+    /* 261201 R6b：盒子在 1133 档只有 44px，塞 64 个孔就成了一块灰噪点。
+       改成 5×6=30 个孔，孔按格子百分比缩，44/54/72 三档孔距都一致。 */
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(6, 1fr);
     justify-content: space-between;
     align-content: space-between;
     gap: 0;
     padding: 0;
-    background: transparent;
+    /* 261201 R6b：浅奶油机壳上铺 64 个同色浅点，读起来是「脏点阵」而不是喇叭。
+       改成一块独立的深色冲孔金属板：机壳上一眼能认出是扬声器，孔是沉头的不是画的点。 */
+    position: relative;
+    overflow: hidden;
+    background:
+      linear-gradient(152deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.02) 44%, rgba(0, 0, 0, 0.24) 100%),
+      linear-gradient(180deg, #2B2E35 0%, #1A1C21 100%);
+    border-radius: 9px;
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+      0 1px 0 rgba(255, 255, 255, 0.55),
+      0 2px 5px var(--dash-shell-shadow);
     border: 0;
-    box-shadow: none;
     box-sizing: border-box;
   }
+  /* 多出来的 34 个孔位不参与排版（display:none 才会从 grid 流里退出） */
+  .grille-6x8 .hole:nth-child(n+31) { display: none; }
+  /* 板面斜向高光，模拟金属拉丝的反光带 */
+  .grille-6x8::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 16%, transparent 36%);
+    pointer-events: none;
+  }
   .hole {
-    width: 6px; height: 6px; border-radius: 50%; background: var(--dash-hole);
-    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6), 0 0.5px 0 var(--dash-glint);
+    width: 76%; height: 76%; border-radius: 50%;
+    justify-self: center; align-self: center;
+    /* 孔心近黑、孔壁渐亮、下缘一圈亮边 = 有厚度的沉头孔。
+       底色必须留在 background-color：亮孔由脚本直接改这个值，渐变会把它盖掉。 */
+    background-color: #0B0C10;
+    box-shadow:
+      inset 0 1.6px 1.8px rgba(0, 0, 0, 0.96),
+      inset 0 -0.8px 1px rgba(255, 255, 255, 0.12),
+      0 0.9px 0 rgba(255, 255, 255, 0.34);
     transform-origin: center;
     animation: none !important;
     transition: transform 90ms cubic-bezier(0.2, 0.8, 0.3, 1),
@@ -10416,14 +10582,20 @@ function closeRecordsDrawer() {
   /* 变体 2: 金属沉头孔质感 (恢复 D3) */
   .grille-6x8.variant-countersink .hole {
     box-shadow:
-      0 0 0 1px var(--dash-shell-inset),
-      inset 0 1.5px 2px rgba(0, 0, 0, 0.75),
-      0 1px 0 var(--dash-glint);
+      inset 0 0 0 0.6px rgba(0, 0, 0, 0.55),
+      inset 0 1.6px 1.8px rgba(0, 0, 0, 0.96),
+      inset 0 -0.8px 1px rgba(255, 255, 255, 0.14),
+      0 1px 0 rgba(255, 255, 255, 0.40);
   }
 
   /* ══════ 261201 R3：六套孔阵（#dash[data-grille] 切换，默认 a 沉头孔） ══════ */
   /* B 同心圆：孔略放大，留一圈亮边，涟漪由脚本按离中心距离点亮 */
   #dash[data-grille="b"] .grille-6x8 { grid-template-columns: repeat(8, 7px); grid-template-rows: repeat(8, 7px); }
+  /* 默认 A 只留 30 个孔位；b/c/e/f 仍是 8×8，需要把隐藏的 34 个放回来 */
+  #dash[data-grille="b"] .grille-6x8 .hole,
+  #dash[data-grille="c"] .grille-6x8 .hole,
+  #dash[data-grille="e"] .grille-6x8 .hole,
+  #dash[data-grille="f"] .grille-6x8 .hole { display: block; }
   #dash[data-grille="b"] .hole {
     width: 7px; height: 7px;
     border-radius: 50%;
@@ -10450,14 +10622,16 @@ function closeRecordsDrawer() {
   #dash[data-grille="d"] .grille-6x8 {
     border-radius: 9px;
     background:
-      radial-gradient(circle at 30% 14%, rgba(255, 255, 255, 0.30), transparent 58%),
-      radial-gradient(circle, var(--dash-hole) 1.5px, transparent 1.6px),
-      linear-gradient(180deg, var(--dash-surface-3) 0%, var(--dash-hole) 100%);
-    background-size: auto, 7px 7px, auto;
-    background-position: 0 0, 1px 1px, 0 0;
+      radial-gradient(circle at 30% 14%, rgba(255, 255, 255, 0.26), transparent 58%),
+      radial-gradient(circle, rgba(6, 7, 10, 0.95) 1.1px, transparent 1.25px),
+      linear-gradient(180deg, #3B4048 0%, #22252B 100%);
+    background-size: auto, 5.5px 5.5px, auto;
+    background-position: 0 0, 1.5px 1.5px, 0 0;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.40),
-      inset 0 -2px 6px rgba(0, 0, 0, 0.38);
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+      inset 0 -2px 6px rgba(0, 0, 0, 0.42),
+      0 1px 0 rgba(255, 255, 255, 0.5);
     transition: filter 0.09s linear;
   }
   /* E 声波柱：8 列竖条，柱高由脚本按音量点亮底部 N 格 */
@@ -10518,6 +10692,8 @@ function closeRecordsDrawer() {
     font-size: 14px; font-weight: 750; white-space: nowrap;
     touch-action: manipulation; cursor: pointer;
   }
+  /* 开始 / 暂停 / 继续 三种两字文案宽度一致，锁死避免切换时胶囊抖动 */
+  #btnPrimary { min-width: 82px; text-align: center; }
   .pill button:disabled { opacity: 0.35; cursor: default; }
   /* v3.14（261028）：置灰但可点 —— 就绪门禁不再用 disabled 掐死点击，
      改用 aria-disabled 表达「此刻不可开始」，点击交给画布层弹引导（一次只提醒一项）。
@@ -10624,6 +10800,19 @@ function closeRecordsDrawer() {
     font-size: 10px;
     color: var(--dash-notice-ink);
     display: none; align-items: center; gap: 6px;
+  }
+  /* 261201 R6：提示条原来在文档流里 display:none ↔ flex 切换，会把 .diag-status
+     顶离鼠标指针 → pointerleave → 收起 → 指针又落回 → 60Hz 抽搐。
+     改成绝对定位浮层，悬停时只显隐、不推布局。 */
+  .diag-card { position: relative; }
+  .diag-card .toast-banner {
+    position: absolute; left: 12px; right: 12px; bottom: calc(100% + 6px); z-index: 20;
+    background: var(--dash-surface-soft);
+    border: 1px solid var(--dash-ink-a16);
+    border-radius: 10px;
+    padding: 6px 10px;
+    box-shadow: 0 6px 18px var(--dash-shell-shadow);
+    pointer-events: none;
   }
   .diag-card.is-toast .toast-banner { display: flex; }
   .toast-tag { font-size: 10px; font-weight: 700; color: var(--dash-notice-ink); }
@@ -10798,12 +10987,12 @@ function closeRecordsDrawer() {
                 <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="练习曲目封面" id="dashCoverImg" onerror="this.onerror=null;this.src='/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}'">
               </div>
             </div>
-            <div class="dash-session" id="dashSession" aria-live="polite">
-              <span class="dash-session-k">本次练习</span>
-              <span class="dash-session-v" id="dashSessionText" data-empty="1">--</span>
-            </div>
           </div>
           <div class="title-col">
+            <!-- 261201 R6：本次练习的 session 名从封面下方搬到计时数字正上方、居中放大 -->
+            <div class="dash-session" id="dashSession" aria-live="polite">
+              <span class="dash-session-v" id="dashSessionText" data-empty="1">--</span>
+            </div>
             <div class="readout">
               <!-- 空心数字不再复用 #ttCounter：旧计时器会往里塞滚轮实心数字，联动时会把样式冲掉 -->
               <div class="readout-line">
@@ -11286,7 +11475,15 @@ function closeRecordsDrawer() {
     /* 顶边对齐：用当前变换矩阵反推未变换的自然位置，避免累积误差 */
     var curDy = 0;
     try { curDy = new DOMMatrixReadOnly(getComputedStyle(readoutEl).transform).m42 || 0; } catch (eDy) {}
-    var dy = fRect.top - dRect.top + curDy;
+    /* 261201 R6：session 名现在占数字上方一行。基准从「数字顶对齐封面」
+       改成「整块（session + 数字）顶对齐封面」，再把数字压到 session 下面。 */
+    var sessionEl = document.querySelector('.dash-session');
+    var sRect = null;
+    if (sessionEl && sessionEl.offsetParent !== null) {
+      var sBox = sessionEl.getBoundingClientRect();
+      if (sBox.height > 0) { sRect = sBox; }
+    }
+    var dy = (sRect ? (sRect.bottom + 10 - dRect.top) : (fRect.top - dRect.top)) + curDy;
     var digitsW = digitsEl ? dRect.width : 88;
     var unitEl = readoutEl.querySelector('.readout-unit');
     var unitW = (unitEl && unitEl.offsetParent !== null) ? unitEl.getBoundingClientRect().width : 0;
@@ -11605,6 +11802,21 @@ function closeRecordsDrawer() {
   window.__grilleRefresh = function () {
     applyGrilleLevel(currentInjectedLevel == null ? 0 : currentInjectedLevel, null);
   };
+  /* 261201 R6b：孔阵六套方案常驻入口藏在自检条里，教孩子的人找不到。
+     双击任意一侧孔阵循环切换并记住，切完立刻按当前电平重画。 */
+  [].slice.call(document.querySelectorAll('#speakerGrille, #speakerGrilleR')).forEach(function (g) {
+    g.style.pointerEvents = 'auto';
+    g.addEventListener('dblclick', function (evt) {
+      evt.preventDefault();
+      var dEl = document.getElementById('dash');
+      var order = ['a', 'b', 'c', 'd', 'e', 'f'];
+      var i = order.indexOf(dEl.dataset.grille || 'a');
+      var next = order[(i + 1) % order.length];
+      dEl.dataset.grille = next;
+      try { localStorage.setItem('dizical_grille', next); } catch (e) {}
+      window.__grilleRefresh();
+    });
+  });
 
   Object.defineProperty(window, '__grilleMode', {
     get: function () {
@@ -13503,13 +13715,20 @@ function closeRecordsDrawer() {
   }
   function bindDiagToast() {
     var card = document.getElementById('diagCard');
-    var hit = card ? card.querySelector('.diag-status') : null;
+    var hit = card ? (document.getElementById('panelMicBtn') || card.querySelector('.diag-status')) : null;
     if (!card || !hit || hit.dataset.czToast === '1') { return; }
     hit.dataset.czToast = '1';
     var hold = null;
     var HOLD_MS = 420;
-    function show() { card.classList.add('is-toast'); }
-    function hide() { card.classList.remove('is-toast'); }
+    var leaveTimer = null;
+    function show() {
+      if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; }
+      card.classList.add('is-toast');
+    }
+    function hide() {
+      if (leaveTimer) { clearTimeout(leaveTimer); }
+      leaveTimer = setTimeout(function () { leaveTimer = null; card.classList.remove('is-toast'); }, 120);
+    }
     hit.addEventListener('pointerenter', function (e) {
       if (e.pointerType === 'touch') { return; }
       show();
@@ -22049,7 +22268,7 @@ function closeRecordsDrawer() {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.60';
+  var DSH_VERSION = 'v3.61';
   var DSH_BUILD = null;
   var NARROW = 1024;                                    /* 画布/轨的分档断点（agy P0-2） */
 
@@ -22348,12 +22567,12 @@ function closeRecordsDrawer() {
     '  .panel { padding: 4px 8px 2px !important; }',
     '}',
     /* 261109：卡宽 ≤400 时点阵仍是 56px、药丸最小内容宽 ~140px，两面一挤净距只剩 3–13px。
-       这一档把点阵缩到 44px（孔径 6→5，仍 8×8 保持 8 段频段与镜像律动），药丸内边距降到 10px。 */
+       这一档把点阵缩到 44px，药丸内边距降到 10px。
+       261201 R6b：这里原来用 !important 把格子钉死 8×5px、孔 5px，44px 盒子里 64 个孔
+       挤成一块灰噪点，也让 base 的 5×6 比例孔失效。尺寸交给 base 的百分比孔，这里只管盒子。 */
     '@container dash (max-width: 400px) {',
     '  html.cz-fill .transport-main .grille-6x8,',
-    '  html.cz-fill.cz-feed .transport-main .grille-6x8 { width: 44px !important; height: 44px !important; grid-template-columns: repeat(8, 5px) !important; grid-template-rows: repeat(8, 5px) !important; --grille-stagger: 0; }',
-    '  html.cz-fill .transport-main .grille-6x8 .hole,',
-    '  html.cz-fill.cz-feed .transport-main .grille-6x8 .hole { width: 5px !important; height: 5px !important; }',
+    '  html.cz-fill.cz-feed .transport-main .grille-6x8 { width: 44px !important; height: 44px !important; --grille-stagger: 0; }',
     '  html.cz-fill .pill { --cz-pill-btn-pad: 10px; }',
     '}',
     '@container moduleCard (max-width: 280px) {',
@@ -23108,7 +23327,7 @@ window.__CZ_CSS = [
   '  top: var(--cz-band-t, 0px) !important; bottom: auto !important; height: var(--cz-band-h, 100%) !important; }',
   '.pk-drawer-overlay, .pk-drawer {',
   '  top: var(--cz-band-t, 0px) !important; bottom: auto !important; height: var(--cz-band-h, 100%) !important; }',
-  '#pkFolioModal > .pk-folio-box, .pk-folio-box { width: min(680px, 94vw) !important; max-height: min(720px, calc(var(--cz-band-h, 100vh) - 24px)) !important; height: auto !important; }',
+  '#pkFolioModal > .pk-folio-box, .pk-folio-box { width: min(680px, 94vw) !important; max-height: min(760px, calc(var(--cz-band-h, 100vh) - 24px)) !important; height: auto !important; }',
   '.pk-finish-box { max-height: calc(var(--cz-band-h, 100vh) - 24px) !important; }',
   '.pk-reader { max-height: calc(var(--cz-band-h, 100vh) - 48px) !important; }',
   '.popout-panel { top: calc(var(--cz-band-t, 0px) + var(--cz-band-h, 100%) / 2) !important;',
@@ -23369,7 +23588,8 @@ window.__CZ_CSS = [
     var items = [], untimed = [];
     rows.forEach(function (r) {
       var rec = {
-        start: tClockMin(r.time), dur: tDurMin(r.dur),
+        start: (r.startSec != null) ? (r.startSec / 60) : tClockMin(r.time),
+        dur: (typeof r.sec === 'number' && r.sec > 0) ? (r.sec / 60) : tDurMin(r.dur),
         subject: r.subject || '练习', session: r.session, time: r.time
       };
       if (rec.start == null) { untimed.push(rec); } else { items.push(rec); }
@@ -23396,42 +23616,113 @@ window.__CZ_CSS = [
       it.top = tRailPct(it.start, win) / 100 * H;
       it.height = Math.max(2, Math.max(it.dur, 0) / span * usable);
     });
-    var longest = -1, longestDur = 0;
-    items.forEach(function (it, i) {
-      if (it.dur > longestDur) { longestDur = it.dur; longest = i; }
+    /* ── Step 1：同分钟 ≥3 段聚合成一条（实库单分钟最多 9 段） ──
+       正常一分钟 1-2 段仍逐条显示，3 段起才收成「科 目 等N段」。 */
+    var byMin = {};
+    items.forEach(function (it) {
+      var key = Math.floor(it.start);
+      (byMin[key] = byMin[key] || []).push(it);
     });
-    var bars = items.map(function (r, i) {
-      var label = [r.subject, r.session].filter(Boolean).join(' · ');
-      var tip = label + ' · ' + (r.time || '时间未知') + ' · ' + (r.dur > 0 ? tDurShort(r.dur) : '时长未知');
-      var isLong = i === longest && longestDur >= 5;
-      var cy = r.top + r.height / 2;
-      var ly = Math.min(Math.max(cy, 9), H - 8);
-      return {
-        r: r, isLong: isLong, cy: cy, ly: ly, tip: tip
-      };
+    var groups = [];
+    Object.keys(byMin).map(Number).sort(function (a, b) { return a - b; }).forEach(function (key) {
+      var arr = byMin[key];
+      if (arr.length >= 3) {
+        var top = Infinity, bottom = -Infinity, dur = 0;
+        arr.forEach(function (it) {
+          top = Math.min(top, it.top);
+          bottom = Math.max(bottom, it.top + it.height);
+          dur += it.dur;
+        });
+        groups.push({
+          start: arr[0].start, top: top, bottom: bottom, dur: dur,
+          subject: arr[0].subject, session: '', time: arr[0].time, items: arr, cnt: arr.length
+        });
+      } else {
+        arr.forEach(function (it) {
+          groups.push({
+            start: it.start, top: it.top, bottom: it.top + it.height, dur: it.dur,
+            subject: it.subject, session: it.session, time: it.time, items: [it], cnt: 1
+          });
+        });
+      }
     });
-    /* 标签防叠：先按块中心放，撞上了往下挪；挪超过 18px 就只留时长，交给 title。 */
-    var lastLabelY = -999;
+
+    /* ── Step 2：区间分泳道（最多 2 条），时间重叠的块不再互相盖住 ── */
+    var laneEnd = [-1, -1];
+    var barW = Math.max(28, W * 0.46 - 46);
+    groups.forEach(function (g) {
+      g.cy = (g.top + g.bottom) / 2;
+      var lane = (g.top >= laneEnd[0]) ? 0 : ((g.top >= laneEnd[1]) ? 1 : 0);
+      g.lane = lane;
+      laneEnd[lane] = Math.max(laneEnd[lane], g.bottom + 1);
+    });
+    var lanes = (laneEnd[1] > 0) ? 2 : 1;
+
+    /* ── Step 3：行高按内容算，标签与时长同一行、一起避让 ── */
+    var twoLine = groups.some(function (g) { return !!g.session || g.cnt > 1; });
+    var rowH = twoLine ? 26 : 17;
+    var padTop = 10, padBot = H - 10;
+    if (groups.length * rowH > (padBot - padTop)) {
+      /* 行数超容量：再压一轮，把相邻 < 14px 的簇并掉；仍超就整轨切列表。 */
+      var merged = [];
+      groups.forEach(function (g) {
+        var last = merged[merged.length - 1];
+        if (last && (g.top - last.bottom) < 14) {
+          last.items = last.items.concat(g.items);
+          last.cnt += g.cnt;
+          last.dur += g.dur;
+          last.bottom = Math.max(last.bottom, g.bottom);
+          last.session = '';
+          return;
+        }
+        merged.push(g);
+      });
+      groups = merged;
+      if (groups.length * rowH > (padBot - padTop)) {
+        rail.innerHTML = tRailList(items.concat(untimed));
+        return;
+      }
+    }
+    groups.forEach(function (g, i) {
+      g.ly = Math.min(Math.max(g.cy, padTop + rowH / 2), padBot - rowH / 2);
+    });
+    for (var gi = 1; gi < groups.length; gi++) {
+      if (groups[gi].ly < groups[gi - 1].ly + rowH) { groups[gi].ly = groups[gi - 1].ly + rowH; }
+    }
+    var overflowY = groups.length ? (groups[groups.length - 1].ly - (padBot - rowH / 2)) : 0;
+    if (overflowY > 0) {
+      groups.forEach(function (g) { g.ly -= overflowY; });
+      groups[groups.length - 1].ly = padBot - rowH / 2;
+      for (var gj = groups.length - 2; gj >= 0; gj--) {
+        if (groups[gj].ly > groups[gj + 1].ly - rowH) { groups[gj].ly = groups[gj + 1].ly - rowH; }
+      }
+    }
+
     var parts = [];
-    bars.forEach(function (b) {
-      var moved = b.ly - b.cy;
-      if (b.ly - lastLabelY < 15) {
-        b.ly = lastLabelY + 15;
-        moved = b.ly - b.cy;
-      }
-      var showLabel = moved <= 18 && b.ly <= H - 6;
-      if (showLabel) { lastLabelY = b.ly; }
-      var durTxt = b.r.dur > 0 ? tDurShort(b.r.dur) : '—';
-      parts.push('<div class="cz-t-bar' + (b.isLong ? ' is-long' : '') + '" style="top:' +
-        b.r.top.toFixed(1) + 'px;height:' + b.r.height.toFixed(1) + 'px" title="' + tEsc(b.tip) + '"></div>');
-      if (showLabel) {
-        parts.push('<div class="cz-t-label" style="top:' + b.ly.toFixed(1) + 'px">' +
-          '<span class="cz-t-label-main">' + tEsc(b.r.subject) + '</span>' +
-          (b.r.session ? '<span class="cz-t-label-sub">' + tEsc(b.r.session) + '</span>' : '') +
-        '</div>');
-      }
-      parts.push('<span class="cz-t-dur' + (b.isLong ? ' is-long' : '') + '" style="top:' +
-        Math.min(b.ly, H - 8).toFixed(1) + 'px">' + tEsc(durTxt) + '</span>');
+    groups.forEach(function (g) {
+      var tipItems = g.items.map(function (it) {
+        return [it.subject, it.session].filter(Boolean).join(' · ') + ' ' + (it.time || '');
+      }).join('；');
+      var label = [g.subject, g.session].filter(Boolean).join(' · ');
+      var tip = (g.cnt > 1 ? (g.subject + ' 等 ' + g.cnt + ' 段') : label) + ' · ' +
+        (g.time || '时间未知') + ' · ' + (g.dur > 0 ? tDurShort(g.dur) : '时长未知') +
+        (g.cnt > 1 ? '（' + tipItems + '）' : '');
+      var isLong = g.dur >= 5;
+      var top = Math.max(0, Math.min(g.top, H - 3));
+      var bh = Math.max(3, Math.min(g.bottom, H) - top);
+      var left = 46 + (lanes > 1 && g.lane === 1 ? barW / 2 + 3 : 0);
+      var width = lanes > 1 ? (barW / 2 - 3) : barW;
+      parts.push('<div class="cz-t-bar' + (isLong ? ' is-long' : '') + '" style="top:' +
+        top.toFixed(1) + 'px;height:' + bh.toFixed(1) + 'px;left:' + left.toFixed(1) +
+        'px;width:' + width.toFixed(1) + 'px" title="' + tEsc(tip) + '"></div>');
+      var mainTxt = g.cnt > 1 ? (g.subject + ' 等' + g.cnt + '段') : g.subject;
+      var subTxt = g.cnt > 1 ? '' : (g.session || '');
+      parts.push('<div class="cz-t-label' + (g.cnt > 1 ? ' is-cluster' : '') + '" style="top:' + g.ly.toFixed(1) + 'px">' +
+        '<span class="cz-t-label-main">' + tEsc(mainTxt) + '</span>' +
+        (subTxt ? '<span class="cz-t-label-sub">' + tEsc(subTxt) + '</span>' : '') +
+      '</div>');
+      parts.push('<span class="cz-t-dur' + (isLong ? ' is-long' : '') + '" style="top:' +
+        g.ly.toFixed(1) + 'px">' + tEsc(g.dur > 0 ? tDurShort(g.dur) : '—') + '</span>');
     });
     rail.innerHTML = html + parts.join('');
   }
@@ -23473,7 +23764,25 @@ window.__CZ_CSS = [
     var totalText = totalEl ? totalEl.textContent : '';
     /* 票卡胶囊写的是「练习记录 1 小时 25 分 · 4次」，只抓第一段数字会漏掉小时。 */
     var todaySec = tSecFromText(totalText || pillText);
-    var rows = [].slice.call(cd.querySelectorAll('.pk-drawer-item')).map(function (el) {
+    /* 261201 R6：优先吃 /api/practices 的秒级 sessions（含 started_at 与 content）；
+       抽屉 DOM 只作独立 demo 的兜底。 */
+    var rows = [];
+    var daySessions = cd.defaultView && cd.defaultView.__czDaySessions;
+    if (Array.isArray(daySessions) && daySessions.length) {
+      rows = daySessions.map(function (s) {
+        var st = String((s && s.started_at) || '');
+        var mm = st.match(/^\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2}):(\d{2})/);
+        return {
+          time: st.length >= 16 ? st.slice(11, 16) : '',
+          startSec: mm ? (parseInt(mm[1], 10) * 3600 + parseInt(mm[2], 10) * 60 + parseInt(mm[3], 10)) : null,
+          sec: (s && s.duration_seconds) || 0,
+          dur: '',
+          subject: (s && (s.item_name || s.item)) || '',
+          session: (s && s.content) || ''
+        };
+      });
+    } else {
+      rows = [].slice.call(cd.querySelectorAll('.pk-drawer-item')).map(function (el) {
       var t = el.querySelector('.pk-drawer-item-time');
       var d = el.querySelector('.pk-drawer-item-dur');
       var s = el.querySelector('.pk-drawer-item-subject');
@@ -23485,6 +23794,7 @@ window.__CZ_CSS = [
         session: n ? n.textContent.trim() : ''
       };
     });
+    }
     if (!sessCount && rows.length) { sessCount = rows.length; }
 
     /* 日期跟数据同口径走东八区：设备时区不在 +8 时，卡头日期会和练习记录差一天。 */
@@ -26922,8 +27232,13 @@ window.__CZ_CSS = [
     var ir = canvasIframe.getBoundingClientRect();
     var docH = canvasIframe.offsetHeight || ir.height || 0;
     var vh = window.innerHeight || document.documentElement.clientHeight || 0;
-    var top = Math.max(0, -ir.top);
-    var bot = Math.min(docH, vh - ir.top);
+    /* 嵌入式会把画布 iframe 施上 transform: scale(k)（见 syncCanvasHeight），
+       而 --cz-band-* 是画布文档坐标：必须先把视觉像素除以 k，否则 1133 横屏
+       会少盖住底部 160px、440 竖屏少 60px，弹层看起来像浮在灰纸片上方。 */
+    var k = (docH > 0 && ir.height > 0) ? ir.height / docH : 1;
+    if (!(k > 0.05 && k < 20)) { k = 1; }
+    var top = Math.max(0, -ir.top / k);
+    var bot = Math.min(docH, (vh - ir.top) / k);
     if (!(bot > top)) { bot = Math.min(docH, top + Math.max(320, vh - 16)); }
     if (bot > docH) { bot = docH; }
     return { top: Math.round(top), height: Math.max(160, Math.round(bot - top)), docH: Math.round(docH), vh: vh };
@@ -27248,10 +27563,17 @@ window.__CZ_CSS = [
       if (!el || el.dataset.czBridged === '1') { return; }
       el.dataset.czBridged = '1';
       el.addEventListener('click', function () {
+        /* 暂停 ↔ 继续都在 stage-running，槽位与画布缩放完全不变。
+           原来无条件 syncSlotMode() 会重算卡宽/scale，产生 0.5–1px 的宽度抖动。 */
+        var wasRunning = canvasRunning();
         setTimeout(function () {
           var mode = cardAMode();
           bus.emit('parent', 'card-a-mode', { mode: mode, btn: id });
-          if (Date.now() < cardAProgrammaticUntil) { syncTopBarFromCard(mode); syncSlotMode(); return; }
+          if (Date.now() < cardAProgrammaticUntil) {
+            syncTopBarFromCard(mode);
+            if (wasRunning !== canvasRunning()) { syncSlotMode(); }
+            return;
+          }
           if (mode === 'prep') {
             if (canvasRunning()) { var r = setCanvasStage('prep'); bus.emit('canvas', 'stage', { stage: 'prep', from: 'cardA', after: r.after }); }
           } else if (mode === 'pause') {
@@ -27273,7 +27595,7 @@ window.__CZ_CSS = [
             }
           }
           syncTopBarFromCard(mode);
-          syncSlotMode();
+          if (wasRunning !== canvasRunning()) { syncSlotMode(); }
         }, 40);
       });
     });
