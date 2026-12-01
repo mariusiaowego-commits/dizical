@@ -89,3 +89,114 @@ node --check（13 段内联 JS）→ 0 fail
   （目标目录在沙箱可写范围外，见 handoff 记录）。
 - 两处版本钉死测试随版本号同步更新：`test_asset_cache_version_follows_dsh_version`
   （21→22 处资源引用）、`test_version_is_v358`。
+
+## 十、审计阶段发现并修掉的三处（合并后复检）
+1. **计时态窄槽第二行被卡槽盖住**：1133 横屏票夹只有 260px 宽、计时态槽高 34px，
+   两行 Now Playing（48px）放不下 —— 实测 `bar sh=48 / ch=34`，截图确认第二行
+   （本次练习 · 八度练习）被卡槽边缘横向盖掉一半。
+   修法：横屏档把两行摊平成一行（`display: contents` + `order` 排成
+   状态签 / 科目 / session / BPM / 展开箭头），session `flex: 0 0 auto` 不许缩。
+   修后实测 `sh=34 ch=34`，截图确认「吸气长音 八度练习 ♩60 BPM」全部完整。
+2. **摊平档字号被更高特异性规则压住**：`#practiceStage.stage-running ... .pk-exposed-title`
+   有两个 id，比 `#czTicketStage .pk-exposed-title` 特异性更高，光写后者不生效
+   （实测科目名仍被截成「吸气...」）。补上计时态限定选择器后科目名完整。
+3. **换科目会清掉用户手输的自定义 session**：原写法「content 不在新科目
+   `activeSessionList()` 里就重置」，遇到没有环节表的科目会把自定义内容清空。
+   改为只有新科目自己带环节表时才纠正。
+
+## 十一、计时态复测（修完后）
+```
+744×1133  bar sh=77 ch=77（两行）        页面 sh=1806 ch=1806
+1133×744  bar sh=34 ch=34（摊平成一行）  页面 sh=855  ch=855
+```
+
+## 十二、审计闸门现状
+- **herdr 两个 pane 都没跑成**：agy（w5G:p1）返回 `There was a network issue connecting to
+  the server`；grok（w5G:p2）持续 `Connection failed | Retrying`。均为上游网络故障，
+  不是代码问题。
+- 改用只读子 agent 复检（结论见下）。
+
+## 十三、审计五条处置（P1×4 + P3×1）
+只读子 agent 复检给出 5 条，逐条处置如下（编号沿用其 findings）：
+
+1. **440 视口计时态被裁（P1）→ 已修，换机制**
+   旧摊平只在 `@media (min-width:1024px)` 生效；但槽高是 A 卡宽度算出来的，和视口宽度无关
+   （1133 槽高 34px、440 槽高 34–39px，都贴着 clamp 下限），媒体查询判不出来。
+   现在把判定放进 `updateCardSlotGeometry()`：`exposedH < 52` → 给画布根加 `html.pk-run-flat`，
+   样式块整体改为 `html.pk-run-flat ...` 前缀（`practice-dsh.html:3092` 起，判定在 `23397`）。
+   依据：两行内容盒 ≈40px（title 15.5 / session 12.5 / label 9.5），加 padding 10px 需 ≈50px。
+   744 的 exposedH 实测 68–77 → 不摊平，仍两行；1133 / 440 的 34 → 摊平。
+2. **无 A 卡几何回退 46px（P1）→ 已修**
+   兜底 `var(--pk-card-exposed-h-run, 46px)` → `62px`（`2861-2862`），两行仍装得下；
+   并且 `updateCardSlotGeometry()` 找不到 A 卡时显式 `classList.remove('pk-run-flat')`，
+   不让上一次的摊平状态残留。
+3. **夜读/暖纸白块（P1）→ 已修，改成确定特异性**
+   `__diziThemeCss()` 追加 `html[data-theme]{--surface-card / --pk-req-bg / --pk-tele-bg /
+   --c-neutral / --text-on-cta}`（0,1,1），稳定压过画布内联
+   `[data-theme="dizicute"]{--surface-card:var(--c-neutral)}`（0,1,0），不再靠注入顺序。
+   `--text-on-cta` 钉白，避免 CTA 文字被 `--c-neutral` 带成深色。
+   暖纸/夜读另补 `html[data-skin]{--dash-btn-face-hi/lo/glyph}` 给 A 卡微调按钮；
+   **ink 不加**（A 卡自带 `[data-skin="ink"]` 值优先，保持已验收观感）。
+4. **长 session 名挤出 BPM 胶囊与箭头（P1）→ 已修**
+   摊平档 `.pk-np-session` 由 `flex:0 0 auto` 改成 `0 1 auto` + `min-width:0` +
+   `max-width:45%`，复用基类已有的 `overflow:hidden / ellipsis`；title 同档 `max-width:60%`。
+   长名字只会自己省略，BPM 与箭头是 `flex:0 0 auto` 不再被挤出。
+5. **`__CZ_CSS` 的 ruler 规则空转（P3）→ 不成立，驳回**
+   这两条（`practice-dsh.html:22202` / `22243`）并不在 `__CZ_CSS` 里，而在 `MODULE_SCOPE`
+   （数组起于 `22022`，由 `moduleSource()` 注入每个模块 iframe 的 `cz-scope` / `cz-scope-tail`，
+   见 `22332-22336`）。`.panel-main` 就在 A 卡文档（`10041`），规则命中，不是死代码。
+   `__CZ_CSS` 实际从 `22584` 才开始。
+
+## 十四、本轮可执行证据（无浏览器）
+浏览器通道当时不可用（2026-12-01 已补跑，见 §十五）：沙箱禁止绑端口（`bind 127.0.0.1:8797 → [Errno 1] operation not permitted`），
+提权审批通道整段时间超时（连 `echo ok` 都返回 "permission approval review did not finish before
+its deadline"），沙箱内 Chrome headless 启动即 SIGABRT（exit=134）。
+改用**进程内 ASGI 直调**（不监听端口）验证模板与产物：
+
+```
+/practice       → 200  (242,465 B)
+/practice-dsh   → 200  (1,293,874 B；字节数随临时库内容浮动，判据是状态码 + 探针)
+产物探针（/practice-dsh 响应体）：
+  pk-run-flat                     → True
+  html[data-theme]{--surface-card → True
+  --pk-card-exposed-h-run, 62px   → True
+  classList.toggle('pk-run-flat'  → True
+<style> 块 10 个，花括号配平 → unbalanced 0
+node --check 13 段内联 JS → 0 fail
+pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py \
+       tests/test_practice_dsh_popout_data.py -q → 62 passed
+```
+
+## 十五、补跑结果（2026-12-01，审批通道恢复后）
+环境：预览 `8797`（PTY 常驻）+ headless Chrome `9223`。脚本
+`/private/tmp/dizical-ui/verify_audit_findings.py`；三视口用 `verify_type.py`。
+
+```
+## A 440×956 计时态     flat=true  dir=row     bar 308×39  sh=39  ch=39  clipped=false
+                       bpmInBar=true hintInBar=true   errs=[]
+## B 1133×744 计时态    flat=true  dir=row     bar 260×34  sh=34  ch=34  clipped=false
+                       bpmInBar=true hintInBar=true   errs=[]
+## C 744×1133 计时态     flat=false dir=column  bar 612×77  sh=77  ch=77  clipped=false
+                       （两行保留，未被顺带改坏）
+## D 1133 无 A 组合      punch slot hidden（bar 0×0）→ 该组合本来就不显示露出条，
+                       无裁切可能；62px 兜底仅作 JS 几何缺席时的保险
+## E 440 长 session 名   flat=true  bar 308×39  sh=ch=39  bpmInBar=true hintInBar=true
+                       session 127.8px 且自身省略（sesCut=true），科目名让位到 30.1px
+## F 夜读                --surface-card #241E1A ; --c-neutral #241E1A ; .pk-req-card rgb(36,30,26)
+                       Q 卡 .qc-shell rgb(69,60,52) / 纸面渐变 rgb(52,44,38)→rgb(36,30,26)
+                       正文 rgb(243,230,212)
+                        全文档亮底（面积 >6000px² 且 RGB>200）→ 0 处
+## G 暖纸                --dash-page #F6E6D0 ；亮底扫描（RGB>248）→ 0 处
+## light 回归            --surface-card #FFFFFF ; --text-on-cta #FFFFFF ; .pk-req-card rgb(255,255,255)
+```
+截图：`/private/tmp/dizical-ui/audit-A-440-run.png`、`audit-B-1133-run.png`、
+`audit-C-744-run.png`、`audit-E-440-long.png`、`audit-F2-night.png`、`audit-G-warm.png`。
+三视口准备态字号与露出条几何与上一轮逐项相同（744 chip 11.5 / name 19.344；1133 bar 260×106；
+440 bar 308×111），本轮改动未影响准备态。
+
+## 十六、审计第 3 条的延伸：Q 卡纸面
+夜读截图里「老师要求」仍是浅色纸。定位到 Q 卡 iframe 的 `.qc-shell`（`background: var(--qc-edge-thick)`，实测 `rgb(223,218,209)`）——
+`--qc-*` 纸面四件套
+只写了浅色与 ink 两套，暖纸/夜读没有值。已在 `__diziThemeCss()` 里对 warm/night 追加
+`html[data-skin]{--qc-paper/--qc-paper-hi/--qc-edge/--qc-edge-thick/--qc-edge-hi/--qc-frame-line}`，
+ink 与 light 不动。修后 F/G 两项扫描均 0 处亮底。
