@@ -65,6 +65,18 @@ node_check_failures=0
 截图：`/private/tmp/dsh-r3/final-{744,1133,440}-{prep,run}.png`
 （冷银屏浅色）、`/private/tmp/dsh-r3/grille-six.png`（六套孔阵拼图）。
 
+### 五套皮肤读数对比度（744×1133，`/private/tmp/dizical-ui/skins_r3.py`）
+
+```
+light  读数 rgb(44,62,80)  vs --screen-mid rgb(233,237,242)  9.34:1
+ink    读数 rgb(222,215,205) vs rgb(31,38,45)               10.71:1
+warm   读数 rgb(63,42,34)   vs rgb(242,227,205)             10.63:1
+night  读数 rgb(243,230,212) vs rgb(30,24,20)               14.28:1
+plop   读数 rgb(40,72,216)  vs rgb(241,233,211)              5.76:1
+```
+
+截图：`/private/tmp/dsh-r3/skin-{light,ink,warm,night,plop}-744.png`。
+
 ## 三、可复算数字
 
 - 单测 74：`pytest … -q | tail -1`。
@@ -82,10 +94,13 @@ node_check_failures=0
     新色值暂留在模板局部变量，待 designrepo 恢复后回填并同步 DESIGN.md。
   - CloudRun 部署回归未跑（等 merge 后执行）。
 
-## 五、过程中修掉的两个真问题
+## 五、过程中修掉的三个真问题
 
 1. **端测对比度假阴性**：原先背景取祖先 inline `--dash-surface-soft`，深墨皮肤下那条 inline
    仍是浅色，读数（#DED7CD）被算成 1.41。改为取 `.panel` 的 `--screen-mid` 实色并做 hex→rgb 转换。
    改后浅银 9.34、深墨 10.8 档正常。
 2. **皮肤残留污染验收**：预览浏览器 localStorage 存着上一轮的 `ink`，重跑前先清
    `dizical_skin`、把 `dizical_theme` 设回 `light`，否则截图与量值都不代表默认态。
+3. **冷银屏漏了非浅银皮肤**：第一版把 `--screen-*` 只写在 `.panel` 与 `ink` 上，夜读沿用浅银屏
+   → 读数 `#F3E6D4` 落在亮屏上等于隐形（暖纸/手绘也丢纸温）。已按皮肤各补一组，
+   五套实测 5.76–14.28:1 见上表。

@@ -10013,6 +10013,29 @@ function closeRecordsDrawer() {
     --screen-well: rgba(0, 0, 0, 0.80);
     --screen-gloss: rgba(255, 255, 255, 0.10);
   }
+  /* 冷银只属于默认浅银皮肤。暖纸/夜读/手绘各自延续自己的纸温，否则夜读会变成
+     「浅色屏 + 浅色字」的隐形读数，暖纸/手绘也会丢掉各自的材质。 */
+  :root[data-skin="warm"] .panel {
+    --screen-hi: #FFFBF3;
+    --screen-mid: #F2E3CD;
+    --screen-lo: #DCC7A9;
+    --screen-well: rgba(90, 62, 40, 0.30);
+    --screen-gloss: rgba(255, 255, 255, 0.92);
+  }
+  :root[data-skin="night"] .panel {
+    --screen-hi: #2A231D;
+    --screen-mid: #1E1814;
+    --screen-lo: #12100E;
+    --screen-well: rgba(0, 0, 0, 0.75);
+    --screen-gloss: rgba(255, 255, 255, 0.08);
+  }
+  :root[data-skin="plop"] .panel {
+    --screen-hi: #FFFDF7;
+    --screen-mid: #F1E9D3;
+    --screen-lo: #DFD3B4;
+    --screen-well: rgba(70, 60, 30, 0.28);
+    --screen-gloss: rgba(255, 255, 255, 0.90);
+  }
   .dash[data-depth="32"] .panel,
   .dash[data-dome="deep"] .panel,
   .dash[data-dome="32"] .panel,

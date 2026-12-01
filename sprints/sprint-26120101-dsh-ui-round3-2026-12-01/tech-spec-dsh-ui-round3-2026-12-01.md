@@ -19,7 +19,19 @@ date: 2026-12-01
 ```
 
 背景 = 顶部一道白光（30% 处收透）+ 冷银三段渐变；底部叠 `inset 0 16px 22px -18px --screen-well` 压一道内阴影。
-`:root[data-skin="ink"] .panel` 覆盖为 `#2A3138/#1F262D/#12171C`，深墨皮肤仍是暗屏。
+
+**冷银只属于默认浅银皮肤**，其余四套按自己的纸温覆盖（`data-skin` 由 `__diziThemeApply` 写进每个文档，
+包括模块 iframe）：
+
+| 皮肤 | hi / mid / lo | well | gloss |
+|------|---------------|------|-------|
+| light | `#FCFDFF / #E9EDF2 / #D2D9E2` | `rgba(70,92,118,.34)` | `.95` |
+| ink | `#2A3138 / #1F262D / #12171C` | `rgba(0,0,0,.80)` | `.10` |
+| warm | `#FFFBF3 / #F2E3CD / #DCC7A9` | `rgba(90,62,40,.30)` | `.92` |
+| night | `#2A231D / #1E1814 / #12100E` | `rgba(0,0,0,.75)` | `.08` |
+| plop | `#FFFDF7 / #F1E9D3 / #DFD3B4` | `rgba(70,60,30,.28)` | `.90` |
+
+不覆盖会出事：夜读的读数色是 `#F3E6D4`，套在浅银屏上等于隐形；暖纸/手绘也会丢掉纸温。
 
 **为什么改**：v3.25（`d7f9f6c`）把 `background: var(--dash-panel)`（#1C1E21）换成
 `#FFFDFB→#F4EFEB→#D5D8DE`，与 `--dash-page:#FFF8F0` 撞色，dad 反馈「一点也不拟物」。
