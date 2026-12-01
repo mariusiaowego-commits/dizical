@@ -1,6 +1,6 @@
 ---
 type: prd
-status: 待拍板
+status: 已采纳A
 project: dizical
 date: 2026-12-01
 source: ai-agent
@@ -10,8 +10,8 @@ source: ai-agent
 
 ## 一句话结论
 
-**不建议整体替换（C 方案）；建议先做 A 方案（只搬 token + 字体 + 三处质感 CSS），
-用现有主题开关做 A/B 对比，看女儿喜不喜欢这套手绘风，再决定要不要往 B 走。**
+**A 方案已落地（2026-12-01）：plop token + Sketchpop 字体成为第 5 套皮肤 `plop`，练习助手 NEW 顶栏可实时来回切。
+组件层仍不引 React，B / C 待 dad 看完实物再定。**
 
 理由：PlopUI 是 React 19 组件库，我们是 FastAPI + Jinja + 原生 JS，没有构建链。
 整体采用 = 给一个页面引入 React + 打包器，收益是外观，代价是整套前端架构。
@@ -98,13 +98,40 @@ window.__DIZI_THEMES.plop = { page:'#EEE7D6', text:'#2848D8', panel:'#131A35', p
 window.__diziThemeIds.push('plop');
 ```
 
-## 需要你拍板的三点
+## 落地结果（A 方案，2026-12-01）
 
-| 问题 | 选项 |
+| 项 | 实际做法 |
 |---|---|
-| Q1 走哪条 | A（只搬 token）/ B（A + 3–5 个组件静态化）/ C（整体 React 重写） |
-| Q2 字体 | Q2=1 只用系统字体近似 / Q2=2 连 Sketchpop 一起搬（+704K） |
-| Q3 落地范围 | Q3=1 只练习助手 NEW / Q3=2 全站皮肤 |
+| Q1 路径 | **A**：`@plop-ui/tokens@0.7.0` 的 `dist/tokens.css` 原样入库（sha256 `bd3ae2f3e0952e636fdb4e144944122eb755d9ec1494c24c35575cfd4cd4a59c`），映射成第 5 套皮肤 `plop` |
+| Q2 字体 | **搬**，但只搬 regular + bold 两档 woff2，共 66,288 B（上游 8 档全量约 704K 含 ttf）。Sketchpop 无中文字形，所以只落数字/拉丁（BPM、速度读数），中文继续 PingFang |
+| Q3 范围 | **只练习助手 NEW**（宿主 / 画布 / A–T 各卡文档），其余页面不动 |
+
+入口：练习助手 NEW 画布顶栏「主题 · X」按钮循环 `light → ink → warm → night → plop`，选择写 `localStorage.dizical_theme`；
+外层 practice.html 的浅/深开关在 iframe 装载时回推会被忽略（`opt.fromParent` + 已钉自定义皮肤），刷新不回弹。
+
+实测（8797 预览 + CDP 9223，DSF=2）：
+```
+1133×744 / 744×1133 / 440×956
+  skins = plop/plop/plop           （宿主 / 画布 / 卡文档）
+  radius = 20px 14px 22px 13px / 14px 22px 13px 20px
+  shadow = rgba(18,36,120,.22) 4px 5px 0 -1px, rgba(18,36,120,.1) 0 0 0 1px
+  bpm 字体 = Sketchpop            读数对比度 = 10.9:1
+  顶栏高度 44 / 44 / 111（加按钮前后不变）   scrollWidth == clientWidth   JS 错误 0/0/0
+```
+
+文件：
+
+- `src/kid_app/static/practice-dsh-assets/shared/plop-tokens.css`
+- `src/kid_app/static/practice-dsh-assets/shared/fonts/sketchpop-{regular,bold}.woff2`
+- `src/kid_app/templates/practice-dsh.html`：`__DIZI_THEMES.plop`、`__diziThemeIds`、`__diziThemeCss('plop')`、`#pkThemeBtn`
+
+## 还没做的三条路径
+
+| 方案 | 状态 | 触发条件 |
+|---|---|---|
+| A 只搬 token | ✅ 已落地 | — |
+| B A + 3–5 个组件静态化（TicketCard / Tag / Progress / Toast） | 未做 | 女儿试过手绘皮肤、确认要更「像 plop」再排 |
+| C 整体 React 重写 | 不建议 | 需要构建链与全套回归，收益仅外观 |
 
 ## 附：token 化现状（本条需求的前半句）
 

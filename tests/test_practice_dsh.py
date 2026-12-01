@@ -494,7 +494,8 @@ def test_asset_cache_version_follows_dsh_version(client):
 
     assert "?v=315" not in html
     # v3.52：ARQT 档新增一处徽章图引用；261201：封面 img onerror 兜底再引一次默认图（23 处）。
-    assert len(asset_urls) == 23, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
+    # 261201 手绘皮肤：宿主 / 画布 / 模块文档各引一次 plop-tokens.css，另加两个 Sketchpop woff2（28 处）。
+    assert len(asset_urls) == 28, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
     assert [u for u in asset_urls if not u.endswith(f"?v={ver}")] == []
     assert set(re.findall(r"\?v=([A-Za-z0-9._%-]+)", html)) == {ver}
 

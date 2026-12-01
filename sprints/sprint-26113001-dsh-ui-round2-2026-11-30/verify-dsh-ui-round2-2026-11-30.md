@@ -305,3 +305,45 @@ pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py tests/test_pra
 62 passed
 node --check 13 段脚本 0 失败
 ```
+
+## 十九、手绘皮肤（plop-ui A 方案，2026-12-01）
+
+采用 `@plop-ui/tokens@0.7.0` 的 poster 浅色面作为第 5 套皮肤 `plop`，不动 React 组件层。
+
+- 资产：`src/kid_app/static/practice-dsh-assets/shared/plop-tokens.css`
+  （上游 `dist/tokens.css` 原样，sha256 `bd3ae2f3e0952e636fdb4e144944122eb755d9ec1494c24c35575cfd4cd4a59c`）
+  + `shared/fonts/sketchpop-{regular,bold}.woff2`（32,140 / 34,148 B）。
+- 注册：`window.__DIZI_THEMES.plop` / `__diziThemeIds` 第 5 项；`__diziThemeCss('plop')` 输出
+  btn face、Q 卡纸面、`--cz-card-radius: 20px 14px 22px 13px / 14px 22px 13px 20px`、
+  平印投影 `4px 5px 0 -1px rgba(18,36,120,.22)`、纸面颗粒 `--plop-surface-image`、Sketchpop `@font-face`。
+- 切换入口：画布顶栏「主题 · X」按钮循环 5 套皮肤（`light→ink→warm→night→plop`），写 `localStorage.dizical_theme`。
+  外层 practice.html 的浅/深回推在 `opt.fromParent` 且本页钉了自定义主题时直接 return，刷新后不回弹。
+- 资源可达：`/static/.../plop-tokens.css?v=v3.58` 200；`.../sketchpop-regular.woff2?v=v3.58` 200（32,140 B）。
+
+实测（`probe_plop_final.py`，DSF=2）：
+```
+1133×744  skins=plop/plop/plop  radius=20px 14px 22px 13px / 14px 22px 13px 20px
+          bpmFont="Sketchpop, system-ui…"  bpm=60  ratio=10.9  topH=44  overflow=false  errs=0/0/0
+744×1133  同上  topH=44   overflow=false  errs=0/0/0
+440×956   同上  topH=111  overflow=false  errs=0/0/0
+```
+
+顶栏按钮加前/加后高度不变（隐藏按钮再量：440=111→111、744=44→44、1133=44→44），未挤压布局。
+
+## 二十、收尾 3-1-1（2026-12-01）
+
+### 3 条证据
+
+1. **端测**：`/opt/homebrew/bin/python3 scripts/e2e/practice_dsh_e2e.py --base http://127.0.0.1:8797 --cdp 9223`
+   → 11 项 × 3 视口 = 33/33 PASS，`ALL PASS`（报告 `/private/tmp/dizical-ui/e2e-plop.json`，含手绘皮肤态复跑）。
+2. **单测**：`.venv/bin/python -m pytest tests/test_practice_dsh.py tests/test_practice_dsh_save.py tests/test_practice_dsh_popout_data.py -q`
+   → `62 passed`。资源引用计数断言同步改 23 → 28（三处 `plop-tokens.css` + 两个 woff2），并确认全部带 `?v=`。
+3. **语法**：模板内联 `<script>` 14 段 `node --check` → `scripts=14 fails=0`。
+
+### 1 件没做
+
+- iPad Safari 真机未验（本机只有 Chromium），`skipped`；plop-ui 的 B/C 方案未落地。
+
+### 1 条 next
+
+- 等 dad 当轮授权后合并 PR #414（先确认 `base == latest main`），再打 tag `sprint-26113001-dsh-ui-round2-complete`。
