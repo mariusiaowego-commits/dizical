@@ -1,5 +1,17 @@
 # Backend 切换 — API 变更
 
+**日期**: 2026-12-01 (待上线) — 新增 `GET /api/practice/session-usage`
+**类型**: 🟡 部分兼容（新增只读端点，不改任何既有端点的路径/参数/返回字段。dizical-minip 不调用，无需改代码）
+
+## 变更
+
+- **端点**: `GET /api/practice/session-usage?days=180`
+- **返回**: `{"days": 180, "items": {"<item_id>": [{"name": "第4句", "count": 7, "last": "2026-08-07"}, ...]}}`
+- **口径**: 读 `daily_practices.behavior_log`，按 `item_id` 聚合 `content`（去掉落库时带的 `♪=110` 尾巴）的出现次数；`days` 夹在 7–730。排序 count 降序、同频次按最后练习日降序。**不动** `practice_items.content_options` 的静态顺序。
+- **用途**: 练习助手 NEW 卡面的 session 备选按高频排序。
+- **对 dizical-minip**: **无需改代码**（不调用）。
+- **DDL / 数据库影响**: 无。
+
 **日期**: 2026-11-02 (**已上线**, 2026-11-03 16:45 CST / PR #385 / merge `5f97bfc` / CloudRun Deploy **#151**, BuildId 2610770496) — 练习助手票夹读科目历史和连续天数
 **类型**: 🟡 部分兼容（新增只读端点。旧端点的路径、参数、返回字段都不变。dizical-minip 不调用，无需改代码）
 

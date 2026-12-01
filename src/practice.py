@@ -139,6 +139,63 @@ def session_names(raw: object) -> List[str]:
     return [session["name"] for session in parse_practice_sessions(raw)]
 
 
+_TRAILING_TEMPO_RE = re.compile(r"[\s\-–—·|,，;；]*[♩♪♬]\s*[=＝]?\s*\d{2,3}\s*$")
+
+
+def _session_name_from_log(raw: object) -> str:
+    """behavior_log.content → 纯 session 名（去掉落库时带上的 ♪=110 尾巴）。"""
+    if raw is None:
+        return ""
+    text = str(raw).replace("\u200b", "").replace("\u200c", "").replace("\ufeff", "")
+    text = _TRAILING_TEMPO_RE.sub("", text)
+    text = text.strip().strip("\"'“”‘’").strip()
+    return re.sub(r"\s+", " ", text)
+
+
+def session_usage_index(days: int = 180) -> Dict[str, List[Dict[str, object]]]:
+    """按科目统计近 N 天真正练过的 session 频次。
+
+    数据源是 daily_practices.behavior_log（每次计时写一条 content/session_id），
+    不是 content_options 的静态顺序 —— 静态顺序是 dad 录的清单，不代表女儿最近在练什么。
+    返回 {item_id(str): [{name, count, last}]}，count 降序、同频次按最后练习日降序。
+    """
+    window = max(1, int(days))
+    end = dt.date.today()
+    start = end - dt.timedelta(days=window - 1)
+    buckets: Dict[str, Dict[str, Dict[str, object]]] = {}
+    for row in db.get_daily_practices_in_range(start, end):
+        entries = row.get("behavior_log")
+        if isinstance(entries, str):
+            try:
+                entries = json.loads(entries)
+            except (TypeError, ValueError):
+                continue
+        if not isinstance(entries, list):
+            continue
+        day = str(row.get("date") or "")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            item_id = entry.get("item_id")
+            name = _session_name_from_log(entry.get("content"))
+            if item_id is None or not name:
+                continue
+            bucket = buckets.setdefault(str(item_id), {})
+            slot = bucket.get(name)
+            if slot is None:
+                slot = {"name": name, "count": 0, "last": ""}
+                bucket[name] = slot
+            slot["count"] = int(slot["count"]) + 1
+            if day > str(slot["last"]):
+                slot["last"] = day
+    index: Dict[str, List[Dict[str, object]]] = {}
+    for item_id, bucket in buckets.items():
+        rows = sorted(bucket.values(), key=lambda s: str(s["last"]), reverse=True)
+        rows.sort(key=lambda s: -int(s["count"]))
+        index[item_id] = rows
+    return index
+
+
 def get_last_attended_lesson_date_next() -> Optional[dt.date]:
     """
     获取最近一次已上课的下一天（作为 WeekStart）
