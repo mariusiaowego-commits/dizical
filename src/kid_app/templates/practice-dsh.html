@@ -11451,8 +11451,8 @@ window.addEventListener('message', function (ev) {
     /* 顶边对齐：用当前变换矩阵反推未变换的自然位置，避免累积误差 */
     var curDy = 0;
     try { curDy = new DOMMatrixReadOnly(getComputedStyle(readoutEl).transform).m42 || 0; } catch (eDy) {}
-    /* 261201 R6：session 名现在占数字上方一行。基准从「数字顶对齐封面」
-       改成「整块（session + 数字）顶对齐封面」，再把数字压到 session 下面。 */
+    /* 261201 R6：session 名现在占数字上方一行。
+       261202 R7：dad 要求缩略图与右侧「session + 数字」整块上下居中，不再顶对齐。 */
     var sessionEl = document.querySelector('.dash-session');
     var sRect = null;
     if (sessionEl && sessionEl.offsetParent !== null) {
@@ -11460,6 +11460,12 @@ window.addEventListener('message', function (ev) {
       if (sBox.height > 0) { sRect = sBox; }
     }
     var dy = (sRect ? (sRect.bottom + 10 - dRect.top) : (fRect.top - dRect.top)) + curDy;
+    /* 上面这步只保证「数字在 session 下面 10px」。再把整块平移，让它的垂直中心落在封面中心：
+       两块都先换算回未变换的自然坐标，否则每次调用都会把上一次的位移累加进去。 */
+    var blockTop = (sRect ? (sRect.top - curDy) : (dRect.top - curDy)) + dy;
+    var blockBottom = (dRect.top - curDy) + dy + dRect.height;
+    var coverCenter = fRect.top + fRect.height / 2;
+    dy += coverCenter - (blockTop + blockBottom) / 2;
     var digitsW = digitsEl ? dRect.width : 88;
     var unitEl = readoutEl.querySelector('.readout-unit');
     var unitW = (unitEl && unitEl.offsetParent !== null) ? unitEl.getBoundingClientRect().width : 0;
@@ -22258,7 +22264,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.61';
+  var DSH_VERSION = 'v3.62';
   var DSH_BUILD = null;
   var NARROW = 1024;                                    /* 画布/轨的分档断点（agy P0-2） */
 
@@ -22459,7 +22465,11 @@ window.addEventListener('message', function (ev) {
     'html.cz-fill .page { display: flex !important; flex-direction: column !important; height: 100% !important; min-height: 0 !important; max-height: 100% !important; overflow: hidden !important; }',
     'html.cz-fill .frame { flex: 1 1 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; padding: 0 !important; margin: 0 !important; overflow: hidden !important; align-items: stretch !important; justify-content: stretch !important; }',
     'html.cz-fill .dash { container: dash / size !important; width: 100% !important; max-width: 100% !important; height: 100% !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 12px !important; gap: clamp(2px, 0.7cqh, 8px) !important; border-radius: var(--dash-radius) !important; }',
-    'html.cz-fill .panel { flex: 1.05 1 0% !important; min-height: 0 !important; overflow: hidden !important; padding: var(--cz-panel-pt, clamp(4px, 1cqh, 10px)) 12px 12px !important; gap: clamp(2px, 0.6cqh, 8px) !important; }',
+    'html.cz-fill .panel { flex: 1.05 1 0% !important; min-height: 0 !important; overflow: hidden !important; padding: var(--cz-panel-pt, clamp(4px, 1cqh, 10px)) 12px calc(12px + var(--cz-panel-lift, 0px)) !important; gap: clamp(2px, 0.6cqh, 8px) !important; }',
+    /* 261202 R7：手机/平板竖屏的屏内要塞「插卡 + session 备选 + 本次 session + 读数 + 刻度尺」，
+       屏高不够就会全挤在上半。这里按视口给屏底加一段净高；.dash 是 flex 列，
+       屏一变高，knob / 按钮 / MIC 行会整体跟着下移，相对位置不变。 */
+    'html.cz-feed { --cz-panel-lift: 48px; }',
     'html.cz-fill .panel-main { min-height: 0 !important; }',
     'html.cz-fill .mid { flex: 0 0 auto !important; min-height: 0 !important; overflow: visible !important; height: auto !important; }',
     /* 261109：孔阵收窄后这一行有余量，顶部补一段呼吸位，和上方 ± 旋钮行拉开（原来只有 4px）。 */
@@ -22534,7 +22544,7 @@ window.addEventListener('message', function (ev) {
     'html.cz-fill.cz-feed, html.cz-fill.cz-feed body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; }',
     'html.cz-fill.cz-feed .stage-frame, html.cz-fill.cz-feed .metro-card, html.cz-fill.cz-feed .card-wrap, html.cz-fill.cz-feed .strip, html.cz-fill.cz-feed .console, html.cz-fill.cz-feed .page, html.cz-fill.cz-feed .scroller, html.cz-fill.cz-feed .sheet, html.cz-fill.cz-feed .dash, html.cz-fill.cz-feed .frame { height: auto !important; max-height: none !important; min-height: 0 !important; overflow: hidden !important; flex: 0 0 auto !important; }',
     'html.cz-fill.cz-feed .panel-main, html.cz-fill.cz-feed .panel-foot, html.cz-fill.cz-feed .mid, html.cz-fill.cz-feed .deck, html.cz-fill.cz-feed .diag-card, html.cz-fill.cz-feed .heroes, html.cz-fill.cz-feed .head { height: auto !important; max-height: none !important; min-height: 0 !important; overflow: visible !important; flex: 0 0 auto !important; }',
-    'html.cz-fill.cz-feed .panel { height: auto !important; max-height: none !important; min-height: 220px !important; overflow: visible !important; flex: 0 0 auto !important; padding-bottom: 64px !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; }',
+    'html.cz-fill.cz-feed .panel { height: auto !important; max-height: none !important; min-height: 220px !important; overflow: visible !important; flex: 0 0 auto !important; padding-bottom: calc(64px + var(--cz-panel-lift, 0px)) !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; }',
     /* 弹窗才横滑。喂流卡不加 cz-pop，避免 1133 的 600px 面板也被撑出滚动条。 */
     'html.cz-fill.cz-pop .page { overflow: hidden !important; min-width: 0 !important; width: 100% !important; max-width: 100% !important; }',
     'html.cz-fill.cz-pop .frame { overflow-y: auto !important; overflow-x: hidden !important; min-width: 0 !important; width: 100% !important; max-width: 100% !important; }',
@@ -22600,7 +22610,7 @@ window.addEventListener('message', function (ev) {
     'html.cz-land .dash { position: relative !important; padding: 12px !important; gap: 4px !important; overflow: hidden !important; border-radius: var(--dash-radius) !important; height: 100% !important; display: flex !important; flex-direction: column !important; }',
     /* S17 批注3（dad 261026）：黑区底部留出状态行带（今日时长 / BPM 落在拱肩两侧），
        ruler 不再和状态行叠在一起；黑区随之变高，拱肩空间才够。 */
-    'html.cz-land .panel { flex: 0 0 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; padding-top: var(--cz-panel-pt, 16px) !important; padding-bottom: 78px !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; }',
+    'html.cz-land .panel { flex: 0 0 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; padding-top: var(--cz-panel-pt, 16px) !important; padding-bottom: calc(78px + var(--cz-panel-lift, 0px)) !important; display: flex !important; flex-direction: column !important; justify-content: flex-start !important; }',
     '/* 黑区高度随内容走（不再拉伸出中间空洞）；腾出的空间给下方主控件行，仪表盘比例回归参考图 */',
     'html.cz-land .panel-main { flex: 0 0 auto !important; align-content: start !important; }',
     'html.cz-land .deck.transport { margin-top: auto !important; }',
@@ -22644,7 +22654,7 @@ window.addEventListener('message', function (ev) {
     'html.cz-fill.cz-feed #mid { padding: 24px 0 !important; box-sizing: border-box !important; overflow: visible !important; }',
     /* 组合 2/3 近方盒：旋钮 72，黑区和旋钮行按内容高，不再被 flex 裁掉 */
     'html.cz-fill:not(.cz-land):not(.cz-feed) .knob { width: 128px !important; height: 128px !important; }',
-    'html.cz-fill:not(.cz-land):not(.cz-feed) .panel { flex: 0 0 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; padding-bottom: 78px !important; justify-content: flex-start !important; }',
+    'html.cz-fill:not(.cz-land):not(.cz-feed) .panel { flex: 0 0 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; padding-bottom: calc(78px + var(--cz-panel-lift, 0px)) !important; justify-content: flex-start !important; }',
     'html.cz-fill:not(.cz-land):not(.cz-feed) .panel-main { flex: 0 0 auto !important; align-content: start !important; }',
     'html.cz-fill:not(.cz-land):not(.cz-feed) .deck.transport { margin-top: auto !important; }',
     'html.cz-fill:not(.cz-land):not(.cz-feed) .dash { justify-content: flex-start !important; }',
@@ -24852,7 +24862,10 @@ window.__CZ_CSS = [
     } else {
       h = Math.max(d.body.scrollHeight || 0, html.scrollHeight || 0, d.body.offsetHeight || 0, Math.ceil(content));
     }
-    if (dash && h > 720 && !(opts && opts.uncap)) { h = 720; }
+    /* 261202 R7：屏底加高 48px 后，744 档内容自然高 740 会被旧的 720 硬顶切掉 22px。
+       feed 档的卡壳上限本就是 840（见 html.cz-feed .dash 的 max-height），护栏跟着放宽。 */
+    var capH = html.classList.contains('cz-feed') ? 840 : 720;
+    if (dash && h > capH && !(opts && opts.uncap)) { h = capH; }
     saved.forEach(function (row) { row.el.style.cssText = row.css; });
     html.classList.remove('cz-natural');
     return Math.ceil(h);
@@ -24998,6 +25011,22 @@ window.__CZ_CSS = [
         var shellH = Math.ceil(shellQ.getBoundingClientRect().height);
         if (shellH > 40) { h = Math.min(hCap, shellH); }
       }
+    }
+    /* 261202 R7：上面的量高在 cz-natural 解锁态完成，面板底距还是 64；
+       恢复 production 态后多了 --cz-panel-lift（手机/平板竖屏 48px），内容会比量出来的高。
+       这里在最终态复测 .dash 的溢出量，补进卡高，避免屏底被裁掉。 */
+    for (var fix = 0; fix < 3; fix++) {
+      var dR = null;
+      try { dR = f.contentDocument; } catch (eR) { dR = null; }
+      var dashR = dR && dR.querySelector('.dash');
+      if (!dashR) { break; }
+      var overR = (dashR.scrollHeight || 0) - (dashR.clientHeight || 0);
+      if (overR <= 1) { break; }
+      var nextR = h + Math.min(80, overR);
+      if (nextR > hCap) { nextR = hCap; }
+      if (nextR === h) { break; }
+      h = nextR;
+      applyH(h);
     }
     var crown = (n.dataset.mod === 'A') ? n.querySelector(':scope > .cz-astack-crown') : null;
     n.dataset.czInstrument = String(h);

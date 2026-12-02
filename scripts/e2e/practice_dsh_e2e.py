@@ -186,8 +186,7 @@ MEASURE = r"""
     })() : null,
     digits: rect(svg),
     cover: rect(frame),
-    /* 261201 R6：session 名搬到读数上方后，「封面顶对齐数字顶」不再是设计要求，
-       改成「封面顶对齐 session 行顶」，否则这条断言会和新版式互相打架。 */
+    /* 261202 R7：缩略图不再是顶对齐，改为与右侧「session 行 + 读数」整块垂直居中。 */
     sessionRect: rect(sess ? sess.closest('.dash-session') : null),
     contrast
   };
@@ -281,11 +280,12 @@ def run_viewport(ws, base, w, h, mobile, label):
                                     and c["gapBar"] is not None and c["gapBar"] >= 0),
                          prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
-    results.append(check("cover", "缩略图高度=读数高度、顶对齐 session 行、session 在读数上方",
+    results.append(check("cover", "缩略图高度=读数高度、与 session+读数整块垂直居中、session 在读数上方",
                          lambda _: (prep.get("sessionRect") is not None
                                     and abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1
-                                    and abs(prep["cover"]["t"] - prep["sessionRect"]["t"]) <= 6
-                                    and prep["sessionRect"]["b"] < prep["digits"]["t"]),
+                                    and abs(prep["cover"]["t"] + prep["cover"]["b"]
+                                            - prep["sessionRect"]["t"] - prep["digits"]["b"]) <= 4
+                                    and prep["sessionRect"]["t"] < prep["digits"]["t"] - 2),
                          {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
     results.append(check("contrast", "读数对背景对比度 >= 4.5:1", lambda c: (c or 0) >= 4.5, prep["contrast"]))
     results.append(check("noerr", "准备态无 JS 错误", lambda e: not e, prep["errs"]))
