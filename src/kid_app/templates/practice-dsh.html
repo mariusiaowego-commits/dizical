@@ -11451,8 +11451,9 @@ window.addEventListener('message', function (ev) {
     /* 顶边对齐：用当前变换矩阵反推未变换的自然位置，避免累积误差 */
     var curDy = 0;
     try { curDy = new DOMMatrixReadOnly(getComputedStyle(readoutEl).transform).m42 || 0; } catch (eDy) {}
-    /* 261201 R6：session 名现在占数字上方一行。
-       261202 R7：dad 要求缩略图与右侧「session + 数字」整块上下居中，不再顶对齐。 */
+    /* 261201 R6：session 名现在占数字上方一行，数字固定在它下方 10px。
+       261202 R8：缩略图改为下移对齐读数中心；不再移动读数去迁就封面，
+       否则数字会被推进 session 行（R7 的 12.6px 压字回归）。 */
     var sessionEl = document.querySelector('.dash-session');
     var sRect = null;
     if (sessionEl && sessionEl.offsetParent !== null) {
@@ -11460,12 +11461,19 @@ window.addEventListener('message', function (ev) {
       if (sBox.height > 0) { sRect = sBox; }
     }
     var dy = (sRect ? (sRect.bottom + 10 - dRect.top) : (fRect.top - dRect.top)) + curDy;
-    /* 上面这步只保证「数字在 session 下面 10px」。再把整块平移，让它的垂直中心落在封面中心：
-       两块都先换算回未变换的自然坐标，否则每次调用都会把上一次的位移累加进去。 */
-    var blockTop = (sRect ? (sRect.top - curDy) : (dRect.top - curDy)) + dy;
-    var blockBottom = (dRect.top - curDy) + dy + dRect.height;
-    var coverCenter = fRect.top + fRect.height / 2;
-    dy += coverCenter - (blockTop + blockBottom) / 2;
+    /* 缩略图只做纵向平移：读数的最终中心（自然坐标 + dy）对到封面中心。
+       平移值每次从「自然位置」重算，不累加。 */
+    var coverTy = 0;
+    try {
+      var coverTr = getComputedStyle(coverBox).translate;
+      if (coverTr && coverTr !== 'none') {
+        var coverParts = coverTr.split(/\s+/);
+        coverTy = parseFloat(coverParts[1] || coverParts[0]) || 0;
+      }
+    } catch (eCoverTr) {}
+    var coverNaturalCenter = (fRect.top - coverTy) + fRect.height / 2;
+    var digitsCenterAfter = (dRect.top - curDy) + dy + dRect.height / 2;
+    coverBox.style.translate = '0 ' + (digitsCenterAfter - coverNaturalCenter).toFixed(1) + 'px';
     var digitsW = digitsEl ? dRect.width : 88;
     var unitEl = readoutEl.querySelector('.readout-unit');
     var unitW = (unitEl && unitEl.offsetParent !== null) ? unitEl.getBoundingClientRect().width : 0;
@@ -11480,6 +11488,22 @@ window.addEventListener('message', function (ev) {
     var dx = targetCx - naturalCx;
     readoutEl.style.setProperty('--cz-readout-dx', dx.toFixed(1) + 'px');
     readoutEl.style.setProperty('--cz-readout-dy', dy.toFixed(1) + 'px');
+    /* session 行原本居中在 title-col，但读数被 dx 左移、右侧还有绝对定位的「分钟」。
+       把 session 文本的水平中心对到「数字 + 分钟」整组，避免它飘在数字右上角像压字。 */
+    var sessionTextBox = sessionEl ? (sessionEl.querySelector('.dash-session-v') || sessionEl) : null;
+    if (sessionTextBox) {
+      var newDigits = digitsEl ? digitsEl.getBoundingClientRect() : dRect;
+      var newUnit = unitEl ? unitEl.getBoundingClientRect() : null;
+      var groupCx = (newDigits.left + (newUnit ? newUnit.right : newDigits.right)) / 2;
+      var stRect = sessionTextBox.getBoundingClientRect();
+      var sCurX = 0;
+      try {
+        var sTr = getComputedStyle(sessionEl).translate;
+        if (sTr && sTr !== 'none') { sCurX = parseFloat(sTr.split(/\s+/)[0]) || 0; }
+      } catch (eSTr) {}
+      var sNaturalCx = (stRect.left + stRect.right) / 2 - sCurX;
+      sessionEl.style.translate = (groupCx - sNaturalCx).toFixed(1) + 'px 0';
+    }
   }
 
   function layoutArc() {
@@ -22264,7 +22288,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.62';
+  var DSH_VERSION = 'v3.63';
   var DSH_BUILD = null;
   var NARROW = 1024;                                    /* 画布/轨的分档断点（agy P0-2） */
 

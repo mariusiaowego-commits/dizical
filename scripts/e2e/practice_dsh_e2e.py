@@ -133,10 +133,12 @@ MEASURE = r"""
   const q = (sel) => cd.querySelector(sel);
   const bar = cd.getElementById('pkCardExposedBar');
   const chips = ad && ad.getElementById('dashSessionChips');
-  const rect = (el) => { const b = el && el.getBoundingClientRect(); return b ? {t:+b.top.toFixed(1), b:+b.bottom.toFixed(1), h:+b.height.toFixed(1), w:+b.width.toFixed(1)} : null; };
+  const rect = (el) => { const b = el && el.getBoundingClientRect(); return b ? {t:+b.top.toFixed(1), b:+b.bottom.toFixed(1), h:+b.height.toFixed(1), w:+b.width.toFixed(1), l:+b.left.toFixed(1), r:+b.right.toFixed(1)} : null; };
   const svg = ad && ad.querySelector('#readoutDigits svg');
   const frame = ad && ad.getElementById('dashCoverFrame');
   const sess = ad && ad.getElementById('dashSessionText');
+  const sessTextBox = ad && ad.querySelector('.dash-session-v');
+  const unitEl = ad && ad.querySelector('.readout-unit');
   const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number);
     const a = m.slice(0,3).map(v => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); });
     return 0.2126*a[0] + 0.7152*a[1] + 0.0722*a[2]; };
@@ -186,8 +188,10 @@ MEASURE = r"""
     })() : null,
     digits: rect(svg),
     cover: rect(frame),
-    /* 261202 R7：缩略图不再是顶对齐，改为与右侧「session 行 + 读数」整块垂直居中。 */
+    /* 261202 R8：读数固定在 session 下 10px，缩略图下移对齐读数中心；session 文本与读数整组水平居中。 */
     sessionRect: rect(sess ? sess.closest('.dash-session') : null),
+    sessionTextBox: rect(sessTextBox),
+    unitRect: rect(unitEl),
     contrast
   };
 })()
@@ -280,13 +284,18 @@ def run_viewport(ws, base, w, h, mobile, label):
                                     and c["gapBar"] is not None and c["gapBar"] >= 0),
                          prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
-    results.append(check("cover", "缩略图高度=读数高度、与 session+读数整块垂直居中、session 在读数上方",
+    results.append(check("cover", "缩略图与读数同高且中心对齐；session 在读数上方 10px 不压字、水平居中",
                          lambda _: (prep.get("sessionRect") is not None
                                     and abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1
                                     and abs(prep["cover"]["t"] + prep["cover"]["b"]
-                                            - prep["sessionRect"]["t"] - prep["digits"]["b"]) <= 4
-                                    and prep["sessionRect"]["t"] < prep["digits"]["t"] - 2),
-                         {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
+                                            - prep["digits"]["t"] - prep["digits"]["b"]) <= 4
+                                    and prep["sessionRect"]["b"] <= prep["digits"]["t"] - 6
+                                    and prep.get("sessionTextBox") is not None
+                                    and prep.get("unitRect") is not None
+                                    and abs((prep["sessionTextBox"]["l"] + prep["sessionTextBox"]["r"]) / 2
+                                            - (prep["digits"]["l"] + prep["unitRect"]["r"]) / 2) <= 3),
+                         {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect"),
+                          "sessionText": prep.get("sessionTextBox"), "unit": prep.get("unitRect")}))
     results.append(check("contrast", "读数对背景对比度 >= 4.5:1", lambda c: (c or 0) >= 4.5, prep["contrast"]))
     results.append(check("noerr", "准备态无 JS 错误", lambda e: not e, prep["errs"]))
 
