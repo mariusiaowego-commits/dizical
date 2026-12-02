@@ -10071,7 +10071,15 @@ window.addEventListener('message', function (ev) {
   /* 261201 R6：session 名搬到计时数字正上方，作为「正在播放」那一行 */
   .dash-session {
     display: flex; flex-direction: column; align-items: center; gap: 1px;
-    width: 100%; max-width: 100%; min-width: 0;
+    /* 261202 R9：通栏 banner —— 用显示屏完整左右边缘宽度，各留 2px 安全边；
+       两端渐隐到半透明，标题按显示屏居中。bleed 由 alignReadoutWithCover() 按视口算。 */
+    align-self: stretch;
+    width: auto; max-width: none; min-width: 0;
+    margin-left: calc(-1 * var(--cz-session-bleed-l, 0px));
+    margin-right: calc(-1 * var(--cz-session-bleed-r, 0px));
+    padding-top: 14px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,0.35) 7px, #000 22px, #000 calc(100% - 22px), rgba(0,0,0,0.35) calc(100% - 7px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,0.35) 7px, #000 22px, #000 calc(100% - 22px), rgba(0,0,0,0.35) calc(100% - 7px), transparent 100%);
     font-size: clamp(16px, 2.2cqw, 19px); font-weight: 760; line-height: 1.15; text-align: center;
     color: var(--dash-text);
     margin-bottom: 2px;
@@ -10324,7 +10332,7 @@ window.addEventListener('message', function (ev) {
   }
   /* S14 批注 2/3、4/5（dad 261025）：今日与 BPM 中心按 dad 圈定的拱肩 20% / 83% 落位。
      foot 自身左右内缩 12px（宽 = panel − 24），calc 把 20%/83% 精确换算回 panel 坐标。 */
-  .panel-foot.grid-3col .c-left { left: calc(20% - 7.2px); }
+  .panel-foot.grid-3col .c-left { left: calc(20% - 9.2px); }
   .panel-foot.grid-3col .c-right { left: calc(83% + 7.9px); pointer-events: auto; }
   .panel-foot.grid-3col .c-mid { display: none; }
   html.cz-fill:not(.cz-feed) .panel-foot,
@@ -11488,21 +11496,15 @@ window.addEventListener('message', function (ev) {
     var dx = targetCx - naturalCx;
     readoutEl.style.setProperty('--cz-readout-dx', dx.toFixed(1) + 'px');
     readoutEl.style.setProperty('--cz-readout-dy', dy.toFixed(1) + 'px');
-    /* session 行原本居中在 title-col，但读数被 dx 左移、右侧还有绝对定位的「分钟」。
-       把 session 文本的水平中心对到「数字 + 分钟」整组，避免它飘在数字右上角像压字。 */
-    var sessionTextBox = sessionEl ? (sessionEl.querySelector('.dash-session-v') || sessionEl) : null;
-    if (sessionTextBox) {
-      var newDigits = digitsEl ? digitsEl.getBoundingClientRect() : dRect;
-      var newUnit = unitEl ? unitEl.getBoundingClientRect() : null;
-      var groupCx = (newDigits.left + (newUnit ? newUnit.right : newDigits.right)) / 2;
-      var stRect = sessionTextBox.getBoundingClientRect();
-      var sCurX = 0;
-      try {
-        var sTr = getComputedStyle(sessionEl).translate;
-        if (sTr && sTr !== 'none') { sCurX = parseFloat(sTr.split(/\s+/)[0]) || 0; }
-      } catch (eSTr) {}
-      var sNaturalCx = (stRect.left + stRect.right) / 2 - sCurX;
-      sessionEl.style.translate = (groupCx - sNaturalCx).toFixed(1) + 'px 0';
+    /* 261202 R9：session 标题是通栏 banner，按显示屏整体居中。
+       title-col 只占封面右侧那一列，这里把左右「溢出量」交给 CSS 负 margin，
+       让 banner 左/右边缘分别落在 panel 内 2px 处。 */
+    if (sessionEl) {
+      sessionEl.style.removeProperty('translate');
+      var bleedL = Math.max(0, tRect.left - pRect.left - 2);
+      var bleedR = Math.max(0, pRect.right - 2 - tRect.right);
+      sessionEl.style.setProperty('--cz-session-bleed-l', bleedL.toFixed(1) + 'px');
+      sessionEl.style.setProperty('--cz-session-bleed-r', bleedR.toFixed(1) + 'px');
     }
   }
 
@@ -11612,9 +11614,10 @@ window.addEventListener('message', function (ev) {
 
     /* S17 批注3（dad 261026）+ S18 批注 5/6 + S22 261029 + 261109：
        「今日 xx分 / BPM xx」贴 panel 下缘落在凹拱左右两侧（20%/83% 拱肩），
-       盒底距 panel 下边 7px（h - 27 + 20px 盒高），不再悬在弧顶上方。 */
+       盒底距 panel 下边 18px（h - 38 + 20px 盒高），不再悬在弧顶上方。 */
     try {
-      var footTop = Math.max(0, h - 27);
+      /* 261202 R9：dad 要求 BPM 胶囊离屏底多留安全距离；整行从 h-27 上移到 h-38。 */
+      var footTop = Math.max(0, h - 38);
       panelEl.style.setProperty('--cz-foot-top', footTop.toFixed(1) + 'px');
     } catch (eFootTop) {}
 
@@ -22288,7 +22291,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.63';
+  var DSH_VERSION = 'v3.64';
   var DSH_BUILD = null;
   var NARROW = 1024;                                    /* 画布/轨的分档断点（agy P0-2） */
 

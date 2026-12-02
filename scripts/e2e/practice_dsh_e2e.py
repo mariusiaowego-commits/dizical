@@ -192,6 +192,10 @@ MEASURE = r"""
     sessionRect: rect(sess ? sess.closest('.dash-session') : null),
     sessionTextBox: rect(sessTextBox),
     unitRect: rect(unitEl),
+    panelRect: rect(ad && ad.querySelector('.panel')),
+    pillRect: rect(ad && ad.querySelector('#bpmToggleBtn')),
+    bannerMask: (() => { const el = ad && ad.querySelector('.dash-session'); if (!el) return '';
+      const cs = getComputedStyle(el); return cs.maskImage || cs.webkitMaskImage || ''; })(),
     contrast
   };
 })()
@@ -284,18 +288,32 @@ def run_viewport(ws, base, w, h, mobile, label):
                                     and c["gapBar"] is not None and c["gapBar"] >= 0),
                          prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
-    results.append(check("cover", "缩略图与读数同高且中心对齐；session 在读数上方 10px 不压字、水平居中",
+    results.append(check("cover", "缩略图与读数同高且中心对齐；session 在读数上方 10px 不压字",
                          lambda _: (prep.get("sessionRect") is not None
                                     and abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1
                                     and abs(prep["cover"]["t"] + prep["cover"]["b"]
                                             - prep["digits"]["t"] - prep["digits"]["b"]) <= 4
-                                    and prep["sessionRect"]["b"] <= prep["digits"]["t"] - 6
-                                    and prep.get("sessionTextBox") is not None
-                                    and prep.get("unitRect") is not None
-                                    and abs((prep["sessionTextBox"]["l"] + prep["sessionTextBox"]["r"]) / 2
-                                            - (prep["digits"]["l"] + prep["unitRect"]["r"]) / 2) <= 3),
-                         {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect"),
-                          "sessionText": prep.get("sessionTextBox"), "unit": prep.get("unitRect")}))
+                                    and prep["sessionRect"]["b"] <= prep["digits"]["t"] - 6),
+                         {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
+    results.append(check("banner", "session 标题通栏：左右各 2px 安全边、按屏居中、两端渐隐",
+                         lambda _: (prep.get("sessionTextBox") is not None and prep.get("panelRect") is not None
+                                    and abs(prep["sessionTextBox"]["l"] + prep["sessionTextBox"]["r"]
+                                            - prep["panelRect"]["l"] - prep["panelRect"]["r"]) <= 4
+                                    and abs(prep["sessionRect"]["l"] - prep["panelRect"]["l"] - 2) <= 1.5
+                                    and abs(prep["panelRect"]["r"] - prep["sessionRect"]["r"] - 2) <= 1.5
+                                    and "linear-gradient" in (prep.get("bannerMask") or "")),
+                         {"session": prep.get("sessionRect"), "panel": prep.get("panelRect"),
+                          "text": prep.get("sessionTextBox"), "mask": (prep.get("bannerMask") or "")[:60]}))
+    results.append(check("gap", "标题与 session 备选胶囊间距 >= 16px",
+                         lambda _: (prep.get("sessionTextBox") is not None and prep.get("chips") is not None
+                                    and prep["sessionTextBox"]["t"] - prep["chips"]["b"] >= 16),
+                         {"titleTop": (prep.get("sessionTextBox") or {}).get("t"),
+                          "chipsBottom": (prep.get("chips") or {}).get("b")}))
+    results.append(check("pill", "BPM 胶囊距屏底 >= 10px",
+                         lambda _: (prep.get("pillRect") is not None and prep.get("panelRect") is not None
+                                    and prep["panelRect"]["b"] - prep["pillRect"]["b"] >= 10),
+                         {"panelBottom": (prep.get("panelRect") or {}).get("b"),
+                          "pillBottom": (prep.get("pillRect") or {}).get("b")}))
     results.append(check("contrast", "读数对背景对比度 >= 4.5:1", lambda c: (c or 0) >= 4.5, prep["contrast"]))
     results.append(check("noerr", "准备态无 JS 错误", lambda e: not e, prep["errs"]))
 
