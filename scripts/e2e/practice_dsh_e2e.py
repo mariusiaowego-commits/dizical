@@ -44,6 +44,9 @@ class WS:
         if b"101" not in head.split(b"\r\n")[0]:
             raise RuntimeError(head.decode(errors="replace"))
         self.mid = 0
+        # CDP 事件（Runtime.exceptionThrown 等）没有 id，call() 里顺手攒起来，
+        # 「无 JS 错误」才能是真的断言（页面内的 window.onerror 会在 iframe 重建时丢监听）。
+        self.events = []
 
     def _recv(self, n):
         while len(self.buf) < n:
@@ -95,6 +98,10 @@ class WS:
             if not msg:
                 continue
             obj = json.loads(msg)
+            if "id" not in obj:
+                if obj.get("method") == "Runtime.exceptionThrown":
+                    self.events.append(obj)
+                continue
             if obj.get("id") == mid:
                 if "error" in obj:
                     raise RuntimeError(obj["error"])
@@ -125,11 +132,13 @@ MEASURE = r"""
   const ad = aFrame ? aFrame.contentDocument : null;
   const q = (sel) => cd.querySelector(sel);
   const bar = cd.getElementById('pkCardExposedBar');
-  const tags = cd.getElementById('pkExposedTags');
-  const rect = (el) => { const b = el && el.getBoundingClientRect(); return b ? {t:+b.top.toFixed(1), b:+b.bottom.toFixed(1), h:+b.height.toFixed(1), w:+b.width.toFixed(1)} : null; };
+  const chips = ad && ad.getElementById('dashSessionChips');
+  const rect = (el) => { const b = el && el.getBoundingClientRect(); return b ? {t:+b.top.toFixed(1), b:+b.bottom.toFixed(1), h:+b.height.toFixed(1), w:+b.width.toFixed(1), l:+b.left.toFixed(1), r:+b.right.toFixed(1)} : null; };
   const svg = ad && ad.querySelector('#readoutDigits svg');
   const frame = ad && ad.getElementById('dashCoverFrame');
   const sess = ad && ad.getElementById('dashSessionText');
+  const sessTextBox = ad && ad.querySelector('.dash-session-v');
+  const unitEl = ad && ad.querySelector('.readout-unit');
   const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number);
     const a = m.slice(0,3).map(v => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); });
     return 0.2126*a[0] + 0.7152*a[1] + 0.0722*a[2]; };
@@ -161,13 +170,33 @@ MEASURE = r"""
     stage: (cd.getElementById('practiceStage') || {}).className || '',
     subject: (cd.getElementById('pkCcgName') || {}).textContent || '',
     session: sess ? sess.textContent : null,
-    oldSessionNode: !!cd.querySelector('.pk-np-session'),
     bar: bar ? Object.assign(rect(bar), {clipped: bar.scrollHeight > bar.clientHeight + 1}) : null,
-    tags: tags && !tags.hasAttribute('hidden') ? Object.assign(rect(tags), {bottomGap: bar ? +(bar.getBoundingClientRect().bottom - tags.getBoundingClientRect().bottom).toFixed(1) : null, count: tags.children.length}) : null,
+    /* 261201 R4：选段入口已从卡面搬进屏幕。判据必须读真实卡槽底边，
+       否则 top:-36px 的几何恒等式（gapMain 恒 6）会让断言永远为真。 */
+    chips: chips && !chips.hasAttribute('hidden') ? (() => {
+      const c = chips.getBoundingClientRect();
+      const panel = ad.querySelector('.panel').getBoundingClientRect();
+      const main = ad.querySelector('.panel-main').getBoundingClientRect();
+      const fr = aFrame.getBoundingClientRect();
+      const barBottom = bar ? +(bar.getBoundingClientRect().bottom - fr.top).toFixed(1) : null;
+      return Object.assign(rect(chips), {
+        count: chips.children.length,
+        gapTop: +(c.top - panel.top).toFixed(1),
+        gapMain: +(main.top - c.bottom).toFixed(1),
+        gapBar: barBottom == null ? null : +(c.top - barBottom).toFixed(1)
+      });
+    })() : null,
     digits: rect(svg),
     cover: rect(frame),
-    contrast,
-    errs: (dsh.__errs || []).slice(0, 3)
+    /* 261202 R8：读数固定在 session 下 10px，缩略图下移对齐读数中心；session 文本与读数整组水平居中。 */
+    sessionRect: rect(sess ? sess.closest('.dash-session') : null),
+    sessionTextBox: rect(sessTextBox),
+    unitRect: rect(unitEl),
+    panelRect: rect(ad && ad.querySelector('.panel')),
+    pillRect: rect(ad && ad.querySelector('#bpmToggleBtn')),
+    bannerMask: (() => { const el = ad && ad.querySelector('.dash-session'); if (!el) return '';
+      const cs = getComputedStyle(el); return cs.maskImage || cs.webkitMaskImage || ''; })(),
+    contrast
   };
 })()
 """
@@ -197,7 +226,6 @@ START = r"""
 })()
 """
 
-
 def evaluate(ws, expression):
     res = ws.call("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
     if "exceptionDetails" in res:
@@ -211,12 +239,31 @@ def open_page(ws, base, w, h, mobile):
     ws.call("Emulation.setDeviceMetricsOverride",
             {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": mobile})
     ws.call("Emulation.setTouchEmulationEnabled", {"enabled": mobile, "maxTouchPoints": 5})
+    # Runtime.enable 可能把上一个文档遗留的未捕获异常补报上来，导航前清一次。
+    ws.events.clear()
     ws.call("Page.navigate", {"url": base.rstrip("/") + "/practice"})
     for _ in range(45):
-        if evaluate(ws, "!!(document.querySelector('#tabDsh iframe')||{}).contentWindow?.__cz"):
+        if evaluate(ws, "document.readyState === 'complete' && !!(document.querySelector('#tabDsh iframe')||{}).contentWindow?.__cz"):
+            time.sleep(0.8)
             return True
         time.sleep(1)
     return False
+
+
+def drain_errors(ws):
+    """把 CDP 攒下的未捕获异常取出来并清空。
+    window.onerror 装在模块 iframe 里，iframe 一重建监听就丢；CDP 的 Runtime.exceptionThrown
+    按 context 上报，跨帧也收得到。"""
+    evaluate(ws, "1")
+    out = []
+    for ev in ws.events:
+        details = (ev.get("params") or {}).get("exceptionDetails") or {}
+        exc = details.get("exception") or {}
+        text = exc.get("description") or details.get("text")
+        if text:
+            out.append(str(text).splitlines()[0][:160])
+    ws.events.clear()
+    return out
 
 
 def check(name, requirement, expected, observed):
@@ -226,32 +273,60 @@ def check(name, requirement, expected, observed):
 
 def run_viewport(ws, base, w, h, mobile, label):
     results = []
+    ws.events.clear()
     if not open_page(ws, base, w, h, mobile):
         return [{"status": "FAIL", "requirement": "页面可加载", "observed": "canvas 未就绪"}]
     picked = evaluate(ws, SELECT)
     time.sleep(0.6)
     prep = evaluate(ws, MEASURE)
+    prep["errs"] = drain_errors(ws)
 
     results.append(check("subject", "准备态露出条显示所选科目名", lambda o: bool(o) and o in picked["name"], prep["subject"]))
     results.append(check("session", "曲名区显示当前 session", lambda o: bool(o) and o != "" and "未选" not in o, prep["session"]))
-    results.append(check("tags", "准备态有可点 session 标签且离条底 >=20px",
-                         lambda t: bool(t) and t["count"] > 0 and t["bottomGap"] >= 20, prep["tags"]))
+    results.append(check("chips", "屏幕内有可点 session 选择器，落在卡槽下沿与封面之间",
+                         lambda c: (bool(c) and c["count"] > 0 and c["gapMain"] >= 0
+                                    and c["gapBar"] is not None and c["gapBar"] >= 0),
+                         prep["chips"]))
     results.append(check("bar", "露出条不裁切", lambda b: bool(b) and not b["clipped"], prep["bar"]))
-    results.append(check("cover", "缩略图高度=读数高度且顶边对齐",
-                         lambda _: abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1 and abs(prep["cover"]["t"] - prep["digits"]["t"]) <= 1,
-                         {"cover": prep["cover"], "digits": prep["digits"]}))
+    results.append(check("cover", "缩略图与读数同高且中心对齐；session 在读数上方 10px 不压字",
+                         lambda _: (prep.get("sessionRect") is not None
+                                    and abs(prep["cover"]["h"] - prep["digits"]["h"]) <= 1
+                                    and abs(prep["cover"]["t"] + prep["cover"]["b"]
+                                            - prep["digits"]["t"] - prep["digits"]["b"]) <= 4
+                                    and prep["sessionRect"]["b"] <= prep["digits"]["t"] - 6),
+                         {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
+    results.append(check("banner", "session 标题通栏：左右各 2px 安全边、按屏居中、两端渐隐",
+                         lambda _: (prep.get("sessionTextBox") is not None and prep.get("panelRect") is not None
+                                    and abs(prep["sessionTextBox"]["l"] + prep["sessionTextBox"]["r"]
+                                            - prep["panelRect"]["l"] - prep["panelRect"]["r"]) <= 4
+                                    and abs(prep["sessionRect"]["l"] - prep["panelRect"]["l"] - 2) <= 1.5
+                                    and abs(prep["panelRect"]["r"] - prep["sessionRect"]["r"] - 2) <= 1.5
+                                    and "linear-gradient" in (prep.get("bannerMask") or "")),
+                         {"session": prep.get("sessionRect"), "panel": prep.get("panelRect"),
+                          "text": prep.get("sessionTextBox"), "mask": (prep.get("bannerMask") or "")[:60]}))
+    results.append(check("gap", "标题与 session 备选胶囊间距 >= 16px",
+                         lambda _: (prep.get("sessionTextBox") is not None and prep.get("chips") is not None
+                                    and prep["sessionTextBox"]["t"] - prep["chips"]["b"] >= 16),
+                         {"titleTop": (prep.get("sessionTextBox") or {}).get("t"),
+                          "chipsBottom": (prep.get("chips") or {}).get("b")}))
+    results.append(check("pill", "BPM 胶囊距屏底 >= 10px",
+                         lambda _: (prep.get("pillRect") is not None and prep.get("panelRect") is not None
+                                    and prep["panelRect"]["b"] - prep["pillRect"]["b"] >= 10),
+                         {"panelBottom": (prep.get("panelRect") or {}).get("b"),
+                          "pillBottom": (prep.get("pillRect") or {}).get("b")}))
     results.append(check("contrast", "读数对背景对比度 >= 4.5:1", lambda c: (c or 0) >= 4.5, prep["contrast"]))
     results.append(check("noerr", "准备态无 JS 错误", lambda e: not e, prep["errs"]))
 
     evaluate(ws, START)
     run = evaluate(ws, MEASURE)
+    run["errs"] = drain_errors(ws)
     results.append(check("running", "点击开始进入计时态", lambda s: "stage-running" in (s or ""), run["stage"]))
     # 槽高由画布几何决定（横屏 46 / feed 77 / 手机 39），只锁上限与不裁切
     results.append(check("runbar", "计时态露出条不裁切且不超过槽位上限 96px",
                          lambda b: bool(b) and not b["clipped"] and b["h"] <= 96, run["bar"]))
     results.append(check("runsession", "计时态卡面不再承载 session，曲名仍在读数旁",
-                         lambda _: (not run["oldSessionNode"]) and bool(run["session"]) and "未选" not in run["session"],
-                         {"oldSessionNode": run["oldSessionNode"], "session": run["session"]}))
+                         lambda _: bool(run["session"]) and "未选" not in run["session"],
+                         {"session": run["session"]}))
     results.append(check("runerr", "计时态无 JS 错误", lambda e: not e, run["errs"]))
     return results
 

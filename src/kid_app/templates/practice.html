@@ -1413,6 +1413,17 @@
     }
     body.practice-dsh-on #tabDsh { height: 100%; min-height: 0; overflow: hidden; }
     body.practice-dsh-on #tabDsh iframe { width: 100%; height: 100%; min-height: 0; display: block; border-radius: 0; }
+    /* 261201 R6：练习助手画布里的弹层只能盖住 iframe 自己，侧栏/顶栏/外边距
+       一直亮着，看起来像弹窗背后贴了一块灰色半透明矩形。弹层打开时这里用
+       同一层色压暗整页，再把 #tabDsh 抬到压暗层之上，视觉上就是一块完整遮罩。 */
+    #dshHostDim {
+      position: fixed; inset: 0; z-index: 150;
+      background: rgba(44, 62, 80, 0.45);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    body.dsh-modal-on #dshHostDim { opacity: 1; pointer-events: auto; }
+    body.dsh-modal-on .vertical-stack { position: relative; z-index: 160; }
 
 
     /* 261102：practice 页全局浅色/深色。浅色规则不动，只在 html[data-skin=ink] 覆盖。 */
@@ -2013,6 +2024,28 @@
     });
     window.addEventListener('storage', function (ev) {
       if (ev.key === 'dizical_skin') applyGlobalSkin(ev.newValue === 'ink' ? 'ink' : 'light', { fromChild: true });
+    });
+
+    /* 261201 R6：画布内的全局弹层打开时，宿主整页一起压暗。
+       画布那边通过 window.top.dizicalSetModalState 上报；点压暗区回传关闭。 */
+    window.dizicalSetModalState = function (open) {
+      var on = !!open && document.body.classList.contains('practice-dsh-on');
+      document.body.classList.toggle('dsh-modal-on', on);
+    };
+    window.dismissDshModal = function () {
+      var f = document.querySelector('#tabDsh iframe');
+      var w = f && f.contentWindow;
+      if (!w) return;
+      try {
+        var cd = (w.__cz && typeof w.__cz.canvasDoc === 'function') ? w.__cz.canvasDoc() : null;
+        var fn = cd && cd.defaultView && cd.defaultView.__czCloseTopModal;
+        if (typeof fn === 'function') { fn(); return; }
+        w.postMessage({ type: 'dizical-modal-dismiss' }, location.origin);
+      } catch (e) {}
+    };
+    document.addEventListener('DOMContentLoaded', function () {
+      var dim = document.getElementById('dshHostDim');
+      if (dim) dim.addEventListener('click', window.dismissDshModal);
     });
 
     document.addEventListener('DOMContentLoaded', function() {
@@ -3453,6 +3486,7 @@
         fitDshLayout();
       }
       document.body.classList.toggle('practice-dsh-on', tab === 'dsh');
+      if (tab !== 'dsh') document.body.classList.remove('dsh-modal-on');
       /* URL 与左侧子项高亮跟着面板走 */
       history.replaceState(null, '', '/practice?tab=' + tab);
       document.querySelectorAll('.sidebar-subitem').forEach(function (el) {
@@ -4376,6 +4410,8 @@ function settleSecToZero(){
     <div id="videoErrorNotice" class="video-error-notice" style="display:none">若无法播放，请用 Safari 浏览器或检查网络</div>
   </div>
 </div>
+
+<div id="dshHostDim" aria-hidden="true"></div>
 
 </body>
 </html>
