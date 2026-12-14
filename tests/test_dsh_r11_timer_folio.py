@@ -59,3 +59,11 @@ def test_folio_pill_does_not_close_and_explicit_text_skips_first_session_rewrite
     select = select.split("function openSubjectStatsModal()", 1)[0]
     assert "if (explicitContent != null)" in select
     assert select.index("if (explicitContent != null)") < select.index("sessionNames[0]")
+
+
+def test_pixel_review_fixes_stay_applied():
+    assert ".pk-folio-use:disabled" in HTML
+    stage = HTML.split("function stageFolioDraft(", 1)[1].split("function confirmFolioDraft(", 1)[0]
+    assert ".focus()" not in stage
+    now = HTML.split("'.cz-t-now {", 1)[1].split("}',", 1)[0]
+    assert "width: 6px" in now

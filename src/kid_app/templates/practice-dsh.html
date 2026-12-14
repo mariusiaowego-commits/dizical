@@ -4074,6 +4074,7 @@
     inset: -5px;
   }
   .pk-folio-use { position: relative; flex: 0 0 auto; white-space: nowrap; }
+  .pk-folio-use:disabled { opacity: 0.42; cursor: not-allowed; }
   .pk-folio-use::after { content: ''; position: absolute; inset: -8px -4px; }
   .pss-plus:hover,
   .pss-clear:hover {
@@ -7502,7 +7503,6 @@ function stageFolioDraft(itemId, isArchived, text, item) {
   if (sessionUI) {
     sessionUI.setOptions(item ? (item.content_options || '') : '');
     sessionUI.setValue(text || '');
-    try { sessionUI.input.focus(); } catch (e) {}
   }
   renderFolioModal();
   syncFolioUseBtn();
@@ -23252,7 +23252,7 @@ window.__CZ_CSS = [
   '.cz-t-label-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
   '.cz-t-dur { position: absolute; right: 0; transform: translateY(-50%); width: 42px; text-align: right; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; font-weight: 700; color: var(--dash-text-soft, #7F8C8D); font-variant-numeric: tabular-nums; z-index: 2; overflow: hidden; }',
   '.cz-t-dur.is-long { color: var(--dash-vermilion-text, #E64A19); }',
-  '.cz-t-now { position: absolute; left: 34px; width: 28px; right: auto; border-top: 1px dashed rgba(255,107,107,0.55); pointer-events: none; z-index: 0; }',
+  '.cz-t-now { position: absolute; left: 34px; width: 6px; right: auto; border-top: 1px dashed rgba(255,107,107,0.55); pointer-events: none; z-index: 0; }',
   '.cz-t-now-dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #FF6B6B; }',
   '.cz-t-now-text { position: absolute; left: 0; width: 32px; right: auto; bottom: auto; transform: translateY(-50%); text-align: center; font-size: 10.5px; font-weight: 600; color: var(--dash-vermilion-text, #E64A19); font-variant-numeric: tabular-nums; z-index: 3; background: var(--dash-surface-soft, #FFFDFB); border-radius: 999px; line-height: 16px; }',
   '.cz-t-rail-empty { position: absolute; left: 46px; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--dash-text-soft, #7F8C8D); }',
