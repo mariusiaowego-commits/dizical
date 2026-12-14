@@ -1986,6 +1986,13 @@
     });
 
     function readPracticeSkin() {
+      /* ?theme=light|ink 优先于上次记住的深浅。只认这两档：侧栏开关只有浅/深，
+         暖纸/夜读/手绘仍由练习助手自己的「主题」按钮记在 dizical_theme。 */
+      try {
+        var qs = new URLSearchParams(location.search);
+        var q = qs.get('skin') || qs.get('theme');
+        if (q === 'light' || q === 'ink') return q;
+      } catch (eQ) {}
       var s = null;
       try { s = localStorage.getItem('dizical_skin'); } catch (e) {}
       if (s !== 'ink' && s !== 'light') {

@@ -295,13 +295,13 @@ def run_viewport(ws, base, w, h, mobile, label):
                                             - prep["digits"]["t"] - prep["digits"]["b"]) <= 4
                                     and prep["sessionRect"]["b"] <= prep["digits"]["t"] - 6),
                          {"cover": prep["cover"], "digits": prep["digits"], "session": prep.get("sessionRect")}))
-    results.append(check("banner", "session 标题通栏：左右各 2px 安全边、按屏居中、两端渐隐",
+    results.append(check("banner", "session 标题一行居中：左右各留 18px，不贴边渐隐",
                          lambda _: (prep.get("sessionTextBox") is not None and prep.get("panelRect") is not None
                                     and abs(prep["sessionTextBox"]["l"] + prep["sessionTextBox"]["r"]
                                             - prep["panelRect"]["l"] - prep["panelRect"]["r"]) <= 4
-                                    and abs(prep["sessionRect"]["l"] - prep["panelRect"]["l"] - 2) <= 1.5
-                                    and abs(prep["panelRect"]["r"] - prep["sessionRect"]["r"] - 2) <= 1.5
-                                    and "linear-gradient" in (prep.get("bannerMask") or "")),
+                                    and abs(prep["sessionRect"]["l"] - prep["panelRect"]["l"] - 18) <= 2
+                                    and abs(prep["panelRect"]["r"] - prep["sessionRect"]["r"] - 18) <= 2
+                                    and "linear-gradient" not in (prep.get("bannerMask") or "")),
                          {"session": prep.get("sessionRect"), "panel": prep.get("panelRect"),
                           "text": prep.get("sessionTextBox"), "mask": (prep.get("bannerMask") or "")[:60]}))
     results.append(check("gap", "标题与 session 备选胶囊间距 >= 16px",

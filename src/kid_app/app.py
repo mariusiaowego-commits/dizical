@@ -138,7 +138,7 @@ async def reviewer_write_guard(request, call_next):
 @app.middleware("http")
 async def _auth_guard_middleware(request, call_next):
     from src.kid_app.auth import get_current_user
-    path = request.url.path
+    path = request.scope.get("path") or request.url.path
     PUBLIC = (
         path == "/login" or path == "/change-password" or path == "/admin-login" or path == "/gsap-demo"
         or path == "/admin/reset-password" or path.startswith("/admin/reset-password?")  # Sprint v3.3.2 dad 应急重置
@@ -183,8 +183,14 @@ async def _auth_guard_middleware(request, call_next):
             from fastapi.responses import JSONResponse as _JR
             return _JR({"ok": False, "error": "未登录"}, status_code=401)
         from fastapi.responses import RedirectResponse as _RR
-        sep = "&" if "?" in path else "?"
-        return _RR(url=f"/login{sep}redirect={path}", status_code=302)
+        from urllib.parse import urlencode, quote
+        # redirect 用整段地址并编码。Starlette 的 request.url.path 不含查询，
+        # 只写 path 会把 ?tab=dsh&theme=light 丢掉，登录后又回到上次记住的深墨。
+        q = [(k, v) for k, v in request.query_params.multi_items()
+             if (k == "tab" and v in ("dsh", "timer"))
+             or (k in ("theme", "skin") and v in ("light", "ink"))]
+        target = path + (("?" + urlencode(q)) if q else "")
+        return _RR(url="/login?redirect=" + quote(target, safe="/"), status_code=302)
     if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
         if path.startswith("/api/auth/") or path.startswith("/api/admin/")                 or path.startswith("/api/minip/"):
             return await call_next(request)
