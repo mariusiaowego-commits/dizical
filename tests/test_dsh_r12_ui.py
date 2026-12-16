@@ -71,20 +71,69 @@ def test_exposed_subject_name_is_not_ellipsized():
     assert "white-space: normal" in injected
 
 
-def test_session_title_is_one_centered_line_with_breathing_room():
-    css = HTML.split("  .dash-session {", 1)[1].split("  .dash-session-v {", 1)[0]
-    assert "justify-content: center" in css
-    # 261214：盒高贴合文字（不再用 flex:1 吸收空档），居中交由 alignReadoutWithCover 位移完成
-    assert "flex: 0 0 auto" in css
-    assert "padding: 0" in css
-    assert "font-size: clamp(22px, 4.8cqw, 28px)" in css
-    assert "mask-image" not in css
-    assert "-webkit-line-clamp: 1" in HTML.split("  .dash-session-v {", 1)[1].split("}", 1)[0]
-    layout = HTML.split("function alignReadoutWithCover()", 1)[1].split("function layoutArc()", 1)[0]
-    assert "tRect.left - pRect.left - 18" in layout
-    assert "pRect.right - 18 - tRect.right" in layout
-    assert "sessionEl.style.translate = '0 '" in layout
+def test_a10_panel_has_four_centered_layers_without_cover():
+    tpl = HTML.split('<template id="tpl-A">', 1)[1].split('</template>', 1)[0]
+    main = tpl.split('<div class="panel-main">', 1)[1].split('<div class="panel-foot', 1)[0]
+    ordered = [
+        'id="dashSession"',
+        'class="readout"',
+        'class="ruler-wrap"',
+        'id="dashSessionChips"',
+    ]
+    positions = [main.index(token) for token in ordered]
+    assert positions == sorted(positions)
+    markup = tpl.split('<script', 1)[0]
+    for token in ('cover-col', 'cover-halo', 'cover-frame', 'dashCoverFrame', 'dashCoverImg'):
+        assert token not in markup
+    for stale in ('alignReadoutWithCover', 'alignSpeakerWithCover', 'applyCoverSize', 'slotBottomInFrame'):
+        assert stale not in HTML
+
+    panel_css = tpl.split("  .panel-main {", 1)[1].split("  .readout {", 1)[0]
+    assert "display: flex; flex-direction: column" in panel_css
+    assert "justify-content: center" in panel_css
+    assert "gap: 12px" in panel_css
+    assert "height: 178.4px" in panel_css
+    assert "html.cz-feed.cz-mod-a.cz-vp440 .dash .panel-main { height: 171.3px; }" in panel_css
+
+    session_css = tpl.split("  .dash-session {", 1)[1].split("  .dash-session-v {", 1)[0]
+    assert "justify-content: center" in session_css
+    assert "flex: 0 0 auto" in session_css
+    assert "font-size: 16px" in session_css
+    assert "font-weight: 700" in session_css
+    assert "mask-image" not in session_css
+    assert "-webkit-line-clamp: 1" in tpl.split("  .dash-session-v {", 1)[1].split("}", 1)[0]
     assert 'id="dashSessionText" data-empty="1">--</span>' in HTML
+
+    readout_css = tpl.split("  .readout-line {", 1)[1].split("  .readout-unit {", 1)[0]
+    assert "--readout-digits-h: 74px" in readout_css
+    unit_css = tpl.split("  .readout-unit {", 1)[1].split("}", 1)[0]
+    assert "font-size: 36px" in unit_css
+
+    ruler_css = tpl.split("  .panel-main > .ruler-wrap {", 1)[1].split("}", 1)[0]
+    assert "width: 100% !important" in ruler_css
+    assert "max-width: none !important" in ruler_css
+
+    chips_css = tpl.split("  .dash-session-chips {", 1)[1].split("}", 1)[0]
+    assert "order: 4" in chips_css
+    assert "height: 28px" in chips_css
+    assert "margin: 18px 0 0" in chips_css
+    run_chips = tpl.split('  .dash[data-mode="run"] .dash-session-chips,', 1)[1].split("}", 1)[0]
+    assert "display: flex !important" in run_chips
+    assert "visibility: hidden !important" in run_chips
+    assert "pointer-events: none !important" in run_chips
+    assert "margin-top: 12px" not in run_chips
+
+    paint = HTML.split("function paintDashSessionChips", 1)[1].split("function syncRunRailCard", 1)[0]
+    run_paint = paint.split("  if (isRun) {", 1)[1].split("  const active", 1)[0]
+    assert "box.removeAttribute('hidden')" in run_paint
+    assert "box.setAttribute('aria-hidden', 'true')" in run_paint
+    assert "box.setAttribute('hidden', '')" not in run_paint
+    assert paint.count("box.removeAttribute('aria-hidden')") >= 2
+
+    scope = HTML.split("var MODULE_SCOPE = [", 1)[1].split("].join", 1)[0]
+    assert "html.cz-fill.cz-mod-a.cz-feed .dash .panel-main { height: 178.4px !important;" in scope
+    assert "html.cz-fill.cz-mod-a.cz-feed.cz-vp440 .dash .panel-main { height: 171.3px !important; }" in scope
+    assert "html.cz-mod-a .dash .panel-main > .dash-session-chips { order: 4 !important;" in scope
 
 
 def test_vp440_bpm_and_yesterday_are_clickable_through_mid_overlay():
