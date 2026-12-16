@@ -4,7 +4,7 @@
   · 新计时器元素在位 (滚轮数字/刻度尺/步进键/花纹层/气泡层) —— 旧 picker 与方案 B 倒计时 overlay 必须已移除
   · 打卡链路 (POST /api/log + practice_at CST + behavior_log + 速度/内容必填) 逐字未变
   · 计时三态标签语义 (开始→暂停→继续)、提前结束弹窗、放弃回选择态
-  · GSAP 本地优先 + CDN 兜底; 花纹/气泡常量与定稿 demo 一致
+  · GSAP / confetti 完全本地自托管; 花纹/气泡常量与定稿 demo 一致
 反面断言 (NOT CONTAINS) 与正面断言成对出现: 只写正面会让「页面里同时留着旧 UI」这种半途改动照样通过。
 """
 from pathlib import Path
@@ -14,6 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PRACTICE = ROOT / "src" / "kid_app" / "templates" / "practice.html"
 GSAP_VENDOR = ROOT / "src" / "kid_app" / "static" / "vendor" / "gsap.min.js"
+CONFETTI_VENDOR = ROOT / "src" / "kid_app" / "static" / "vendor" / "confetti.browser.min.js"
+BADGE_MODAL = ROOT / "src" / "kid_app" / "templates" / "_badge_claim_modal.html"
 
 
 @pytest.fixture(scope="module")
@@ -129,11 +131,28 @@ def test_six_flower_species_and_bmp_symbols(html):
 
 
 # ── 6. GSAP 自托管 ───────────────────────────────────────────────────
-def test_gsap_self_hosted_first_with_cdn_fallback(html):
+def test_gsap_self_hosted_without_cdn(html):
     assert GSAP_VENDOR.exists(), "本地 GSAP 缺失 src/kid_app/static/vendor/gsap.min.js"
     assert GSAP_VENDOR.stat().st_size > 50_000, "本地 GSAP 体积异常 (不像完整构建)"
-    assert '<script src="/static/vendor/gsap.min.js"></script>' in html, "页面未优先加载本地 GSAP"
-    assert "if(!window.gsap)" in html, "缺少 CDN 兜底"
+    assert '<script src="/static/vendor/gsap.min.js?v=3.12.5"></script>' in html, "页面未加载本地 GSAP"
+    assert "cdnjs.cloudflare.com" not in html, "不应再引用 cdnjs GSAP"
+    assert "jsdelivr.net" not in html, "不应再引用 jsdelivr 外链"
+    assert "document.write" not in html, "不应保留外链 document.write 兜底"
+
+
+def test_confetti_self_hosted_deferred(html):
+    assert CONFETTI_VENDOR.exists(), "本地 confetti 缺失 src/kid_app/static/vendor/confetti.browser.min.js"
+    assert CONFETTI_VENDOR.stat().st_size > 8_000, "本地 confetti 体积异常"
+    assert '<script defer src="/static/vendor/confetti.browser.min.js?v=1.9.3"></script>' in html
+    start = html.index("function fireConfetti()")
+    end = html.index("// ── 老师要求数据", start)
+    assert "if (typeof confetti !== 'function') return;" in html[start:end]
+
+
+def test_badge_claim_modal_uses_local_gsap():
+    modal = BADGE_MODAL.read_text(encoding="utf-8")
+    assert '<script src="/static/vendor/gsap.min.js?v=3.12.5"></script>' in modal
+    assert "cdnjs.cloudflare.com" not in modal
 
 
 def test_timer_module_is_state_bridge_not_second_source_of_truth(html):

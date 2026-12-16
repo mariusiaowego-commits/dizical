@@ -75,7 +75,11 @@
 .tick.minor.future{height:9px;background:var(--ruler-tick-minor-future)}
 .tick.minor.past{height:13px;background:var(--ruler-tick-minor-past)}
 /* 当前格 = 参考页的红色标记: 3px 宽 + 负边距占同一槽 (替掉该格, 不并排) */
-.tick.cur{width:3px;height:var(--tick-cur-h);margin:0 -.5px;background:var(--tick-cur);border-radius:999px}
+.tick.cur{width:3px;height:var(--tick-cur-h);margin:0 -.75px;background:var(--tick-cur);border-radius:999px}
+/* 红针看起来是 3px，占位必须仍等于这一格原来的宽度。
+   主格 1.5px：左右各让 0.75。次格 1px：左右各让 1。
+   否则 flex space-between 每走一格把整排挤偏半像素，1px 线会一秒钟一变粗细。 */
+.tick.minor.cur{margin:0 -1px}
 /* 参考页做法: 尺子是 aria-hidden 的视觉层, 上面盖一个透明 range 原生控件负责拖拽。 */
 .ruler-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:grab;
              appearance:none;background:transparent;border:0;margin:0;outline:none;

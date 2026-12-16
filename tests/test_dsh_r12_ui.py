@@ -74,11 +74,139 @@ def test_exposed_subject_name_is_not_ellipsized():
 def test_session_title_is_one_centered_line_with_breathing_room():
     css = HTML.split("  .dash-session {", 1)[1].split("  .dash-session-v {", 1)[0]
     assert "justify-content: center" in css
-    assert "padding: 16px 0" in css
+    # 261214：盒高贴合文字（不再用 flex:1 吸收空档），居中交由 alignReadoutWithCover 位移完成
+    assert "flex: 0 0 auto" in css
+    assert "padding: 0" in css
     assert "font-size: clamp(22px, 4.8cqw, 28px)" in css
     assert "mask-image" not in css
     assert "-webkit-line-clamp: 1" in HTML.split("  .dash-session-v {", 1)[1].split("}", 1)[0]
-    layout = HTML.split("261202 R9：session 标题是通栏 banner", 1)[1].split("function layoutArc()", 1)[0]
-    assert "pRect.left - 18" in layout
-    assert "pRect.right - 18" in layout
+    layout = HTML.split("function alignReadoutWithCover()", 1)[1].split("function layoutArc()", 1)[0]
+    assert "tRect.left - pRect.left - 18" in layout
+    assert "pRect.right - 18 - tRect.right" in layout
+    assert "sessionEl.style.translate = '0 '" in layout
     assert 'id="dashSessionText" data-empty="1">--</span>' in HTML
+
+
+def test_vp440_bpm_and_yesterday_are_clickable_through_mid_overlay():
+    css = HTML.split("html.cz-vp440 #mid,", 1)[1].split("}", 1)[0]
+    assert "pointer-events: none" in css
+    assert "html.cz-vp440 #mid .knob" in HTML
+    assert "html.cz-vp440 #mid #silverMinus" in HTML
+    assert "html.cz-vp440 #mid #silverPlus" in HTML
+    assert "pointer-events: auto" in HTML.split("html.cz-vp440 #mid #silverPlus", 1)[1].split("}", 1)[0]
+
+
+def test_qcard_vp440_grows_without_inner_scroll_and_paginates():
+    tpl = HTML.split('<template id="tpl-Q">', 1)[1].split('</template>', 1)[0]
+    rule = tpl.split("html.cz-fill.cz-feed.cz-vp440 .card-req-body {", 1)[1].split("}", 1)[0]
+    assert "max-height: none !important" in rule
+    assert "overflow-y: visible !important" in rule
+    assert "const REQ_PAGE_MAX = 520;" in tpl
+    assert "function setupReqPager(card)" in tpl
+    assert "sess.dataset.continued = '1'" in tpl
+    assert "function showReqPage(delta)" in tpl
+    assert "data-req-prev" in tpl and "data-req-next" in tpl and "data-req-ind" in tpl
+    # 注入表与测量兜底必须同步放开，否则 760 会被 !important 盖回来
+    assert "html.cz-fill.cz-feed.cz-vp440 .card-req-body { flex: 0 0 auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow-y: visible !important; }" in HTML
+    measure = HTML.split("function measureCardContent", 1)[1].split("var content = 0;", 1)[0]
+    assert "html.classList.contains('cz-vp440')" in measure
+    assert "'max-height': 'none', overflow: 'visible'" in measure
+    refresh = tpl.split("function refreshDeckOverflow(root)", 1)[1].split("let overflowRaf", 1)[0]
+    assert "classList.contains('cz-vp440')" in refresh
+    # 换周 / 换科目时回到第 1 页
+    nav = tpl.split("function navTo(targetIdx)", 1)[1].split("function navPrev()", 1)[0]
+    assert nav.count("reqPage = 0;") >= 4
+    upd = tpl.split("window.updateSubjectAssignment = async function", 1)[1].split("function isFeedDeck()", 1)[0]
+    assert upd.count("reqPage = 0;") == 3
+    # 自检 F2 在 440 断言无内滚
+    audit = tpl.split("window.__czQFeedAudit = function", 1)[1].split("// 初始化", 1)[0]
+    assert "bodyCs.overflowY === 'visible'" in audit
+    assert "bodyCs.maxHeight === 'none'" in audit
+    # 744 仍保留 760 滚动
+    assert "max-height: 760px !important; overflow-y: auto !important" in HTML
+
+
+def test_qcard_feed_root_hides_native_scrollbar_and_outer_scrollbar_stays_light():
+    assert (
+        "html.cz-fill.cz-feed.cz-qcard { height: auto !important; min-height: 0 !important; "
+        "max-height: none !important; overflow: hidden !important; }"
+    ) in HTML
+    assert "html { scrollbar-width: thin; scrollbar-color: var(--dash-ink-a16) transparent; }" in HTML
+    assert "html::-webkit-scrollbar, body::-webkit-scrollbar { width: 6px; height: 6px; }" in HTML
+
+
+def test_qdeck_footer_uses_time_direction_and_centers_nav_between_buttons():
+    tpl = HTML.split('<template id="tpl-Q">', 1)[1].split('</template>', 1)[0]
+    markup = tpl.split("function createCardMarkup(item, index)", 1)[1].split("window.updateSubjectAssignment", 1)[0]
+    assert 'id="olderBtn"' in markup and 'onclick="navNext()"' in markup
+    assert 'id="newerBtn"' in markup and 'onclick="navPrev()"' in markup
+    assert 'id="prevBtn"' not in markup and 'id="nextBtn"' not in markup
+    assert markup.index("olderBtn") < markup.index("deckDots") < markup.index("newerBtn")
+    assert "← 更早" in markup and "最新 →" in markup
+    controls = tpl.split("function updateControls()", 1)[1].split("function navTo", 1)[0]
+    assert "olderBtn.disabled" in controls
+    assert "newerBtn.disabled" in controls
+    assert "currentIndex >= lastIdx" in controls
+    assert "currentIndex <= 0" in controls
+    keys = tpl.split("window.addEventListener('keydown'", 1)[1].split("});", 1)[0]
+    assert "e.key === 'ArrowLeft') navNext()" in keys
+    assert "e.key === 'ArrowRight') navPrev()" in keys
+    footer = tpl.split("  .deck-footer-bar {", 1)[1].split("}", 1)[0]
+    assert "justify-content: center" in footer
+    navcss = tpl.split("  .deck-nav {", 1)[1].split("}", 1)[0]
+    assert "justify-content: center" in navcss
+    btn = tpl.split("  .deck-btn {", 1)[1].split("}", 1)[0]
+    assert "min-height: 32px" in btn
+    after = tpl.split("  .deck-btn::after {", 1)[1].split("}", 1)[0]
+    assert "height: 44px" in after
+    feed_type = HTML.split("var FEED_TYPE_CSS = [", 1)[1].split("].join", 1)[0]
+    assert "html.cz-feed .deck-btn { font-size: 13px !important; min-height: 32px !important; }" in feed_type
+
+
+def test_qcard_pager_rerenders_when_viewport_class_changes():
+    tpl = HTML.split('<template id="tpl-Q">', 1)[1].split('</template>', 1)[0]
+    assert "function reqLayoutKey()" in tpl
+    assert "cl.contains('cz-vp440')" in tpl
+    obs = tpl.split("function reqLayoutKey()", 1)[1].split("function createCardMarkup", 1)[0]
+    assert "new MutationObserver" in obs
+    assert "attributeFilter: ['class']" in obs
+    assert "window.innerWidth === pagerWidth" in obs
+    pager_css = tpl.split("  .req-page-btn {", 1)[1].split("}", 1)[0]
+    assert "font: " not in pager_css
+    assert "font-family: inherit" in pager_css
+    assert "font-size: 12px" in pager_css
+    drag = tpl.split("const onPointerMove = (e) => {", 1)[1].split("const onPointerUp", 1)[0]
+    assert "currentX < 0 && currentIndex < ASSIGNMENTS_DATA.length - 1" in drag
+    flip = tpl.split("function bindFeedFlip(card)", 1)[1].split("function makeDeckCard", 1)[0]
+    assert ".req-pager" in flip
+    btn = tpl.split("  .deck-btn {", 1)[1].split("}", 1)[0]
+    assert "white-space: nowrap" in btn
+    audit = tpl.split("function runContractAudit()", 1)[1].split("function ", 1)[0]
+    assert "ASSIGNMENTS_DATA.length > 1" in audit
+
+def test_qcard_segment_section_uses_spine_index_card():
+    """方案 03：左竖脊 + 段名—点线—速度两列，且走主题 token。"""
+    css = HTML.split("  /* 方案 03 · 竖脊索引卡", 1)[1].split("  /* 正文：编号清单 */", 1)[0]
+    assert ".qc-seg-card" in css and ".qc-seg-row" in css
+    assert "color-mix(in srgb, var(--dash-text) 16%, transparent)" in css
+    spine = HTML.split("  .qc-seg-spine {", 1)[1].split("}", 1)[0]
+    assert "flex: 0 0 26px" in spine
+    assert "writing-mode: vertical-rl" in spine
+    assert "text-orientation: upright" in spine
+    assert "var(--qc-stamp-line)" in spine
+    dots = HTML.split("  .qc-seg-dots {", 1)[1].split("}", 1)[0]
+    assert "background-size: 4px 2px" in dots
+    assert "opacity: 0.32" in dots
+    markup = HTML.split("function createCardMarkup", 1)[1].split("window.updateSubjectAssignment", 1)[0]
+    seg = markup.split("const segRows", 1)[1].split("const blocks", 1)[0]
+    assert seg.index("qc-seg-row") < seg.index("qc-seg-lbl") < seg.index("qc-seg-dots") < seg.index("qc-seg-val")
+    assert "分段速度" in markup and "qc-seg-spine" in markup
+    assert "formatTempoHtml(tempo)" in markup
+    assert "segList.length > 1 ? `${segList.length}段变速` : tempoRaw" in markup
+    narrow = HTML.split("@container qcard (max-width: 320px) {", 1)[1].split("  }\n  /* 卡头", 1)[0]
+    assert ".qc-seg-val { font-size: 10.5px; letter-spacing: -0.035em; }" in narrow
+    assert ".qc-seg-lbl { font-size: 11px; }" in narrow
+    assert "card-seg-chip" not in HTML and "qc-bay-seg" not in HTML and "qc-seg-name" not in HTML
+    scope = HTML.split("var MODULE_SCOPE = [", 1)[1].split("].join", 1)[0]
+    assert "html.cz-fill .qc-seg-lbl { min-width: 0 !important; max-width: 58% !important;" in scope
+    assert "html.cz-fill .qc-seg-val { min-width: 0 !important; overflow-wrap: anywhere !important; white-space: normal !important; }" in scope

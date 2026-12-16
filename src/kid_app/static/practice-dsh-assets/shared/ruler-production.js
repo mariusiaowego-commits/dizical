@@ -358,12 +358,13 @@ function rulerWidth(){ return byId('ruler').getBoundingClientRect().width; }
 
 function setMarker(idx){
   idx=Math.max(0,Math.min(TICKS-1,Math.round(idx)));
-  if(idx===markerIdx)return;
+  if(idx===markerIdx)return false;
   markerIdx=idx;
   ticks.forEach((t,i)=>{
     const kind=(i%2===0)?'major':'minor';
     t.className='tick '+kind+' '+(i<idx?'past':(i===idx?'cur':'future'));
   });
+  return true;
 }
 
 function pulseMarker(){
@@ -378,7 +379,7 @@ function paintRulerSelect(minute){
 }
 
 function paintRulerRunning(progress){
-  setMarker(progress*(TICKS-1));
+  return setMarker(progress*(TICKS-1));
 }
 
 function setSelectModality(){

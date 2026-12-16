@@ -242,7 +242,13 @@ def test_pause_is_synced_to_ticket_timer(html):
 
 def test_card_a_natural_end_opens_confirm(html):
     """A 卡自己走到点（没有 click）也要弹确认，而不是静默退 prep。"""
-    assert "if (elapsed >= totalSec) { enterPause(); notifyFinishRequest(true); }" in html
+    assert "if (elapsed >= totalSec) {" in html
+    end_guard = next(
+        block for block in html.split("if (elapsed >= totalSec) {")[1:]
+        if "notifyFinishRequest(true);" in block
+    )
+    assert "enterPause();" in end_guard
+    assert "notifyFinishRequest(true);" in end_guard
     assert "function notifyRunEnd()" not in html, "旧直写回调必须移除"
 
 

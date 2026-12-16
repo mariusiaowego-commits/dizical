@@ -304,6 +304,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# BaseHTTPMiddleware 会把下游响应变成流式分块，原生 GZipMiddleware 会在流式分支
+# 忽略 minimum_size 且误压 PNG；这里按文本类型白名单 + Content-Length 预检后再压缩。
+from src.kid_app.http_gzip import SelectiveGZipMiddleware
+app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024, compresslevel=6)
+
 # Sprint 08: MAINTENANCE_MODE middleware (只读/维护窗口保护)
 # 必须注册在 CORSMiddleware 之后 — FastAPI 后注册先执行, middleware 内部放行 OPTIONS
 from starlette.middleware.base import BaseHTTPMiddleware
