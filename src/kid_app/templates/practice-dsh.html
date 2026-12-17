@@ -7859,21 +7859,25 @@ function pushPracticeReady() {
 function pkTick() {
   clearInterval(tickIv);
   if (!runEpochMs) runEpochMs = Date.now();
+  let lastSecond = elapsed;
   tickIv = setInterval(() => {
     if (!timerRunning) return;
     const totalSec = Math.max(1, duration * 60);
     elapsed = Math.min(totalSec, Math.floor((accMs + (Date.now() - runEpochMs)) / 1000));
-    if (typeof ttRenderDigits === 'function') ttRenderDigits(elapsed);
-    const progress = Math.min(1, elapsed / totalSec);
-    if (typeof paintRulerRunning === 'function') paintRulerRunning(progress);
-    if (typeof revealVine === 'function') revealVine(progress, true);
-    if (typeof emitBubbles === 'function') emitBubbles();
-    updateCollapsedProgress();
+    if (elapsed !== lastSecond) {
+      lastSecond = elapsed;
+      if (typeof ttRenderDigits === 'function') ttRenderDigits(elapsed);
+      const progress = Math.min(1, elapsed / totalSec);
+      if (typeof paintRulerRunning === 'function') paintRulerRunning(progress);
+      if (typeof revealVine === 'function') revealVine(progress, true);
+      if (typeof emitBubbles === 'function') emitBubbles();
+      updateCollapsedProgress();
 
-    const left = Math.max(0, totalSec - elapsed);
-    const leftStr = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
-    const meta = document.getElementById('metaVal');
-    if (meta) meta.innerHTML = '总计 ' + duration + '<small>分钟</small> · 剩余 ' + leftStr;
+      const left = Math.max(0, totalSec - elapsed);
+      const leftStr = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      const meta = document.getElementById('metaVal');
+      if (meta) meta.innerHTML = '总计 ' + duration + '<small>分钟</small> · 剩余 ' + leftStr;
+    }
 
     if (elapsed >= totalSec) {
       elapsed = totalSec;
@@ -12532,18 +12536,22 @@ window.addEventListener('message', function (ev) {
       renderMetaDigits((m0 < 10 ? '0' : '') + m0 + ':' + (s0 < 10 ? '0' : '') + s0);
     }
     driveRulerRunning();
+    var lastVisualSec = elapsed;
 
     tickIv = setInterval(function () {
       var totalSec = Math.max(1, duration * 60);
       elapsed = Math.min(totalSec, Math.floor((cardAccMs + (Date.now() - cardEpochMs)) / 1000));
-      var m = Math.floor(elapsed / 60);
-      var s = elapsed % 60;
-      opsTimerText.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s + ' · 练习中';
-      var metaVal = document.getElementById('metaVal');
-      if (metaVal) {
-        renderMetaDigits((m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s);
+      if (elapsed !== lastVisualSec) {
+        lastVisualSec = elapsed;
+        var m = Math.floor(elapsed / 60);
+        var s = elapsed % 60;
+        opsTimerText.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s + ' · 练习中';
+        var metaVal = document.getElementById('metaVal');
+        if (metaVal) {
+          renderMetaDigits((m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s);
+        }
+        driveRulerRunning();
       }
-      driveRulerRunning();
 
       if (elapsed >= totalSec) {
         elapsed = totalSec;
@@ -26039,18 +26047,12 @@ window.__CZ_CSS = [
       var padNoLeft = (parseFloat(csNoLeft.paddingLeft) || 0) + (parseFloat(csNoLeft.paddingRight) || 0);
       var colCS = getComputedStyle(col);
       var colPad = (parseFloat(colCS.paddingLeft) || 0) + (parseFloat(colCS.paddingRight) || 0);
-      var combo = col.querySelector('.cz-combo');
-      var comboPad = 0;
-      if (combo) {
-        var comboCS = getComputedStyle(combo);
-        comboPad = (parseFloat(comboCS.paddingLeft) || 0) + (parseFloat(comboCS.paddingRight) || 0);
-      }
       var bodyCS = cd.body ? getComputedStyle(cd.body) : null;
       var bodyPad = bodyCS
         ? (parseFloat(bodyCS.paddingLeft) || 0) + (parseFloat(bodyCS.paddingRight) || 0)
         : 0;
-      var docW = (cd.documentElement && cd.documentElement.clientWidth) || stage.clientWidth;
-      return Math.max(200, Math.floor(docW - bodyPad - padNoLeft - colPad - comboPad));
+      var docW = (cd.body && cd.body.clientWidth) || (cd.documentElement && cd.documentElement.clientWidth) || stage.clientWidth;
+      return Math.max(200, Math.floor(docW - bodyPad - padNoLeft - colPad));
     }
     var cs = getComputedStyle(stage);
     var gap = parseFloat(cs.columnGap || cs.gap) || 24;

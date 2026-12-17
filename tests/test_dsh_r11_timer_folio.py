@@ -42,6 +42,23 @@ console.log('elapsed_cases=' + cases.length);
     assert "elapsed_cases=4" in run.stdout
 
 
+def test_quarter_second_clock_still_paints_visuals_at_one_hz():
+    pk = HTML.split("function pkTick()", 1)[1].split("/* 计时态信用卡", 1)[0]
+    guard = pk.index("if (elapsed !== lastSecond)")
+    stop = pk.index("if (elapsed >= totalSec)")
+    assert "}, 250);" in pk
+    for name in ("paintRulerRunning", "revealVine", "emitBubbles", "updateCollapsedProgress"):
+        assert guard < pk.index(name) < stop
+
+    run_start = HTML.index("cardEpochMs = Date.now();")
+    run = HTML[run_start:HTML.index("function enterPause()", run_start)]
+    guard = run.index("if (elapsed !== lastVisualSec)")
+    stop = run.index("if (elapsed >= totalSec)")
+    assert "}, 250);" in run
+    assert guard < run.index("driveRulerRunning();", guard) < stop
+    assert run.count("driveRulerRunning();") == 2
+
+
 def test_timeline_label_does_not_start_at_half_and_now_is_not_on_the_right_edge():
     css = HTML.split("'.cz-t-label {", 1)[1].split("}',", 1)[0]
     assert "left: 50%" not in css
