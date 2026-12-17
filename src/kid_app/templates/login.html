@@ -122,7 +122,19 @@
   </div>
 
   <script>
-    const REDIRECT = (new URLSearchParams(location.search).get('redirect') || '/').replace(/[<>"']/g, '');
+    function safeRedirect(raw) {
+      const value = raw || '/';
+      if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+      if (/[\u0000-\u001f\u007f]/.test(value)) return '/';
+      try {
+        const target = new URL(value, location.origin);
+        if (target.origin !== location.origin) return '/';
+        return value;
+      } catch (err) {
+        return '/';
+      }
+    }
+    const REDIRECT = safeRedirect({{ redirect|tojson }});
 
     function showError(msg) {
       const el = document.getElementById('loginError');

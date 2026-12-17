@@ -10,7 +10,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional, List, Tuple, Dict
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_ROOT))
@@ -42,6 +42,27 @@ from pydantic import ValidationError
 
 # ─── App ───────────────────────────────────────────────────────────────────
 app = FastAPI(title="Bamboo Flute Practice")
+
+
+def _safe_redirect_target(value: str) -> str:
+    target = value or "/"
+    probe = target
+    while True:
+        if (
+            not probe.startswith("/")
+            or probe.startswith("//")
+            or "\\" in probe
+            or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in probe)
+        ):
+            return "/"
+        decoded = unquote(probe)
+        if decoded == probe:
+            break
+        probe = decoded
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc:
+        return "/"
+    return target
 
 
 # Sprint 26091201 feat/badge-3d-ccg B-1:
@@ -189,7 +210,7 @@ async def _auth_guard_middleware(request, call_next):
         q = [(k, v) for k, v in request.query_params.multi_items()
              if (k == "tab" and v in ("dsh", "timer"))
              or (k in ("theme", "skin") and v in ("light", "ink"))]
-        target = path + (("?" + urlencode(q)) if q else "")
+        target = _safe_redirect_target(path + (("?" + urlencode(q)) if q else ""))
         return _RR(url="/login?redirect=" + quote(target, safe="/"), status_code=302)
     if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/"):
         if path.startswith("/api/auth/") or path.startswith("/api/admin/")                 or path.startswith("/api/minip/"):
@@ -2510,11 +2531,12 @@ async def login_page(request: Request, redirect: str = "/"):
     from fastapi.responses import RedirectResponse
     from src.kid_app.auth import get_current_user
     cur = await get_current_user(request)
+    target = _safe_redirect_target(redirect)
     if cur:
-        return RedirectResponse(url=redirect or "/", status_code=302)
+        return RedirectResponse(url=target, status_code=302)
     return _tpl_login.TemplateResponse(
         request, "login.html",
-        {"redirect": redirect, "active_nav": ""},
+        {"redirect": target, "active_nav": ""},
     )
 
 
@@ -2570,7 +2592,7 @@ async def admin_login_page(request: Request):
 
 
 @app.get("/change-password", response_class=HTMLResponse)
-async def change_password_page(request: Request, user_id: str = ""):
+async def change_password_page(request: Request, user_id: str = "", redirect: str = "/"):
     """改密页 (公开 — 首次登录强制改密, URL 带 user_id)."""
     from src.kid_app.auth import get_current_user
     cur = await get_current_user(request)
@@ -2578,7 +2600,7 @@ async def change_password_page(request: Request, user_id: str = ""):
         user_id = str(cur["user_id"])
     return _tpl_login.TemplateResponse(
         request, "change-password.html",
-        {"user_id": user_id, "active_nav": ""},
+        {"user_id": user_id, "redirect": _safe_redirect_target(redirect), "active_nav": ""},
     )
 
 

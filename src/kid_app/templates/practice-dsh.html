@@ -11778,31 +11778,6 @@ window.addEventListener('message', function (ev) {
       layoutArc();
     });
   }
-  function rebuildRulerVine() {
-    var rulerEl = document.getElementById('ruler');
-    if (!rulerEl || !window.RulerProduction || typeof RulerProduction.buildVine !== 'function') return;
-    var w = rulerEl.getBoundingClientRect().width;
-    if (!(w > 0) || Math.abs((rebuildRulerVine.lastW || 0) - w) < 1) return;
-    rebuildRulerVine.lastW = w;
-    RulerProduction.buildVine();
-    if (mode === 'run') {
-      driveRulerRunning();
-    } else if (mode === 'prep' && typeof RulerProduction.paintRulerSelect === 'function') {
-      RulerProduction.paintRulerSelect(duration);
-    } else if (mode === 'pause') {
-      var p = Math.min(1, elapsed / Math.max(1, duration * 60));
-      if (typeof RulerProduction.paintRulerRunning === 'function') RulerProduction.paintRulerRunning(p);
-      if (typeof RulerProduction.revealVine === 'function') RulerProduction.revealVine(p, false);
-    }
-  }
-  function scheduleRulerVine() {
-    if (scheduleRulerVine.queued) return;
-    scheduleRulerVine.queued = true;
-    requestAnimationFrame(function () {
-      scheduleRulerVine.queued = false;
-      rebuildRulerVine();
-    });
-  }
   function watchArcGeometry() {
     if (watchArcGeometry.done) return;
     var panelEl = document.getElementById('panel');
@@ -11811,7 +11786,7 @@ window.addEventListener('message', function (ev) {
     if (!panelEl || !midEl || !knobEl) return;
     watchArcGeometry.done = true;
     if (window.ResizeObserver) {
-      var ro = new ResizeObserver(function () { scheduleLayoutArc(); scheduleRulerVine(); });
+      var ro = new ResizeObserver(function () { scheduleLayoutArc(); });
       [panelEl, midEl, knobEl, document.querySelector('.panel-main'),
        document.querySelector('.readout'), document.querySelector('.dash-session'),
        document.querySelector('.panel-main > .ruler-wrap'), document.getElementById('dashSessionChips')]
@@ -11821,9 +11796,9 @@ window.addEventListener('message', function (ev) {
     if (typeof MutationObserver === 'function' && typeof Node === 'function' && docRoot instanceof Node) {
       new MutationObserver(function () { scheduleLayoutArc(); }).observe(docRoot, { attributes: true, attributeFilter: ['class'] });
     }
-    window.addEventListener('resize', function () { scheduleLayoutArc(); scheduleRulerVine(); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { scheduleLayoutArc(); scheduleRulerVine(); }).catch(function () {});
-    document.fonts && document.fonts.addEventListener && document.fonts.addEventListener("loadingdone", function () { scheduleLayoutArc(); scheduleRulerVine(); });
+    window.addEventListener('resize', scheduleLayoutArc);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleLayoutArc).catch(function () {});
+    document.fonts && document.fonts.addEventListener && document.fonts.addEventListener("loadingdone", scheduleLayoutArc);
     markDashReady();
   }
 
@@ -12519,12 +12494,9 @@ window.addEventListener('message', function (ev) {
     if (!window.RulerProduction) return;
     var totalSec = Math.max(1, duration * 60);
     var p = Math.min(1, elapsed / totalSec);
-    var markerMoved = false;
-    if (typeof RulerProduction.paintRulerRunning === 'function') {
-      markerMoved = RulerProduction.paintRulerRunning(p) === true;
-    }
+    if (typeof RulerProduction.paintRulerRunning === 'function') RulerProduction.paintRulerRunning(p);
     if (typeof RulerProduction.revealVine === 'function') RulerProduction.revealVine(p);
-    if (markerMoved && typeof RulerProduction.pulseMarker === 'function') RulerProduction.pulseMarker();
+    if (typeof RulerProduction.pulseMarker === 'function') RulerProduction.pulseMarker();
     if (typeof RulerProduction.emitBubbles === 'function') RulerProduction.emitBubbles();
   }
 
@@ -26067,12 +26039,18 @@ window.__CZ_CSS = [
       var padNoLeft = (parseFloat(csNoLeft.paddingLeft) || 0) + (parseFloat(csNoLeft.paddingRight) || 0);
       var colCS = getComputedStyle(col);
       var colPad = (parseFloat(colCS.paddingLeft) || 0) + (parseFloat(colCS.paddingRight) || 0);
+      var combo = col.querySelector('.cz-combo');
+      var comboPad = 0;
+      if (combo) {
+        var comboCS = getComputedStyle(combo);
+        comboPad = (parseFloat(comboCS.paddingLeft) || 0) + (parseFloat(comboCS.paddingRight) || 0);
+      }
       var bodyCS = cd.body ? getComputedStyle(cd.body) : null;
       var bodyPad = bodyCS
         ? (parseFloat(bodyCS.paddingLeft) || 0) + (parseFloat(bodyCS.paddingRight) || 0)
         : 0;
       var docW = (cd.documentElement && cd.documentElement.clientWidth) || stage.clientWidth;
-      return Math.max(200, Math.floor(docW - bodyPad - padNoLeft - colPad));
+      return Math.max(200, Math.floor(docW - bodyPad - padNoLeft - colPad - comboPad));
     }
     var cs = getComputedStyle(stage);
     var gap = parseFloat(cs.columnGap || cs.gap) || 24;

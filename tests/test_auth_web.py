@@ -14,11 +14,14 @@ Sprint 26081003 — Web 用户体系单测 (29 case).
 用 FastAPI TestClient, 走真实路由 + 自带临时 web_users 表.
 """
 import base64
+import json
 import os
+import re
 import tempfile
 import sqlite3
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -137,6 +140,12 @@ def _make_user(username: str, role: str = "student", display_name: str = "Test",
     )
 
 
+def _rendered_redirect(html: str) -> str:
+    m = re.search(r'const REDIRECT = safeRedirect\(("(?:[^"\\]|\\.)*")\);', html)
+    assert m
+    return json.loads(m.group(1))
+
+
 # ═══════════════════════════════════════════════════════════
 # 1. Login 路径 (7 case)
 # ═══════════════════════════════════════════════════════════
@@ -210,6 +219,77 @@ def test_login_duplicate_username_constraint():
     _make_user("yoyo")
     with pytest.raises(ValueError, match="已存在"):
         _make_user("yoyo")
+
+
+@pytest.mark.parametrize("target", [
+    "//evil.com",
+    "https://evil.com",
+    "/\\evil.com",
+    "/%5Cevil.com",
+    "/%2F%2Fevil.com",
+    "/\t/evil.com",
+])
+def test_login_redirect_rejects_external_targets(client, target):
+    _make_user("yoyo", password="mypass-12345")
+    client.post("/api/auth/login", json={"username": "yoyo", "password": "mypass-12345"})
+
+    r = client.get("/login", params={"redirect": target}, follow_redirects=False)
+
+    assert r.status_code == 302
+    assert r.headers["location"] == "/"
+
+
+def test_login_page_never_renders_external_redirect(client):
+    r = client.get("/login", params={"redirect": "//evil.com"})
+
+    assert r.status_code == 200
+    assert "evil.com" not in r.text
+    assert _rendered_redirect(r.text) == "/"
+    assert "new URL(value, location.origin)" in r.text
+
+
+def test_login_preserves_internal_redirect(client):
+    _make_user("yoyo", password="mypass-12345")
+    client.post("/api/auth/login", json={"username": "yoyo", "password": "mypass-12345"})
+
+    r = client.get(
+        "/login",
+        params={"redirect": "/practice?tab=dsh&theme=light&skin=ink"},
+        follow_redirects=False,
+    )
+
+    assert r.status_code == 302
+    assert r.headers["location"] == "/practice?tab=dsh&theme=light&skin=ink"
+
+
+def test_guard_preserves_allowed_practice_query(client):
+    r = client.get(
+        "/practice?tab=dsh&theme=light&skin=ink&session=ignored",
+        follow_redirects=False,
+    )
+
+    assert r.status_code == 302
+    location = urlsplit(r.headers["location"])
+    assert location.path == "/login"
+    redirect = parse_qs(location.query)["redirect"][0]
+    parsed = urlsplit(redirect)
+    assert parsed.path == "/practice"
+    assert parse_qs(parsed.query) == {"tab": ["dsh"], "theme": ["light"], "skin": ["ink"]}
+
+
+def test_change_password_page_sanitizes_redirect(client):
+    bad = client.get("/change-password", params={"user_id": "1", "redirect": "//evil.com"})
+    assert bad.status_code == 200
+    assert "evil.com" not in bad.text
+    assert _rendered_redirect(bad.text) == "/"
+    assert "new URL(value, location.origin)" in bad.text
+
+    good = client.get(
+        "/change-password",
+        params={"user_id": "1", "redirect": "/practice?tab=dsh&theme=light"},
+    )
+    assert good.status_code == 200
+    assert _rendered_redirect(good.text) == "/practice?tab=dsh&theme=light"
 
 
 # ═══════════════════════════════════════════════════════════
