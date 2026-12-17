@@ -233,6 +233,54 @@ SELECT = r"""
 })()
 """
 
+CHIP_PROBE = r"""
+(async () => {
+  const s = (ms) => new Promise(r => setTimeout(r, ms));
+  const dsh = document.querySelector('#tabDsh iframe').contentWindow;
+  const cd = dsh.__cz.canvasDoc();
+  const aFrame = cd.querySelector('.cz-mod[data-mod="A"] > iframe');
+  const ad = aFrame && aFrame.contentDocument;
+  const box = ad && ad.getElementById('dashSessionChips');
+  const beforeNodes = box ? [].slice.call(box.querySelectorAll('.dash-session-chip')) : [];
+  if (beforeNodes.length < 2) return {ready: false, count: beforeNodes.length};
+  const before = beforeNodes.map(function (c) { return c.textContent; });
+  const initialActive = beforeNodes.findIndex(function (c) { return c.classList.contains('is-active'); });
+  const targetIndex = initialActive === 1 ? 0 : 1;
+  const sigBefore = box.dataset.sig || '';
+  const scrollBefore = box.scrollLeft;
+  const target = beforeNodes[targetIndex];
+  target.focus({preventScroll: true});
+  target.click();
+  await s(150);
+  const afterNodes = [].slice.call(box.querySelectorAll('.dash-session-chip'));
+  const after = afterNodes.map(function (c) { return c.textContent; });
+  const activeStyle = getComputedStyle(target);
+  const active = afterNodes.filter(function (c) { return c.classList.contains('is-active'); });
+  const other = afterNodes.find(function (c) { return c !== target; });
+  return {
+    ready: true,
+    initialActive: initialActive,
+    targetIndex: targetIndex,
+    before: before, after: after,
+    sameOrder: JSON.stringify(before) === JSON.stringify(after),
+    sameNodes: beforeNodes.length === afterNodes.length && beforeNodes.every(function (n, i) { return n === afterNodes[i]; }),
+    activeIndex: afterNodes.indexOf(active[0] || null),
+    activeCount: active.length,
+    pressed: afterNodes.map(function (c) { return c.getAttribute('aria-pressed'); }),
+    focusSame: ad.activeElement === target,
+    scrollBefore: scrollBefore, scrollAfter: box.scrollLeft,
+    sigSame: sigBefore === (box.dataset.sig || ''),
+    targetText: target.textContent,
+    sessText: (ad.getElementById('dashSessionText') || {}).textContent || '',
+    activeColor: activeStyle.color,
+    borderColor: activeStyle.borderTopColor,
+    bg: activeStyle.backgroundColor,
+    shadow: activeStyle.boxShadow,
+    inactiveColor: other ? getComputedStyle(other).color : ''
+  };
+})()
+"""
+
 START = r"""
 (async () => {
   const s = (ms) => new Promise(r => setTimeout(r, ms));
@@ -386,6 +434,24 @@ def run_viewport(ws, base, w, h, mobile, label, cookie):
         lambda o: o is not None and o["scrollH"] <= o["clientH"] + 1 and o["scrollW"] <= o["clientW"] + 1,
         prep.get("panelOverflow")))
     results.append(check("prep_noerr", "准备态无 JS 错误", lambda e: not e, prep.get("errs")))
+
+    chip_probe = evaluate(ws, CHIP_PROBE)
+    results.append(check(
+        "chip_stable",
+        "点另一枚 session 胶囊：原位高亮，顺序/节点/焦点/滚动位不变，选中态可见",
+        lambda o: isinstance(o, dict) and o.get("ready")
+                  and o["sameOrder"] and o["sameNodes"]
+                  and o["initialActive"] != o["targetIndex"]
+                  and o["activeCount"] == 1 and o["activeIndex"] == o["targetIndex"]
+                  and o["pressed"][o["targetIndex"]] == "true"
+                  and all(p == "false" for i, p in enumerate(o["pressed"]) if i != o["targetIndex"])
+                  and o["focusSame"] and o["sigSame"]
+                  and abs(o["scrollAfter"] - o["scrollBefore"]) <= 0.5
+                  and o["sessText"] == o["targetText"]
+                  and o["activeColor"] != o["inactiveColor"]
+                  and o["borderColor"] == o["activeColor"]
+                  and "inset" in o["shadow"] and "3px" in o["shadow"],
+        chip_probe))
 
     evaluate(ws, START)
     run = evaluate(ws, MEASURE)

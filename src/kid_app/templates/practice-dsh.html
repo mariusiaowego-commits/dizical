@@ -6851,6 +6851,9 @@ function renderSessionPills() {
 }
 
 function updatePillSelection() {
+  if (cur && typeof freezeSessionChipOrder === 'function') {
+    freezeSessionChipOrder(cur.id, activeSessionList().map(function (s) { return s.name; }));
+  }
   const container = document.getElementById('pkSessionTags');
   if (!container || !cur) return;
   const currentTags = Array.from(container.querySelectorAll('[data-tag]')).map(b => b.dataset.tag);
@@ -7896,6 +7899,8 @@ function pkTick() {
    卡面备选按它排序；接口拿不到就回退 content_options 的原始顺序。 */
 let SESSION_USAGE = {};
 let sessionUsageLoading = false;
+let SESSION_CHIP_ORDER_LOCK = new Map();
+let LAST_CHIP_ROWS = { itemId: null, rawSig: '', order: [] };
 function loadSessionUsage() {
   if (sessionUsageLoading) return;
   sessionUsageLoading = true;
@@ -7911,24 +7916,47 @@ function loadSessionUsage() {
     .then(function () { sessionUsageLoading = false; });
 }
 function orderSessionTags(itemId, names, activeName, limit) {
-  const list = Array.isArray(names) ? names.slice() : [];
-  if (!list.length) return list;
-  const usage = (itemId != null && SESSION_USAGE[String(itemId)]) || [];
-  const rank = new Map();
-  usage.forEach(function (row, idx) { if (row && row.name) rank.set(row.name, idx); });
-  if (rank.size) {
-    list.sort(function (a, b) {
-      const ra = rank.has(a) ? rank.get(a) : 1e6;
-      const rb = rank.has(b) ? rank.get(b) : 1e6;
-      return ra - rb;
-    });
+  const raw = Array.isArray(names) ? names.slice() : [];
+  if (!raw.length) return raw;
+  const rawSig = raw.join('\u0001');
+  const key = itemId != null ? String(itemId) : '';
+  const lock = key ? SESSION_CHIP_ORDER_LOCK.get(key) : null;
+  let list;
+  if (lock && lock.rawSig === rawSig) {
+    list = lock.order.slice();
+  } else {
+    if (lock) SESSION_CHIP_ORDER_LOCK.delete(key);
+    list = raw.slice();
+    const usage = (itemId != null && SESSION_USAGE[String(itemId)]) || [];
+    const rank = new Map();
+    usage.forEach(function (row, idx) { if (row && row.name) rank.set(row.name, idx); });
+    if (rank.size) {
+      list.sort(function (a, b) {
+        const ra = rank.has(a) ? rank.get(a) : 1e6;
+        const rb = rank.has(b) ? rank.get(b) : 1e6;
+        return ra - rb;
+      });
+    }
+    list = list.slice(0, Math.max(1, limit || 8));
   }
-  /* 正在练的那一段永远排第一，不然高频排序会把它推到看不见的地方 */
-  if (activeName) {
-    const at = list.indexOf(activeName);
-    if (at > 0) { list.splice(at, 1); list.unshift(activeName); }
+  /* 选中的段若不在前 8，只追加到末尾，绝不改写已显示标签的相对位置。 */
+  if (activeName && raw.indexOf(activeName) >= 0 && list.indexOf(activeName) < 0) {
+    list.push(activeName);
   }
-  return list.slice(0, Math.max(1, limit || 8));
+  return list;
+}
+function freezeSessionChipOrder(itemId, names) {
+  if (itemId == null) return;
+  const raw = Array.isArray(names) ? names.slice() : [];
+  if (!raw.length) return;
+  const key = String(itemId);
+  const rawSig = raw.join('\u0001');
+  const existing = SESSION_CHIP_ORDER_LOCK.get(key);
+  if (existing && existing.rawSig === rawSig) return;
+  const order = (LAST_CHIP_ROWS.itemId === key && LAST_CHIP_ROWS.rawSig === rawSig)
+    ? LAST_CHIP_ROWS.order.slice()
+    : orderSessionTags(itemId, raw, sessionRawText(), 8);
+  SESSION_CHIP_ORDER_LOCK.set(key, { rawSig: rawSig, order: order });
 }
 function quickPickItems() {
   const list = (ITEMS.focus || []).concat(ITEMS.other || [], ITEMS.archived || []);
@@ -7952,37 +7980,49 @@ function paintDashSessionChips(ad, isRun) {
   const box = ad.getElementById('dashSessionChips');
   if (!box) return;
   if (isRun) {
-    if (box.dataset.sig !== 'run') {
-      box.innerHTML = '';
-      box.dataset.sig = 'run';
-    }
     box.removeAttribute('hidden');
     box.setAttribute('aria-hidden', 'true');
+    box.querySelectorAll('.dash-session-chip').forEach(function (b) { b.tabIndex = -1; });
     return;
   }
   const active = sessionRawText();
   const pickItem = !cur;
+  const names = (!pickItem && typeof PracticeSessionSelector !== 'undefined')
+    ? PracticeSessionSelector.parse(cur.content_options || '')
+    : [];
   const rows = pickItem
     ? quickPickItems().map(function (it) { return { label: it.name, itemId: it.id }; })
-    : orderSessionTags(cur.id, (typeof PracticeSessionSelector !== 'undefined') ? PracticeSessionSelector.parse(cur.content_options || '') : [], active, 8)
+    : orderSessionTags(cur.id, names, active, 8)
         .map(function (name) { return { label: name, session: name }; });
-  const sig = (pickItem ? 'i:' : 's:') + rows.map(function (r) { return r.label; }).join('\u0001') + '\u0002' + active;
   if (!rows.length) {
     box.innerHTML = '';
     box.dataset.sig = '';
+    box.dataset.itemId = '';
     box.setAttribute('hidden', '');
     box.removeAttribute('aria-hidden');
     return;
   }
-  if (box.dataset.sig !== sig) {
+  const listItem = pickItem ? 'quick' : String(cur.id);
+  LAST_CHIP_ROWS = {
+    itemId: pickItem ? null : listItem,
+    rawSig: names.join('\u0001'),
+    order: rows.map(function (r) { return r.label; })
+  };
+  const listSig = (pickItem ? 'i:' : ('s:' + String(cur.id) + ':'))
+    + rows.map(function (r) { return r.label; }).join('\u0001');
+  if (box.dataset.sig !== listSig) {
+    const keepScroll = box.dataset.itemId === listItem ? box.scrollLeft : 0;
+    const focused = ad.activeElement;
+    const focusTag = focused && box.contains(focused) && focused.dataset ? focused.dataset.tag : '';
     box.innerHTML = '';
     rows.forEach(function (row) {
       const b = ad.createElement('button');
       b.type = 'button';
-      b.className = 'dash-session-chip'
-        + (pickItem ? ' is-quick' : (row.label === active ? ' is-active' : ''));
+      b.className = 'dash-session-chip' + (pickItem ? ' is-quick' : '');
+      b.dataset.tag = row.label;
       b.textContent = row.label;
       b.title = row.label;
+      b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', function () {
         if (pickItem) {
           if (typeof window.selectItem === 'function') window.selectItem(row.itemId, false);
@@ -7992,10 +8032,35 @@ function paintDashSessionChips(ad, isRun) {
       });
       box.appendChild(b);
     });
-    box.dataset.sig = sig;
+    box.dataset.sig = listSig;
+    box.dataset.itemId = listItem;
+    box.scrollLeft = keepScroll;
+    if (focusTag) {
+      const again = Array.prototype.slice.call(box.children).find(function (b) { return b.dataset.tag === focusTag; });
+      if (again) again.focus({ preventScroll: true });
+    }
   }
   box.removeAttribute('hidden');
   box.removeAttribute('aria-hidden');
+  syncDashSessionChipActive(box, active, pickItem);
+}
+function syncDashSessionChipActive(box, active, pickItem) {
+  box.querySelectorAll('.dash-session-chip').forEach(function (b) {
+    b.removeAttribute('tabindex');
+    const on = !pickItem && b.dataset.tag === active;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const hit = box.querySelector('.dash-session-chip.is-active');
+  if (!hit || box.scrollWidth <= box.clientWidth) return;
+  const br = box.getBoundingClientRect();
+  const er = hit.getBoundingClientRect();
+  const viewR = br.right - br.width * 0.10;
+  let delta = 0;
+  if (er.left < br.left) delta = er.left - br.left;
+  else if (er.right > viewR) delta = er.right - viewR;
+  if (Math.abs(delta) < 0.5) return;
+  box.scrollLeft = Math.max(0, box.scrollLeft + delta);
 }
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
@@ -8197,11 +8262,13 @@ function applyExposedSession(tag) {
   if (!cur || !tag) return;
   const session = getSessionByName(tag);
   content = session ? session.name : tag;
-  selectItem(cur.id, false);
   if (sessionUI) sessionUI.setValue(content);
+  applySessionTempo(content, false);
   syncRunMeta();
   syncStartState();
-  syncRunRailCard();
+  updatePillSelection();
+  userReselecting = false;
+  checkAutoDeform();
 }
 window.applyExposedSession = applyExposedSession;
 
@@ -10297,13 +10364,28 @@ window.addEventListener('message', function (ev) {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     max-width: 200px;
     cursor: pointer;
+    transition: color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
   }
-  .dash-session-chip:hover { color: var(--dash-text); border-color: var(--dash-ink-a25); }
+  @media (prefers-reduced-motion: reduce) {
+    .dash-session-chip { transition: none; }
+  }
+  .dash-session-chip:hover:not(.is-active) {
+    color: var(--dash-text); border-color: var(--dash-text);
+  }
+  .dash-session-chip:active { transform: scale(0.98); transition-duration: 80ms; }
+  .dash-session-chip:focus-visible {
+    outline: none; box-shadow: inset 0 0 0 2px var(--dash-vermilion-text);
+  }
   .dash-session-chip.is-active {
-    background: var(--dash-accent-wash);
-    border-color: var(--dash-vermilion-line);
-    color: var(--dash-text);
-    box-shadow: inset 0 0 0 1px var(--dash-vermilion-line);
+    background: var(--dash-surface-3);
+    border-color: var(--dash-vermilion-text);
+    color: var(--dash-vermilion-text);
+    font-weight: 700;
+    box-shadow: inset 0 -3px 0 0 var(--dash-vermilion-text);
+  }
+  .dash-session-chip.is-active:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--dash-vermilion-text), inset 0 -3px 0 0 var(--dash-vermilion-text);
   }
   /* 空态：还没选科目时退化成「常练快选」，虚线表示推荐入口 */
   .dash-session-chip.is-quick {

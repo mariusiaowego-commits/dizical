@@ -145,6 +145,51 @@ def test_vp440_bpm_and_yesterday_are_clickable_through_mid_overlay():
     assert "pointer-events: auto" in HTML.split("html.cz-vp440 #mid #silverPlus", 1)[1].split("}", 1)[0]
 
 
+def test_session_chips_select_in_place_without_reordering():
+    order_fn = HTML.split("function orderSessionTags", 1)[1].split("function freezeSessionChipOrder", 1)[0]
+    assert "unshift(activeName)" not in order_fn
+    assert ".splice(at, 1)" not in order_fn
+    assert "list.push(activeName)" in order_fn
+    assert "SESSION_CHIP_ORDER_LOCK" in order_fn
+
+    lock_fn = HTML.split("function freezeSessionChipOrder", 1)[1].split("function quickPickItems", 1)[0]
+    assert "LAST_CHIP_ROWS.order.slice()" in lock_fn
+    assert "SESSION_CHIP_ORDER_LOCK.set" in lock_fn
+
+    paint = HTML.split("function paintDashSessionChips", 1)[1].split("function syncDashSessionChipActive", 1)[0]
+    assert "listSig" in paint
+    assert "rows.map(function (r) { return r.label; }).join('\\u0001')" in paint
+    assert "\\u0002" not in paint
+    assert "box.dataset.sig !== listSig" in paint
+    assert "b.dataset.tag = row.label" in paint
+    assert "focused.dataset.tag" in paint
+
+    active_fn = HTML.split("function syncDashSessionChipActive", 1)[1].split("function syncRunRailCard", 1)[0]
+    assert "classList.toggle('is-active'" in active_fn
+    assert "aria-pressed" in active_fn
+    assert "b.removeAttribute('tabindex')" in active_fn
+
+    apply_fn = HTML.split("function applyExposedSession", 1)[1].split("window.applyExposedSession", 1)[0]
+    assert "selectItem(cur.id, false)" not in apply_fn
+    assert "applySessionTempo(content, false)" in apply_fn
+    assert "updatePillSelection()" in apply_fn
+
+
+def test_session_chip_active_state_is_theme_visible():
+    active_css = HTML.split("  .dash-session-chip.is-active {", 1)[1].split("}", 1)[0]
+    assert "--dash-vermilion-text" in active_css
+    assert "--dash-accent-wash" not in active_css
+    assert "background: var(--dash-surface-3)" in active_css
+    assert "inset 0 -3px 0 0" in active_css
+    assert ".dash-session-chip:hover:not(.is-active)" in HTML
+    assert ".dash-session-chip:focus-visible" in HTML
+    assert "prefers-reduced-motion: reduce" in HTML
+
+    themes = HTML.split("window.__DIZI_THEMES = {", 1)[1].split("};\nwindow.__diziThemeIds", 1)[0]
+    assert themes.count("vermilionText:") == 5
+    assert "--dash-vermilion-text:' + t.vermilionText" in HTML
+
+
 def test_qcard_vp440_grows_without_inner_scroll_and_paginates():
     tpl = HTML.split('<template id="tpl-Q">', 1)[1].split('</template>', 1)[0]
     rule = tpl.split("html.cz-fill.cz-feed.cz-vp440 .card-req-body {", 1)[1].split("}", 1)[0]
