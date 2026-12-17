@@ -5,7 +5,12 @@ rich>=13.0.0
 chinese-calendar>=1.8.0
 python-dateutil>=2.8.2
 python-dotenv>=1.0.0
-fastapi>=0.100.0
+# 2026-12-17 (deploy #167 线上 500 事故后锁版本): 本地 .venv 是 starlette 1.3.1 /
+# 系统 site-packages 是 1.0.0, 而容器装的是 starlette 1.10.0 + fastapi 0.165.0。
+# starlette 1.10 改了 GZip 响应起始消息的处理语义, 版本漂移导致线上 500 而本地测不出来。
+# 锁成线上已验证的这一对, 让本地/容器同版本, 下次升级显式改这里并跑全量测试。
+starlette==1.10.0
+fastapi==0.165.0
 uvicorn[standard]>=0.23.0
 python-multipart>=0.0.6
 PyJWT>=2.8.0

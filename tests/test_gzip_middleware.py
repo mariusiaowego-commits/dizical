@@ -70,6 +70,22 @@ def test_small_json_is_not_gzipped(client):
     assert resp.headers.get("content-length") == str(len(resp.content))
 
 
+def test_small_response_is_not_truncated_by_gzip_middleware(client):
+    """回归 (2026-12-17 deploy #167 线上 500): starlette >= 1.10 会先扣住 response.start,
+    等 body 到了才决定压不压缩。旧实现子类化 GZipResponder 并在父类处理完之后才改
+    content_type_is_excluded → response.start 永远发不出去 → "No response returned."
+    → 所有小响应 (/health/live、/health/ready、/practice-dsh 的 302) 500, 只有大页面 /login 正常。
+    """
+    resp = client.get("/api/__maintenance__", headers={"Accept-Encoding": "gzip"})
+    assert resp.status_code == 200
+    assert resp.content
+    assert resp.headers.get("content-length") == str(len(resp.content))
+
+    redirect = client.get("/config/records", headers={"Accept-Encoding": "gzip"}, follow_redirects=False)
+    assert redirect.status_code == 302
+    assert redirect.headers.get("content-length") == "0"
+
+
 def test_sse_endpoint_is_not_gzipped(client, monkeypatch):
     def fake_stream(name):
         yield "第一段"
