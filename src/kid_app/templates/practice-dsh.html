@@ -28055,7 +28055,16 @@ window.__CZ_CSS = [
            下方留一大片空白。组合宽远小于可用宽时把设计宽收到「组合宽 + 两侧留白」，
            再由下面的等比缩放放大铺满宿主高度。 */
         var comboForFit = cd.querySelector('.cz-combo') || cd.querySelector('.cz-rail') || cd.getElementById('czModCol');
-        var comboNeedW = comboForFit ? Math.ceil(comboForFit.scrollWidth) + 32 : 0;
+        /* 设计宽必须扣完整画布 chrome：两条 scrollbar-gutter + body 左右 padding + 舞台横向 padding。
+           只加 32 会少算 22px，5 卡在 1728 展开侧栏下固定溢出并误触分页圆点。 */
+        var stageWrapForFit = cd.querySelector('.pk-stage-wrap');
+        var canvasChromeW = 32;
+        if (stageWrapForFit && cd.documentElement) {
+          var wrapCS = getComputedStyle(stageWrapForFit);
+          var wrapPad = (parseFloat(wrapCS.paddingLeft) || 0) + (parseFloat(wrapCS.paddingRight) || 0);
+          canvasChromeW = Math.max(0, cd.documentElement.clientWidth - stageWrapForFit.clientWidth) + wrapPad;
+        }
+        var comboNeedW = comboForFit ? Math.ceil(comboForFit.scrollWidth) + canvasChromeW : 0;
         var designCur = parseFloat(canvasIframe.dataset.vpApplied) || 0;
         if (comboNeedW > 0 && designCur > 1133 && comboNeedW < designCur) {
           var designFit = Math.max(1133, comboNeedW);

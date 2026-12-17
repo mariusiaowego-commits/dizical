@@ -59,6 +59,14 @@ def test_quarter_second_clock_still_paints_visuals_at_one_hz():
     assert run.count("driveRulerRunning();") == 2
 
 
+def test_combo_design_width_accounts_for_canvas_chrome():
+    fit = HTML.split("function syncCanvasHeight()", 1)[1].split("function ", 1)[0]
+    assert "comboForFit.scrollWidth) + 32" not in fit
+    assert "canvasChromeW" in fit
+    assert "cd.documentElement.clientWidth - stageWrapForFit.clientWidth" in fit
+    assert "comboForFit.scrollWidth) + canvasChromeW" in fit
+
+
 def test_timeline_label_does_not_start_at_half_and_now_is_not_on_the_right_edge():
     css = HTML.split("'.cz-t-label {", 1)[1].split("}',", 1)[0]
     assert "left: 50%" not in css
