@@ -1,8 +1,11 @@
 import zlib
 
+import anyio.to_thread
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_THREAD_MINIMUM_SIZE = 128 * 1024
 
 _COMPRESSIBLE_CONTENT_TYPES = frozenset({
     "application/javascript",
@@ -31,6 +34,19 @@ def _content_length(headers: Headers):
         return int(raw)
     except ValueError:
         return None
+
+
+def _compress_chunk_sync(compressor, body: bytes, more_body: bool) -> bytes:
+    chunk = compressor.compress(body)
+    if more_body:
+        return chunk + compressor.flush(zlib.Z_SYNC_FLUSH)
+    return chunk + compressor.flush()
+
+
+async def _compress_chunk(compressor, body: bytes, more_body: bool) -> bytes:
+    if len(body) >= _THREAD_MINIMUM_SIZE:
+        return await anyio.to_thread.run_sync(_compress_chunk_sync, compressor, body, more_body)
+    return _compress_chunk_sync(compressor, body, more_body)
 
 
 class SelectiveGZipMiddleware(GZipMiddleware):
@@ -85,7 +101,10 @@ async def _send_selective_gzip(
             headers = Headers(raw=message["headers"])
             length = _content_length(headers)
             compressible = (
-                _content_type(headers) in _COMPRESSIBLE_CONTENT_TYPES
+                message.get("status") != 206
+                and headers.get("content-range") is None
+                and headers.get("content-encoding") is None
+                and _content_type(headers) in _COMPRESSIBLE_CONTENT_TYPES
                 and (length is None or length >= minimum_size)
             )
             start_message = message
@@ -93,6 +112,14 @@ async def _send_selective_gzip(
                 # 不压缩 → 原样透传, start 立即发出
                 passthrough = True
                 await send(message)
+            return
+
+        if message["type"] == "http.response.pathsend":
+            if not passthrough:
+                passthrough = True
+                if compressor is None and start_message:
+                    await send(start_message)
+            await send(message)
             return
 
         if message["type"] == "http.response.body":
@@ -110,6 +137,7 @@ async def _send_selective_gzip(
                 if buffered_size < minimum_size:
                     # 整个响应都不到阈值 → 不压, 原样补发 start + 已缓冲的 body
                     await send(start_message)
+                    passthrough = True
                     for chunk in buffered[:-1]:
                         await send({"type": "http.response.body", "body": chunk, "more_body": True})
                     await send({
@@ -131,16 +159,12 @@ async def _send_selective_gzip(
                 pending = b"".join(buffered)
                 buffered = []
                 buffered_size = 0
-                chunk = compressor.compress(pending)
-                if not more_body:
-                    chunk += compressor.flush()
+                chunk = await _compress_chunk(compressor, pending, more_body)
                 if chunk:
                     await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
                 return
 
-            chunk = compressor.compress(body)
-            if not more_body:
-                chunk += compressor.flush()
+            chunk = await _compress_chunk(compressor, body, more_body)
             if chunk:
                 await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
             return

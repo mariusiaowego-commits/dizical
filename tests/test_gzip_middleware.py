@@ -1,6 +1,8 @@
 """GZip 注册与 SSE 流式豁免契约。"""
 
+import asyncio
 import json
+import zlib
 
 import pytest
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +13,38 @@ from starlette.middleware.gzip import GZipMiddleware
 from src.kid_app.app import app
 from src.kid_app.http_gzip import SelectiveGZipMiddleware
 from src.kid_app.maintenance import maintenance_middleware
+
+
+def _run_asgi(app, path="/"):
+    """直接驱动 ASGI app 捕获原始 send 消息, 避开 httpx 的自动解压/重编码。"""
+    messages = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"accept-encoding", b"gzip")],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(app(scope, receive, send))
+    return messages
+
+
+def _header_dict(message):
+    return {key.lower(): value for key, value in message["headers"]}
 
 
 @pytest.fixture
@@ -109,3 +143,100 @@ def test_sse_endpoint_is_not_gzipped(client, monkeypatch):
     ]
     assert "".join(item["text"] for item in payloads) == "第一段第二段"
     assert any("data: [DONE]" in line for line in lines)
+
+
+def test_partial_content_206_is_not_gzipped():
+    payload = b"x" * 5000
+
+    async def app(scope, receive, send):
+        await send({
+            "type": "http.response.start",
+            "status": 206,
+            "headers": [
+                (b"content-type", b"text/plain; charset=utf-8"),
+                (b"content-length", str(len(payload)).encode()),
+                (b"content-range", b"bytes 0-4999/10000"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": payload, "more_body": False})
+
+    messages = _run_asgi(SelectiveGZipMiddleware(app))
+    assert messages[0]["status"] == 206
+    assert b"content-encoding" not in _header_dict(messages[0])
+    assert messages[1]["body"] == payload
+
+
+def test_existing_content_encoding_is_not_recompressed():
+    payload = b"already encoded " * 500
+
+    async def app(scope, receive, send):
+        await send({
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [
+                (b"content-type", b"text/plain; charset=utf-8"),
+                (b"content-encoding", b"br"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": payload, "more_body": False})
+
+    messages = _run_asgi(SelectiveGZipMiddleware(app))
+    assert _header_dict(messages[0])[b"content-encoding"] == b"br"
+    assert messages[1]["body"] == payload
+
+
+def test_pathsend_response_sends_start_first():
+    async def app(scope, receive, send):
+        await send({
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [(b"content-type", b"text/plain; charset=utf-8")],
+        })
+        await send({"type": "http.response.pathsend", "path": "/tmp/unused"})
+
+    messages = _run_asgi(SelectiveGZipMiddleware(app))
+    assert [m["type"] for m in messages] == ["http.response.start", "http.response.pathsend"]
+    assert b"content-encoding" not in _header_dict(messages[0])
+
+
+def test_streaming_response_flushes_each_chunk():
+    first = b"a" * 2000
+    second = b"b" * 500
+
+    async def app(scope, receive, send):
+        await send({
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [(b"content-type", b"application/json")],
+        })
+        await send({"type": "http.response.body", "body": first, "more_body": True})
+        await send({"type": "http.response.body", "body": second, "more_body": False})
+
+    messages = _run_asgi(SelectiveGZipMiddleware(app))
+    assert _header_dict(messages[0])[b"content-encoding"] == b"gzip"
+    bodies = [m for m in messages if m["type"] == "http.response.body"]
+    assert len(bodies) == 2
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    assert decoder.decompress(bodies[0]["body"]) == first
+    assert decoder.decompress(bodies[1]["body"]) + decoder.flush() == second
+
+
+def test_large_chunk_compresses_in_thread_and_round_trips():
+    payload = b"0123456789abcdef" * 10000
+
+    async def app(scope, receive, send):
+        await send({
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [
+                (b"content-type", b"text/html; charset=utf-8"),
+                (b"content-length", str(len(payload)).encode()),
+            ],
+        })
+        await send({"type": "http.response.body", "body": payload, "more_body": False})
+
+    messages = _run_asgi(SelectiveGZipMiddleware(app))
+    headers = _header_dict(messages[0])
+    assert headers[b"content-encoding"] == b"gzip"
+    assert b"content-length" not in headers
+    assert zlib.decompress(messages[1]["body"], 16 + zlib.MAX_WBITS) == payload
