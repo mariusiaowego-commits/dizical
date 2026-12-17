@@ -161,10 +161,13 @@ def test_run_state_keeps_prep_ticket_width():
     assert 'id="pkCcgBpm"' not in html
     assert 'id="pkCcgDuration"' not in html
     assert 'id="pkCcgSession"' not in html
-    # 261201 R3：露出条改成「折耳放 session + 换一首/速度合并胶囊」，旧 chip/hint 已删
-    assert 'id="pkFoldTab"' in html
-    assert 'id="pkNpPill"' in html
-    assert 'data-act="tempo"' in html and 'data-act="swap"' in html
+    # 261201 R4：卡面只剩「科目 + 换一首 + 展开箭头」；session 选择器搬进屏幕
+    assert 'id="pkCardExposedBar"' in html
+    assert 'id="pkCcgName"' in html
+    assert 'id="pkExposedHint"' in html and 'data-act="swap"' in html
+    assert 'id="pkFoldTab"' not in html, "折耳已按 dad 要求撤掉"
+    assert 'id="pkExposedTags"' not in html, "session 标签不再挂在卡面上"
+    assert 'id="dashSessionChips"' in html, "选段入口必须在屏幕内"
 
 
 def test_post_api_log_with_session_fields(client):
@@ -484,7 +487,7 @@ def test_version_regex_matches_deploy_packager():
 
 
 def test_asset_cache_version_follows_dsh_version(client):
-    """22 处静态资源的 ?v= 必须跟 DSH_VERSION 走。
+    """23 处 practice-dsh 静态资源的 ?v= 必须跟 DSH_VERSION 走。
 
     早先写死 `?v=315`，资源文件改了它也不变 —— 浏览器启发式缓存下会看到旧样式。
     引用数写成常量而不是从模板现数：现数的话，删掉一处引用期望值也跟着降，
@@ -496,11 +499,15 @@ def test_asset_cache_version_follows_dsh_version(client):
     asset_urls = re.findall(r'/static/practice-dsh-assets/[^"\')\s]+', html)
 
     assert "?v=315" not in html
-    # v3.52：ARQT 档新增一处徽章图引用；261201：封面 img onerror 兜底再引一次默认图（23 处）。
-    # 261201 手绘皮肤：宿主 / 画布 / 模块文档各引一次 plop-tokens.css，另加两个 Sketchpop woff2（28 处）。
-    assert len(asset_urls) == 28, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
+    # 261215：5 处 GSAP 统一挪到 /static/vendor/，本目录资源从 28 处降到 23 处。
+    # 261216 A10 去掉封面后删掉 3 处 practice-hero-ticket 引用，现为 20 处。
+    assert len(asset_urls) == 20, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
     assert [u for u in asset_urls if not u.endswith(f"?v={ver}")] == []
-    assert set(re.findall(r"\?v=([A-Za-z0-9._%-]+)", html)) == {ver}
+    asset_versions = re.findall(r"\?v=([A-Za-z0-9._%-]+)", "\n".join(asset_urls))
+    assert set(asset_versions) == {ver}
+    assert html.count('/static/vendor/gsap.min.js?v=3.12.5') == 5
+    assert 'cdnjs.cloudflare.com' not in html
+    assert '/static/practice-dsh-assets/vendor/gsap.min.js' not in html
 
 
 def test_asset_cache_version_negative_control(client, monkeypatch, tmp_path):
@@ -508,7 +515,28 @@ def test_asset_cache_version_negative_control(client, monkeypatch, tmp_path):
     _point_app_at(monkeypatch, tmp_path, "  var DSH_VERSION = 'v9.99';\n")
     html = client.get("/practice-dsh").text
     assert "?v=315" not in html
-    assert set(re.findall(r"\?v=([A-Za-z0-9._%-]+)", html)) == {"v9.99"}
+    asset_urls = re.findall(r'/static/practice-dsh-assets/[^"\')\s]+', html)
+    asset_versions = re.findall(r"\?v=([A-Za-z0-9._%-]+)", "\n".join(asset_urls))
+    assert set(asset_versions) == {"v9.99"}
+    assert html.count('/static/vendor/gsap.min.js?v=3.12.5') == 5
+
+
+def test_feed_card_does_not_double_count_crown_height():
+    html = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    seg = html[html.index("function sizeFeedCard"):html.index("function clearSize")]
+    assert "crownH" not in seg, "crownH 已包含在 iframe 量高内，外层不可重复叠加"
+    assert "n.style.setProperty('height', h + 'px', 'important');" in seg
+    assert "return h;" in seg
+
+
+def test_watch_stage_mode_uses_child_realm_observer():
+    html = PRACTICE_DSH_TPL.read_text(encoding="utf-8")
+    seg = html[html.index("function watchStageMode()"):html.index("function mountSlot()")]
+    assert "cd.defaultView" in seg
+    assert "new MO(function ()" in seg
+    assert "st instanceof NodeCtor" in seg
+    assert "new MutationObserver(function ()" not in seg
+    assert seg.index(".observe(") < seg.index("st.dataset.czModeWatch = '1'")
 
 
 def _q_template_src() -> str:
@@ -624,6 +652,7 @@ def test_note_parser_keeps_plain_multiline_notes_intact():
     driver = (
         "const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')"
         ".replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n"
+        "const jianpuHtml = escHtml;\n"
         + _frontend_note_parser_block()
         + "\nconst cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
         "\nprocess.stdout.write(JSON.stringify(cases.map(formatNoteBlocks)));"
