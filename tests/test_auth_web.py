@@ -1149,12 +1149,13 @@ def test_no_pin_no_session_blocked(client):
 
 
 def test_admin_login_page_renders(client):
-    """/admin-login 公开页 200 + 红色徽章."""
+    """/admin-login 公开页 200：标题表达身份，不再重复角色徽章与运维提示."""
     r = client.get("/admin-login")
     assert r.status_code == 200
-    # 校验关键元素
-    assert "管理员登录" in r.text
-    assert "role-badge" in r.text  # 红色徽章 class
+    assert "dizical 管理员" in r.text
+    assert "role-badge" not in r.text
+    assert "/tmp/dizical-8765.log" not in r.text
+    assert "migrate_add_web_users" not in r.text
     assert "DC3545" in r.text or "dc3545" in r.text  # 红色 border-top
 
 

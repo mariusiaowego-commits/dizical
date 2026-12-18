@@ -4,8 +4,7 @@
   功能:
     ① 实时状态 (绿/黄/红 灯 + PID + 端口 + uptime)
     ② 4 操作按钮 (启动 / 重启 / 停止 / 浏览器打开)
-    ③ 访问 URL (点击复制)
-    ④ 使用说明 (什么时候需要)
+    ③ 访问 URL + 复制按钮
 
   PIN 行为:
     - 默认要 PIN (跟 config-badge 一致)
@@ -147,11 +146,6 @@
       margin-bottom: 4px;
     }
 
-    .status-detail {
-      font-size: 14px;
-      color: #7F8C8D;
-    }
-
     .status-refresh {
       padding: 10px 18px;
       background: rgba(0,0,0,0.05);
@@ -208,24 +202,37 @@
       font-family: 'SF Mono', Menlo, monospace;
       font-size: 14px;
       word-break: break-all;
-      cursor: pointer;
       color: var(--coral);
     }
 
-    .info-value.url:hover {
-      text-decoration: underline;
+    .url-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
     }
 
-    .copy-hint {
-      font-size: 11px;
-      color: var(--sage);
-      opacity: 0;
-      transition: opacity 0.3s;
-      margin-top: 2px;
+    .url-row .info-value {
+      flex: 1;
+      min-width: 0;
     }
 
-    .copy-hint.show {
-      opacity: 1;
+    .copy-btn {
+      min-height: 32px;
+      padding: 0 12px;
+      border: 1px solid rgba(44, 62, 80, 0.16);
+      border-radius: 8px;
+      background: white;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .copy-btn:disabled {
+      opacity: 0.42;
+      cursor: default;
     }
 
     /* ── 操作按钮组 ── */
@@ -298,40 +305,6 @@
       transform: translateY(-2px);
     }
 
-    /* ── 使用说明 ── */
-    .help-card {
-      background: rgba(255,255,255,0.55);
-      border-radius: 20px;
-      padding: 24px 28px;
-      border-left: 4px solid var(--lavender);
-    }
-
-    .help-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-      margin-bottom: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .help-item {
-      font-size: 14px;
-      color: var(--text);
-      line-height: 1.7;
-      margin-bottom: 6px;
-      padding-left: 16px;
-      position: relative;
-    }
-
-    .help-item::before {
-      content: '·';
-      position: absolute;
-      left: 4px;
-      color: var(--lavender);
-      font-weight: bold;
-    }
-
     /* ── 反馈 toast ── */
     .toast {
       position: fixed;
@@ -378,15 +351,18 @@
     }
 
     .pin-box h2 {
-      margin: 0 0 8px;
+      margin: 0 0 20px;
       font-size: 22px;
       color: var(--text);
     }
 
-    .pin-box p {
-      margin: 0 0 24px;
-      font-size: 14px;
-      color: #7F8C8D;
+    .pin-label {
+      display: block;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+      margin: 0 0 8px;
     }
 
     .pin-input {
@@ -432,9 +408,25 @@
     }
 
     @media (max-width: 640px) {
-      .action-bar { grid-template-columns: repeat(2, 1fr); }
-      .info-card { grid-template-columns: 1fr; }
-      .page-title { font-size: 22px; }
+      .design-container { padding: 20px 16px 48px; }
+      .top-bar {
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+      .back-link {
+        padding: 10px 12px;
+        font-size: 14px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .page-title { font-size: 20px; gap: 8px; line-height: 1.25; }
+      .page-title .icon { width: 32px; height: 32px; flex-shrink: 0; }
+      .status-card { padding: 20px; gap: 16px; margin-bottom: 16px; }
+      .info-card { padding: 20px; gap: 16px; margin-bottom: 16px; }
+      .action-bar { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 24px; }
+      .action-btn { padding: 14px 10px; }
     }
   </style>
 </head>
@@ -445,7 +437,7 @@
 <div class="pin-overlay" id="pin-overlay">
   <div class="pin-box">
     <h2>设计系统服务管理</h2>
-    <p>这是管理员操作, 请输入 PIN</p>
+    <label class="pin-label" for="pin-input">管理员 PIN</label>
     <input type="password" class="pin-input" id="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" autofocus>
     <button class="pin-submit" onclick="submitPin()">验证</button>
     <div class="pin-error" id="pin-error"></div>
@@ -479,7 +471,6 @@
     <div class="status-light stopped" id="status-light"></div>
     <div class="status-text">
       <div class="status-label" id="status-label">检测中...</div>
-      <div class="status-detail" id="status-detail"></div>
     </div>
     <button class="status-refresh" onclick="refreshStatus()">刷新</button>
   </div>
@@ -503,9 +494,11 @@
       <div class="info-value muted" id="info-uptime">—</div>
     </div>
     <div class="info-item" style="grid-column: 1 / -1;">
-      <div class="info-label">访问 URL (点击复制)</div>
-      <div class="info-value url" id="info-url" onclick="copyUrl()">—</div>
-      <div class="copy-hint" id="copy-hint">已复制到剪贴板</div>
+      <div class="info-label">访问 URL</div>
+      <div class="url-row">
+        <div class="info-value url" id="info-url">—</div>
+        <button type="button" class="copy-btn" id="copy-url-btn" onclick="copyUrl()" disabled>复制</button>
+      </div>
     </div>
   </div>
 
@@ -538,15 +531,6 @@
       </svg>
       <span>浏览器打开</span>
     </button>
-  </div>
-
-  <!-- 使用说明 -->
-  <div class="help-card">
-    <div class="help-title">什么时候需要</div>
-    <div class="help-item">展示 dizicute 设计系统给朋友看 (含 6 色 / 字体 / 真实 badge / brand icon)</div>
-    <div class="help-item">自己 review intro.html 视觉精修效果</div>
-    <div class="help-item">演示后关闭服务避免资源消耗, 下次用时再启动</div>
-    <div class="help-item">服务不影响 dizical 主服务 (端口 8765) 和日常使用</div>
   </div>
 
 </div>
@@ -602,7 +586,6 @@ async function refreshStatus() {
 function renderStatus(data) {
   const light = document.getElementById("status-light");
   const label = document.getElementById("status-label");
-  const detail = document.getElementById("status-detail");
   const pid = document.getElementById("info-pid");
   const started = document.getElementById("info-started");
   const uptime = document.getElementById("info-uptime");
@@ -611,11 +594,11 @@ function renderStatus(data) {
   const btnRestart = document.getElementById("btn-restart");
   const btnStop = document.getElementById("btn-stop");
   const btnBrowser = document.getElementById("btn-browser");
+  const copyBtn = document.getElementById("copy-url-btn");
 
   if (data.running) {
     light.className = "status-light running";
     label.textContent = "运行中";
-    detail.textContent = `进程已启动 (PID ${data.pid})`;
     pid.textContent = data.pid;
     pid.classList.remove("muted");
     if (data.started_at) {
@@ -629,6 +612,11 @@ function renderStatus(data) {
     if (data.url) {
       url.textContent = data.url;
       url.dataset.url = data.url;
+      copyBtn.disabled = false;
+    } else {
+      url.textContent = "—";
+      delete url.dataset.url;
+      copyBtn.disabled = true;
     }
     btnStart.disabled = true;
     btnRestart.disabled = false;
@@ -637,7 +625,6 @@ function renderStatus(data) {
   } else {
     light.className = "status-light stopped";
     label.textContent = "已停止";
-    detail.textContent = "服务未运行 (端口 9876 空闲)";
     pid.textContent = "—";
     pid.classList.add("muted");
     started.textContent = "—";
@@ -646,6 +633,7 @@ function renderStatus(data) {
     uptime.classList.add("muted");
     url.textContent = "—";
     delete url.dataset.url;
+    copyBtn.disabled = true;
     btnStart.disabled = false;
     btnRestart.disabled = true;
     btnStop.disabled = true;
@@ -753,10 +741,10 @@ async function copyToClipboard(text, onSuccess) {
 function copyUrl() {
   const url = document.getElementById("info-url").dataset.url;
   if (!url) return;
+  const btn = document.getElementById("copy-url-btn");
   copyToClipboard(url, () => {
-    const hint = document.getElementById("copy-hint");
-    hint.classList.add("show");
-    setTimeout(() => hint.classList.remove("show"), 2000);
+    btn.textContent = "已复制 ✓";
+    setTimeout(() => { btn.textContent = "复制"; }, 1500);
   });
 }
 

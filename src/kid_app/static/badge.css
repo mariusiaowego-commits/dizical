@@ -395,11 +395,6 @@
       margin: 0 0 6px;
       letter-spacing: -0.01em;
     }
-    .v21-section-desc {
-      font-size: 13px;
-      color: var(--muted);
-      margin: 0 0 24px;
-    }
     /* V2.5 (2026-06-16): sophon.at 单列堆叠风格 */
     .v21-row {
       display: block;
@@ -873,14 +868,6 @@
 
     /* ─── sprint 26091301 B2: 卡片外观 (设计期主题 / 星级) ─────────── */
     /* 设计期配置入口: 弱化 CTA (灰底描边按钮, 不用 primary 填充), 无 emoji, 无 hover lift */
-    .v21-appearance-note {
-      max-width: 800px;
-      margin: 0 0 22px;
-      padding: 0 4px;
-      font-size: 12px;
-      line-height: 1.6;
-      color: var(--muted);
-    }
     .v21-appearance-head,
     .v21-appearance-row {
       display: grid;

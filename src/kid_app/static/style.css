@@ -374,13 +374,6 @@ textarea {
   height: 100%;
   border-radius: 12px;
 }
-.week-pct-text {
-  text-align: center;
-  margin-top: 5px;
-  font-size: 13px;
-  color: #7F8C8D;
-}
-
 /* 卡片2: 练习看板 */
 .board-grid {
   display: grid;

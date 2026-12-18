@@ -342,6 +342,57 @@
       margin-bottom: 8px;
     }
 
+    .panel-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .panel-heading label {
+      margin: 0;
+    }
+
+    .panel-help {
+      position: relative;
+    }
+
+    .panel-help summary {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: rgba(168, 213, 186, 0.25);
+      color: #4F7A58;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .panel-help summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .panel-help-text {
+      position: absolute;
+      top: 30px;
+      right: 0;
+      z-index: 5;
+      width: min(320px, calc(100vw - 80px));
+      padding: 12px;
+      border: 1px solid rgba(168, 213, 186, 0.5);
+      border-radius: 10px;
+      background: #fff;
+      color: #5D6D5D;
+      font-size: 12px;
+      line-height: 1.6;
+      text-align: left;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+
     .item-content-panel textarea {
       width: 100%;
       min-height: 96px;
@@ -361,13 +412,6 @@
       outline: none;
       border-color: var(--sage);
       box-shadow: 0 0 0 3px rgba(168, 213, 186, 0.25);
-    }
-
-    .item-content-panel .panel-hint {
-      margin-top: 6px;
-      font-size: 12px;
-      color: #8A9A8A;
-      line-height: 1.4;
     }
 
     .item-content-panel .panel-actions {
@@ -733,6 +777,15 @@
       line-height: 1.6;
     }
 
+    .modal-field-label {
+      display: block;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+      margin: 0 0 8px;
+    }
+
     .modal-input {
       width: 100%;
       padding: 14px 18px;
@@ -835,12 +888,12 @@
 
     .empty-state .icon {
       font-size: 48px;
-      margin-bottom: 16px;
+      margin: 0;
     }
 
     .empty-state p {
-      font-size: 15px;
       margin: 0;
+      font-size: 14px;
     }
   
     /* ── 响应式 (sprint 260818 mobile polish) ── */
@@ -871,7 +924,14 @@
       .content-header h1 { font-size: 22px; }
       .cat-actions { flex-wrap: wrap; gap: 6px; }
       .item-row { flex-wrap: wrap; padding: 12px 14px; gap: 8px; }
-      .item-row > .item-info { flex: 1 1 auto; min-width: 0; }
+      .item-row > .item-info {
+        flex: 1 1 auto;
+        min-width: 0;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+      }
+      .item-name { padding: 2px 0; font-size: 15px; }
+      .item-category, .item-content-badge { white-space: nowrap; }
       .item-row > .item-meta { font-size: 12px; }
       .item-actions {
         opacity: 1;  /* 触屏必须常显, iPhone 无 hover */
@@ -932,13 +992,12 @@
       </div>
 
       <div class="search-bar">
-        <input type="text" class="search-input" id="searchInput" placeholder="🔍 搜索小科目名称或 ID...">
+        <input type="text" class="search-input" id="searchInput" placeholder="搜索小科目" aria-label="搜索小科目">
       </div>
 
       <div class="content-body" id="contentBody">
-        <div class="empty-state" id="emptyState">
-          <div class="icon">👈</div>
-          <p>请从左侧选择一个大科目查看小科目</p>
+        <div class="empty-state" id="emptyState" role="status" aria-live="polite">
+          <p>正在加载…</p>
         </div>
         
         <div id="itemsContainer" style="display: none;">
@@ -976,8 +1035,8 @@
   <div class="modal-overlay" id="inputModal">
     <div class="modal-box">
       <h3 id="inputModalTitle">新增大科目</h3>
-      <p id="inputModalDesc">请输入大科目名称</p>
-      <input type="text" class="modal-input" id="inputModalInput" placeholder="输入名称...">
+      <label class="modal-field-label" for="inputModalInput">名称</label>
+      <input type="text" class="modal-input" id="inputModalInput" placeholder="输入名称">
       <div class="modal-actions">
         <button class="modal-btn secondary" id="inputModalCancel">取消</button>
         <button class="modal-btn primary" id="inputModalConfirm">确认</button>
@@ -1327,10 +1386,15 @@
             </div>
           </div>
           <div class="item-content-panel" id="contentPanel-${item.item_id}">
-            <label>练习环节预置（每个环节 = 一个练习 session，速度会联动节拍器与练习记录）</label>
+            <div class="panel-heading">
+              <label>练习环节预置</label>
+              <details class="panel-help">
+                <summary aria-label="练习环节说明">?</summary>
+                <div class="panel-help-text">每个环节 = 一个练习 session，速度会联动节拍器与练习记录。名称必填，≤50 字；BPM 40–200，可空；要求 ≤200 字。清空全部 = 练习页用默认环节。最多 20 个。</div>
+              </details>
+            </div>
             <div class="session-row-head"><span>环节名称</span><span>BPM</span><span>音符</span><span class="sr-req-h">环节要求</span><span></span></div>
             <div class="session-rows" id="sessionRows-${item.item_id}">${sessions.map(s => sessionRowHtml(s)).join('')}</div>
-            <div class="panel-hint">名称必填，≤50 字；BPM 40–200，可空；要求 ≤200 字。清空全部 = 练习页用默认环节。最多 20 个。</div>
             <div class="panel-actions">
               <button type="button" class="panel-btn ghost" onclick="addSessionRow(${item.item_id})">+ 加一个环节</button>
               <button type="button" class="panel-btn cancel" onclick="toggleContentOptions(${item.item_id}, false)">取消</button>
@@ -1534,9 +1598,8 @@
       
       if (type === 'input') {
         document.getElementById('inputModalTitle').textContent = options.title;
-        document.getElementById('inputModalDesc').textContent = options.desc;
         document.getElementById('inputModalInput').value = options.value || '';
-        document.getElementById('inputModalInput').placeholder = options.placeholder || '输入名称...';
+        document.getElementById('inputModalInput').placeholder = options.placeholder || '输入名称';
         modalCallback = options.onConfirm;
       } else {
         document.getElementById('confirmModalTitle').textContent = options.title;
@@ -1581,8 +1644,6 @@
     document.getElementById('addCategoryBtn').addEventListener('click', () => {
       showModal('input', {
         title: '新增大科目',
-        desc: '请输入大科目名称',
-        placeholder: '例如：基本功、唱、分析...',
         onConfirm: (name) => createCategory(name)
       });
     });
@@ -1592,7 +1653,6 @@
       if (cat) {
         showModal('input', {
           title: '改名大科目',
-          desc: `当前名称：${cat.name}`,
           value: cat.name,
           onConfirm: (name) => updateCategory(state.selectedCatId, name)
         });
@@ -1611,12 +1671,9 @@
     });
 
     document.getElementById('addItemBtn').addEventListener('click', () => {
+      const cat = state.categories.find(c => c.id === state.selectedCatId);
       showModal('input', {
-        title: '新增小科目',
-        desc: state.selectedCatId 
-          ? `将归属到「${state.categories.find(c => c.id === state.selectedCatId)?.name}」`
-          : '新增后可设置归属',
-        placeholder: '例如：单吐练习、长音练习...',
+        title: cat ? `新增小科目 · ${cat.name}` : '新增小科目',
         onConfirm: (name) => createItem(name, state.selectedCatId)
       });
     });
@@ -1667,6 +1724,7 @@
     // ── 初始化 ────────────────────────────────────────────────────────────────
     async function init() {
       await fetchCategories();
+      renderContentHeader();
       await fetchItems();
       
       // 入场动画

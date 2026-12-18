@@ -865,6 +865,20 @@
       .week-day { padding: 8px; min-height: 60px; }
       .content-body { padding: 16px; }
     }
+    @media (max-width: 520px) {
+      .tab-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: visible;
+      }
+      .tab-item {
+        width: 100%;
+        justify-content: center;
+        box-sizing: border-box;
+        padding: 9px 10px;
+        font-size: 13px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -915,9 +929,8 @@
             <input type="date" class="form-input" id="logDate">
           </div>
           <div class="form-group">
-            <label>练习时间（时分，留空默认当前 CST 时间）</label>
+            <label>练习时间（时分）</label>
             <input type="time" class="form-input" id="logTime" step="60">
-            <span class="form-hint" id="logTimeHint" style="font-size:12px;color:#888;margin-top:4px"></span>
           </div>
           <div id="logEntries">
             <!-- 动态生成 -->
@@ -941,24 +954,21 @@
         <div class="card">
           <h3>录入老师要求</h3>
           <div class="form-group">
-            <label>上课日期（留空自动推算最近已上课）</label>
+            <label>上课日期</label>
             <input type="date" class="form-input" id="assignDate">
           </div>
           <div class="form-group" style="display:flex;gap:10px;flex-wrap:wrap">
             <div style="flex:1;min-width:120px">
               <label>阶段开始</label>
               <input type="date" class="form-input" id="assignStageStart">
-              <span style="font-size:11px;color:#aaa">留空自动推算</span>
             </div>
             <div style="flex:1;min-width:120px">
               <label>阶段结束</label>
               <input type="date" class="form-input" id="assignStageEnd">
-              <span style="font-size:11px;color:#aaa">留空自动推算</span>
             </div>
             <div style="flex:0 0 100px">
               <label>第几期</label>
               <input type="number" class="form-input" id="assignStageOrder" min="1" step="1">
-              <span style="font-size:11px;color:#aaa">留空自动</span>
             </div>
           </div>
           <div id="assignEntries">
@@ -973,17 +983,15 @@
             <label>📷 配图（风格化卡片）</label>
             <div id="assignImagePreview" class="image-preview" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <input type="file" id="assignImageInput" accept="image/jpeg,image/png" multiple style="display:none">
-            <button class="btn btn-secondary" id="addAssignImageBtn">+ 选择图片</button>
-            <span style="font-size:11px;color:#aaa;margin-left:8px">支持 jpg / png 格式</span>
+            <button class="btn btn-secondary" id="addAssignImageBtn">+ 选择图片（JPG / PNG）</button>
             <div id="assignImageStatus" style="font-size:12px;color:#888;margin-top:4px"></div>
           </div>
           <div class="form-group">
             <label>老师示范视频</label>
             <div id="assignVideoList" class="assign-video-list"></div>
             <input type="file" id="assignVideoInput" accept="video/mp4,video/quicktime,.mp4,.mov" style="display:none">
-            <button type="button" class="btn btn-secondary" id="addAssignVideoBtn">+ 添加视频</button>
+            <button type="button" class="btn btn-secondary" id="addAssignVideoBtn">+ 添加视频（MP4 / MOV，≤ 200MB）</button>
             <button type="button" class="btn btn-secondary" id="retryAssignVideoBtn" style="display:none;margin-left:8px">重试</button>
-            <span style="font-size:11px;color:#aaa;margin-left:8px">支持 mp4 / mov，上限 200MB</span>
             <div id="assignVideoProgressWrap" class="assign-video-progress-wrap">
               <div class="assign-video-progress-track"><div id="assignVideoProgressFill" class="assign-video-progress-fill"></div></div>
               <div id="assignVideoProgressText" class="assign-video-progress-text"></div>
@@ -2063,7 +2071,6 @@ function renderAssignEntries() {
         <button class="remove-btn" data-idx="${i}">×</button>
       </div>
       <div class="entry-segments" data-idx="${i}" style="display:none;margin:4px 0 6px;padding:6px 8px;background:#fbf8f0;border:1px dashed #e0d4b0;border-radius:8px">
-        <div style="font-size:11px;color:#a09070;margin-bottom:4px">分段速度 (每段: 说明 + 速度, 如 前3天/♩=95, 交替/♩=95♩=100)</div>
         <div class="seg-rows" data-idx="${i}"></div>
         <button type="button" class="seg-add-btn" data-idx="${i}" style="margin-top:4px;padding:3px 10px;border:1px solid #d4c9a8;border-radius:6px;background:#fff;color:#8B6914;cursor:pointer;font-size:12px">＋ 添加分段</button>
       </div>
@@ -2075,7 +2082,7 @@ function renderAssignEntries() {
 倒序分句练习">${entry.requirement || ''}</textarea>
       </div>
       <div class="entry-sessions" data-idx="${i}">
-        <div class="entry-sessions-head">练习环节 <span class="hint">从科目预置环节带出，速度会联动练习助手</span></div>
+        <div class="entry-sessions-head">练习环节</div>
         <div class="entry-session-rows" data-idx="${i}">${(entry.sessions || []).map((s, si) => assignSessionRowHtml(i, si, s)).join('')}</div>
         <button type="button" class="entry-session-add" data-idx="${i}">＋ 加一个环节</button>
       </div>`;
@@ -2879,7 +2886,6 @@ function startEditAssignment(lessonDate) {
             ${editItems.length > 1 ? `<button type="button" class="del-edit-item-btn" data-edit-idx="${i}" style="width:24px;height:24px;border-radius:50%;border:none;background:rgba(255,107,107,0.1);color:#FF6B6B;cursor:pointer;font-size:16px;flex-shrink:0" aria-label="删除该行">×</button>` : ''}
           </div>
           <div class="entry-segments edit-entry-segments" data-edit-idx="${i}" style="display:none;margin:4px 0 6px;padding:6px 8px;background:#fbf8f0;border:1px dashed #e0d4b0;border-radius:8px">
-            <div style="font-size:11px;color:#a09070;margin-bottom:4px">分段速度 (每段: 说明 + 速度)</div>
             <div class="edit-seg-rows" data-edit-idx="${i}"></div>
             <button type="button" class="seg-add-btn edit-seg-add-btn" data-edit-idx="${i}" style="margin-top:4px;padding:3px 10px;border:1px solid #d4c9a8;border-radius:6px;background:#fff;color:#8B6914;cursor:pointer;font-size:12px">＋ 添加分段</button>
           </div>

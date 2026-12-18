@@ -2803,11 +2803,9 @@ def prepare_page():
             req = it.get('requirements') or it.get('requirement', '')
             reqs = req.split("\n") if req else []
             req_lines = "".join(f"      <li>{r}</li>\n" for r in reqs)
-            item_id_str = f"(item_id: {it.get('item_id')})" if it.get('item_id') else ""
             assign_items_html += f"""<div class="assign-subject">
         <div class="assign-subject-header">
           <span class="assign-subject-name">{it['item']}</span>
-          <span class="assign-subject-id">{item_id_str}</span>
         </div>
         <ul class="assign-subject-reqs">
 {req_lines}
