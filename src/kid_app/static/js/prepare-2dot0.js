@@ -229,7 +229,7 @@
     if (reduce) return;
     var hasGsap = typeof gsap !== 'undefined';
     var nodes = document.querySelectorAll(
-      '.steps-section .section-label, .steps-section .section-title, .steps-section .step-card, .assignment-card, .cta-float-btn'
+      '.steps-section .section-title, .steps-section .step-card, .assignment-card, .cta-float-btn'
     );
     if (!nodes.length) return;
     var io = new IntersectionObserver(function (ents) {
@@ -247,7 +247,6 @@
 
   function enhanceV2Hero() {
     if (reduce || typeof gsap === 'undefined') return;
-    gsap.from('.hero-v2-eyebrow', { y: 10, duration: 0.55, ease: 'power2.out' });
     gsap.from('.hero-v2-bless', { y: 18, duration: 0.7, delay: 0.08, ease: 'power3.out' });
     gsap.from('.hero-v2-row, .hero-v2-sub, .hero-v2-hint', {
       y: 10, duration: 0.5, delay: 0.2, stagger: 0.08, ease: 'power2.out'

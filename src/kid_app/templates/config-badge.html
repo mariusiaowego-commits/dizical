@@ -24,6 +24,43 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/badge.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <style>
+    .v21-section-title { margin-bottom: 20px; }
+    .v21-help {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      font-family: inherit;
+    }
+    .v21-help:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    .v21-empty-action { margin-top: 12px; }
+    @media (max-width: 640px) {
+      .v2-tabs { margin: 16px 0; }
+      .tab-headers {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        border-bottom: 0;
+      }
+      .tab-header {
+        padding: 10px 8px;
+        border: 1px solid #E5E7EB;
+        border-radius: 10px;
+        background: white;
+        font-size: 13px;
+        line-height: 1.3;
+        text-align: center;
+      }
+      .tab-header.active {
+        border-color: var(--primary);
+        background: rgba(255, 107, 107, 0.06);
+      }
+    }
+  </style>
 </head>
 <body class="has-sidebar">
   {% include "_sidebar.html" %}
@@ -53,13 +90,11 @@
           <!-- 基础信息 -->
           <div class="v21-section">
             <h4 class="v21-section-title">基础信息</h4>
-            <p class="v21-section-desc">Badge 的 ID、名称和分类</p>
             <!-- V2.5 (2026-06-16): sophon.at 单列堆叠 - 每个字段独立一行 -->
             <div class="v21-row">
               <div class="v21-field">
                 <label for="v21Id">Badge ID <span class="v21-req">*</span></label>
                 <input type="text" id="v21Id" name="id" required pattern="[a-zA-Z0-9_]+" placeholder="grade_5 / streak_30">
-                <small>英文/数字/下划线, 跟 V1 一致</small>
               </div>
             </div>
             <div class="v21-row">
@@ -104,7 +139,6 @@
               <div class="v21-field">
                 <label for="v21AchievedAtOverride">解锁时间 (achieved_at_override)</label>
                 <input type="date" id="v21AchievedAtOverride" name="achieved_at_override" placeholder="YYYY-MM-DD">
-                <small>通用字段, 3 种场景: (1) 考级/获奖填 = 一次性事件 (填了立即 unlocked + 显示时间). (2) 纪念章填 (跟 unlock_strategy='immediate' 配合). (3) 留空 = 走 calc 自动评估.</small>
               </div>
             </div>
             <div class="v21-row" id="v21SeasonalRow" style="display:none">
@@ -116,21 +150,18 @@
                   <option value="monthly" selected>monthly</option>
                   <option value="stage">stage</option>
                 </select>
-                <small>category=seasonal 时必填</small>
               </div>
             </div>
             <div class="v21-row">
               <div class="v21-field">
                 <label for="v21DisplayFormat">显示格式</label>
                 <input type="text" id="v21DisplayFormat" name="display_format" value="achieved_flag" placeholder="achieved_flag / top_items / ...">
-                <small>默认 achieved_flag</small>
               </div>
             </div>
             <div class="v21-row">
               <div class="v21-field">
                 <label for="v21SortOrder">Sort Order</label>
                 <input type="number" id="v21SortOrder" name="sort_order" placeholder="留空 = MAX + 1">
-                <small>留空自动取最大 + 1</small>
               </div>
             </div>
           </div>
@@ -138,7 +169,6 @@
           <!-- 内容 (placeholder + 典故) -->
           <div class="v21-section">
             <h4 class="v21-section-title">内容</h4>
-            <p class="v21-section-desc">英文描述 (给 AI 生图用) + 中文典故 + 达成条件</p>
             <!-- 图片来源选择 -->
             <div class="v21-row">
               <div class="v21-field">
@@ -154,7 +184,6 @@
               <div class="v21-field">
                 <label for="v21ImagePath">图片本地路径 <span class="v21-req">*</span></label>
                 <input type="text" id="v21ImagePath" name="image_path" placeholder="/Users/mt16/Desktop/badge_xxx.png 或 data/lib/badge_data/xxx.png">
-                <small>绝对路径或相对项目根目录. 提交后自动复制到项目 .tmp/ 目录, 原文件不动.</small>
               </div>
             </div>
             <div class="v21-row">
@@ -164,14 +193,12 @@
                   <textarea id="v21Placeholder" name="placeholder" required minlength="5" rows="3" placeholder="a cute anime girl blowing bamboo flute..."></textarea>
                   <button type="button" class="v21-ai-btn" onclick="v21AiDraft()" id="v21AiBtn">AI 草拟</button>
                 </div>
-                <small>>= 5 字符英文, V2.1 支持 AI 自动草拟 (需 dizical profile 配置)</small>
               </div>
             </div>
             <div class="v21-row">
               <div class="v21-field v21-field-wide">
                 <label for="v21ZhStory">典故 (zh_story) <span class="v21-req">*</span></label>
                 <textarea id="v21ZhStory" name="zh_story" required rows="3" placeholder="很久很久以前..."></textarea>
-                <small>Badge 故事背景, 中英文皆可. AI 草拟 placeholder 时也会参考这段</small>
               </div>
             </div>
             <!-- V2.2.1 (2026-06-15): 条件文案 (cond_text) 必填 + AI 生成按钮 -->
@@ -182,7 +209,6 @@
                   <textarea id="v21CondText" name="cond_text" required rows="2" placeholder="例: 帮妈妈批 1 次数学作业&#10;或点 'AI 生成' 让 AI 帮你出一句" style="flex:1;"></textarea>
                   <button type="button" id="v21AiCondBtn" class="v21-ai-btn" onclick="v21AiCond()" style="flex:0 0 auto; align-self:flex-start;">AI 生成</button>
                 </div>
-                <small>弹窗里"达成条件"显示的一句话. 必填 (跟典故分开显示). 可手填或点 AI 按钮生成后改.</small>
               </div>
             </div>
           </div>
@@ -250,7 +276,7 @@
         </div>
         <div id="v21PendingEmpty" class="v21-pending-empty" style="display:none">
           <p>没有待确认 badge</p>
-          <p>先去"新建 Badge 草稿" tab 填表, 切到 hermes chat 跑 <code>/badge-image</code> skill 生图, 生成完后这里会列出.</p>
+          <button type="button" class="v21-refresh-btn v21-empty-action" onclick="v21SwitchTab('new-draft')">新建 Badge 草稿</button>
         </div>
         <div id="v21PendingLoading" class="v21-pending-loading" style="display:none">
           <div class="braille-spinner" aria-label="加载中">⠿</div>
@@ -264,9 +290,6 @@
           <span class="v21-pending-count">共 <b id="v21AppearanceCount">0</b> 条</span>
           <button type="button" class="v21-refresh-btn" onclick="v21LoadAppearance()">刷新</button>
         </div>
-        <p class="v21-appearance-note">
-          主题留空 = 跟随类型兜底. 改完点"保存", 只更新这一行, 不整页刷新.
-        </p>
         <div class="v21-appearance-head">
           <span>名称</span>
           <span>类型</span>
@@ -279,7 +302,7 @@
         </div>
         <div id="v21AppearanceEmpty" class="v21-pending-empty" style="display:none">
           <p>还没有徽章</p>
-          <p>先去"新建 Badge 草稿" tab 建一枚, 再回来设主题.</p>
+          <button type="button" class="v21-refresh-btn v21-empty-action" onclick="v21SwitchTab('new-draft')">新建 Badge 草稿</button>
         </div>
         <div id="v21AppearanceLoading" class="v21-pending-loading" style="display:none">
           <div class="braille-spinner" aria-label="加载中">⠿</div>
@@ -293,9 +316,6 @@
           <span class="v21-pending-count">共 <b id="v21ManualCount">0</b> 枚</span>
           <button type="button" class="v21-refresh-btn" onclick="v21LoadManual()">刷新</button>
         </div>
-        <p class="v21-appearance-note">
-          仅展示解锁策略为 manual 的徽章。选择达成日期（不可选未来日期）后点"颁发"即刻点亮并触发一次领取弹窗；"撤销"将完全归零。
-        </p>
         <div class="v21-appearance-head v21-manual-head">
           <span>名称</span>
           <span>类型 / 星级</span>
@@ -306,7 +326,6 @@
         <div id="v21ManualList" class="v21-appearance-list"></div>
         <div id="v21ManualEmpty" class="v21-pending-empty" style="display:none">
           <p>暂无手动颁发类徽章</p>
-          <p>仅展示 unlock_strategy = manual 的徽章。</p>
         </div>
         <div id="v21ManualLoading" class="v21-pending-loading" style="display:none">
           <div class="braille-spinner" aria-label="加载中">⠿</div>
@@ -335,27 +354,28 @@
     }
 
     // ─── V2 初始化: Tab 切换 + Portal 检查 ──────────────
-    document.querySelectorAll('.tab-header').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tabName = btn.dataset.tab;
-        document.querySelectorAll('.tab-header').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-        btn.classList.add('active');
-        const target = document.querySelector(`.tab-content[data-tab-content="${tabName}"]`);
-        if (target) target.style.display = 'block';
-        // 切到 "待确认" 时拉一次 discoveries (V2.1 阶段 2.2 真实实现)
-        if (tabName === 'pending') {
-          v21LoadPending();
-        }
-        // sprint 26091301 B2: 切到 "卡片外观" 时拉一次全量列表
-        if (tabName === 'appearance') {
-          v21LoadAppearance();
-        }
-        // 2026-10-20 feat/badge-manual-award-261020: 切到 "手动颁发" 时拉一次 manual 列表
-        if (tabName === 'manual') {
-          v21LoadManual();
-        }
+    function v21SwitchTab(tabName) {
+      document.querySelectorAll('.tab-header').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabName);
       });
+      document.querySelectorAll('.tab-content').forEach(c => {
+        c.style.display = c.dataset.tabContent === tabName ? 'block' : 'none';
+      });
+      // 切到 "待确认" 时拉一次 discoveries (V2.1 阶段 2.2 真实实现)
+      if (tabName === 'pending') {
+        v21LoadPending();
+      }
+      // sprint 26091301 B2: 切到 "卡片外观" 时拉一次全量列表
+      if (tabName === 'appearance') {
+        v21LoadAppearance();
+      }
+      // 2026-10-20 feat/badge-manual-award-261020: 切到 "手动颁发" 时拉一次 manual 列表
+      if (tabName === 'manual') {
+        v21LoadManual();
+      }
+    }
+    document.querySelectorAll('.tab-header').forEach(btn => {
+      btn.addEventListener('click', () => v21SwitchTab(btn.dataset.tab));
     });
 
     // ─── V2.1 阶段 2.2: 待确认 Badge 列表 ─────────────
@@ -860,7 +880,7 @@
     }
 
     // ── Bug #6 修法 (2026-06-15): v21-section 字段 tooltip (GSAP fade-in) ──
-    // 9 个字段的 help 文案 (大白话, 不写 jargon)
+    // 字段 help 文案 (大白话, 不写 jargon)
     const V21_HELP = {
       v21Id: "Badge 的英文 ID, 唯一标识. 只用英文/数字/下划线. 例: grade_5 / streak_30",
       v21Name: "Badge 的中文名, 孩子能叫出来的名字. 例: 长音练习",
@@ -868,11 +888,12 @@
       v21Category: "milestone = 永久勋章 (写三表 + 等 calc 接入后解锁) / seasonal = 节日季节限定 (实时计算)",
       v21UnlockStrategy: "解锁策略. calc = 走计算逻辑 (默认, 跟练习相关, 需 calc 接入) / immediate = 立即解锁 (纪念章, 跟练习无关, commit 时直接 achieved=Y)",
       v21AchievedAtOverride: "通用解锁时间字段. 3 种用法: (1) 一次性事件 (考级/获奖/表彰) — 填日期, 立即 unlocked, 弹窗显示'考出时间: YYYY-MM-DD'. (2) 纪念章场景 — 跟 unlock_strategy='immediate' 配合填, modal-cond 显示'立即解锁'. (3) 跟练习相关 — 留空走 calc 自动评估. 不限 grade 1-10, 任何新 badge 都能用.",
-      v21SeasonalType: "seasonal 专属: daily (每日打卡) / weekly (周冠军) / monthly (月度) / stage (阶段达成)",
+      v21SeasonalType: "category=seasonal 时必填. daily (每日打卡) / weekly (周冠军) / monthly (月度) / stage (阶段达成)",
       v21DisplayFormat: "前端展示格式. achieved_flag = 完成型, 达成打勾. 一般不用改",
       v21SortOrder: "展示顺序, 数字小的在前. 留空 = 追加到末尾 (MAX+1)",
-      v21Placeholder: "英文描述想画的画面 (喂给 AI 生图模型). 要具体: 人物 + 动作 + 道具 + 背景 + 风格. 例: a chibi girl with bamboo flute...",
-      v21ZhStory: "中文典故 + 鼓励小故事, 弹窗里给孩子看. 写居里夫人/祖逖这类历史人物, 跟孩子能产生共鸣",
+      v21ImagePath: "绝对路径或相对项目根目录. 提交后自动复制到项目 .tmp/ 目录, 原文件不动.",
+      v21Placeholder: "英文描述想画的画面 (喂给 AI 生图模型), 必填且至少 5 字符. 要具体: 人物 + 动作 + 道具 + 背景 + 风格. AI 草拟需先配置 dizical profile.",
+      v21ZhStory: "典故 + 鼓励小故事, 弹窗里给孩子看, 中英文皆可. 写居里夫人/祖逖这类历史人物, 跟孩子能产生共鸣. AI 草拟 Placeholder 时也会参考这段.",
       v21CondText: "弹窗里 '达成条件' 显示的一句话. 解释孩子为什么能获得这个徽章. 必填 (跟典故分开显示). 可手填, 或点 'AI 生成' 让 AI 出一句后改.",
       v21Threshold: "达成阈值 (数字). 例: 30 = 累计 30 天/分钟/次数. 留空 = 由 calc 决定",
       v21StatLogic: "高级字段. 描述 calc 怎么算达成. 一般留空, 由 /calc-apply skill 单独补",
@@ -884,9 +905,12 @@
         const label = document.querySelector(`label[for="${id}"]`);
         if (!label) return;
         if (label.querySelector('.v21-help')) return;  // 避免重复
-        const help = document.createElement('span');
+        const help = document.createElement('button');
         help.className = 'v21-help';
+        help.type = 'button';
         help.textContent = '?';
+        help.setAttribute('aria-label', '查看帮助');
+        help.setAttribute('aria-expanded', 'false');
         help.setAttribute('data-help', V21_HELP[id]);
         label.appendChild(help);
       });
@@ -895,27 +919,65 @@
         const tip = document.createElement('div');
         tip.id = 'v21-help-tooltip';
         tip.className = 'v21-tooltip';
+        tip.setAttribute('role', 'tooltip');
         document.body.appendChild(tip);
       }
-      // event delegation: hover ? 显示, mouseleave 隐藏
+      const showHelp = target => {
+        const tip = document.getElementById('v21-help-tooltip');
+        if (!tip || !target) return;
+        gsap.killTweensOf(tip);
+        document.querySelectorAll('.v21-help').forEach(h => h.setAttribute('aria-expanded', 'false'));
+        target.setAttribute('aria-expanded', 'true');
+        tip.textContent = target.getAttribute('data-help');
+        const rect = target.getBoundingClientRect();
+        const half = Math.min(130, Math.max(0, window.innerWidth / 2 - 12));
+        const center = Math.max(half + 12, Math.min(window.innerWidth - half - 12, rect.left + rect.width / 2));
+        tip.style.left = center + 'px';
+        tip.style.transform = 'translateX(-50%)';
+        const tipHeight = tip.offsetHeight;
+        const top = rect.bottom + 8 + tipHeight > window.innerHeight - 12
+          ? Math.max(12, rect.top - tipHeight - 8)
+          : rect.bottom + 8;
+        tip.style.top = top + 'px';
+        tip.style.visibility = 'visible';
+        gsap.fromTo(tip, {opacity: 0, y: -4}, {opacity: 1, y: 0, duration: 0.18, ease: 'back.out(1.4)'});
+      };
+      const hideHelp = () => {
+        const tip = document.getElementById('v21-help-tooltip');
+        if (!tip) return;
+        gsap.killTweensOf(tip);
+        document.querySelectorAll('.v21-help').forEach(h => h.setAttribute('aria-expanded', 'false'));
+        gsap.to(tip, {opacity: 0, duration: 0.12, ease: 'power2.in',
+          onComplete: () => { tip.style.visibility = 'hidden'; }});
+      };
+      // event delegation: hover / 聚焦 / 点按 ? 显示, 移出 / 失焦 / Esc 隐藏
       document.addEventListener('mouseover', e => {
-        if (e.target.classList && e.target.classList.contains('v21-help')) {
-          const tip = document.getElementById('v21-help-tooltip');
-          tip.textContent = e.target.getAttribute('data-help');
-          const rect = e.target.getBoundingClientRect();
-          tip.style.left = (rect.left + rect.width/2) + 'px';
-          tip.style.top  = (rect.bottom + 6) + 'px';
-          tip.style.transform = 'translateX(-50%)';
-          tip.style.visibility = 'visible';
-          gsap.fromTo(tip, {opacity: 0, y: -4}, {opacity: 1, y: 0, duration: 0.18, ease: 'back.out(1.4)'});
-        }
+        const help = e.target.closest && e.target.closest('.v21-help');
+        if (help) showHelp(help);
       });
       document.addEventListener('mouseout', e => {
-        if (e.target.classList && e.target.classList.contains('v21-help')) {
-          const tip = document.getElementById('v21-help-tooltip');
-          gsap.to(tip, {opacity: 0, duration: 0.12, ease: 'power2.in',
-            onComplete: () => { tip.style.visibility = 'hidden'; }});
+        const help = e.target.closest && e.target.closest('.v21-help');
+        if (help) hideHelp();
+      });
+      document.addEventListener('focusin', e => {
+        const help = e.target.closest && e.target.closest('.v21-help');
+        if (help) showHelp(help);
+      });
+      document.addEventListener('focusout', e => {
+        const help = e.target.closest && e.target.closest('.v21-help');
+        if (help) hideHelp();
+      });
+      document.addEventListener('click', e => {
+        const help = e.target.closest && e.target.closest('.v21-help');
+        if (help) {
+          e.preventDefault();
+          showHelp(help);
+        } else {
+          hideHelp();
         }
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') hideHelp();
       });
     }
     document.addEventListener('DOMContentLoaded', v21InitHelp);
@@ -1015,7 +1077,6 @@
         row.innerHTML = `
           <div class="v21-appearance-name">
             <span>${v21Esc(item.name)}</span>
-            <small>${v21Esc(item.type || '')}</small>
           </div>
           <div class="v21-appearance-type">${v21Esc(item.type || '-')}</div>
           <div class="v21-appearance-cell">${v21ThemeSelectHtml(item.card_theme)}</div>
@@ -1134,7 +1195,7 @@
         actionCell = `<button type="button" class="v21-appearance-save-btn" data-role="award-btn">颁发</button>`
           + `<span class="v21-appearance-msg" data-msg></span>`;
       } else if (mode === 'confirm') {
-        actionCell = `<button type="button" class="v21-appearance-save-btn v21-manual-danger-btn" data-role="confirm-revoke-btn">确认撤销</button>`
+        actionCell = `<button type="button" class="v21-appearance-save-btn v21-manual-danger-btn" data-role="confirm-revoke-btn">确认撤销（清零）</button>`
           + `<button type="button" class="v21-appearance-save-btn" data-role="cancel-revoke-btn">取消</button>`
           + `<span class="v21-appearance-msg" data-msg></span>`;
       } else {

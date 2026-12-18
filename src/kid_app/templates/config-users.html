@@ -77,6 +77,7 @@
     .badge {
       display: inline-block; padding: 3px 10px; border-radius: 9999px;
       font-size: 12px; font-weight: 500;
+      white-space: nowrap;
     }
     .badge-dad { background: #FFF5E5; color: #C2691A; }
     .badge-student { background: #FFE5F0; color: #C2185B; }
@@ -121,18 +122,70 @@
 
     /* Sprint v3.3.1 HIGH-2: 行操作按钮 iPad icon-only */
     .row-actions { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
+    .row-actions .btn { padding: 4px 10px; font-size: 12px; }
     .row-actions .btn .btn-label { display: inline; }
     .row-actions .btn .btn-icon { display: none; font-size: 14px; line-height: 1; }
+    .cell-actions { text-align: right; white-space: nowrap; }
+    .table-wrap { width: 100%; }
     @media (max-width: 1099px) {
       .row-actions .btn .btn-label { display: none; }
       .row-actions .btn .btn-icon { display: inline; }
       .row-actions .btn { padding: 6px 8px; min-width: 32px; }
     }
+    @media (max-width: 900px) {
+      .container { margin: 18px auto; }
+      .header { padding: 14px 16px; gap: 12px; }
+      table, thead, tbody, tr, td { display: block; }
+      table { background: transparent; box-shadow: none; overflow: visible; }
+      thead { display: none; }
+      tbody { display: grid; gap: 12px; }
+      tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+        background: white;
+        border: 1px solid #F0F0F0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      }
+      tbody tr:last-child { border-bottom: 1px solid #F0F0F0; }
+      tbody td { padding: 0; min-width: 0; font-size: 14px; }
+      tbody td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 3px;
+        font-size: 11px;
+        font-weight: 500;
+        color: #999;
+      }
+      tbody td.cell-actions {
+        grid-column: 1 / -1;
+        text-align: left;
+        white-space: normal;
+        padding-top: 10px;
+        border-top: 1px solid #F2F2F2;
+      }
+      tbody td.cell-actions::before { display: none; }
+      tbody td[colspan] { grid-column: 1 / -1; padding: 24px 0; text-align: center; }
+      tbody td[colspan]::before { display: none; }
+      .row-actions { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+      .row-actions .btn .btn-label { display: inline; }
+      .row-actions .btn .btn-icon { display: none; }
+      .row-actions .btn { padding: 6px 10px; min-width: 0; }
+    }
+    @media (max-width: 520px) {
+      .container { padding: 0 12px; }
+      .header { flex-wrap: wrap; padding: 12px 16px; }
+      .header h1 { font-size: 17px; }
+      .toolbar { gap: 8px; }
+      .modal { padding: 22px; }
+    }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>dizical 用户管理 (Sprint 26081003)</h1>
+    <h1>dizical 用户管理</h1>
     <div class="right">
       <a href="/config">← 返回配置</a>
       <a href="/">首页</a>
@@ -191,12 +244,11 @@
     <!-- Q7 邀请链接 -->
     <div style="background:white; border-radius:12px; padding:20px; margin-bottom:18px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-        <strong style="color:#2C3E50;">邀请新成员 (一次性链接)</strong>
+        <strong style="color:#2C3E50;">邀请新成员</strong>
         <button class="btn btn-secondary" onclick="openInviteModal()">+ 生成邀请链接</button>
       </div>
       <div id="inviteUrlDisplay" style="display:none;">
         <div style="background:#F0FFF0; padding:14px; border-radius:8px; border:1px dashed #4CAF50; margin-bottom:10px;">
-          <div style="font-size:13px; color:#666; margin-bottom:6px;">把下面链接通过微信发给被邀请人 (过期前有效, 用完即失效):</div>
           <div style="display:flex; gap:8px; align-items:center;">
             <input id="inviteUrlText" style="flex:1; padding:8px; border:1px solid #DDD; border-radius:6px; font-family:monospace; font-size:12px;" readonly>
             <button class="btn btn-secondary" onclick="copyInviteUrl()">复制</button>
@@ -210,64 +262,66 @@
       </details>
     </div>
 
-    <table>
-      <thead>
-        <tr>
-          <th>用户名</th>
-          <th>显示名</th>
-          <th>角色</th>
-          <th>状态</th>
-          <th>最后登录</th>
-          <th>创建时间</th>
-          <th style="text-align:right;">操作</th>
-        </tr>
-      </thead>
-      <tbody id="userTableBody">
-        {% for u in users %}
-        <tr data-uid="{{ u.user_id }}">
-          <td><code style="background:#F8F8F8;padding:2px 8px;border-radius:4px;">{{ u.username }}</code></td>
-          <td>{{ u.display_name }}</td>
-          <td><span class="badge badge-{{ u.role }}">{{ role_labels.get(u.role, u.role) }}</span></td>
-          <td>
-            {% if u.revoked %}<span class="badge badge-revoked">已撤销</span>
-            {% elif u.must_change_password %}<span class="badge badge-family">待改密</span>
-            {% else %}<span style="color:#999;font-size:13px;">正常</span>{% endif %}
-          </td>
-          <td style="color:#666;font-size:13px;">{{ u.last_login_at or '—' }}</td>
-          <td style="color:#666;font-size:13px;">{{ u.created_at }}</td>
-          <td style="text-align:right;white-space:nowrap;">
-            <div class="row-actions">
-              <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;"
-                      title="设置指定密码" aria-label="设置指定密码"
-                      onclick="openSetPwModal({{ u.user_id }}, '{{ u.username }}')">
-                <span class="btn-icon" aria-hidden="true">🔒</span><span class="btn-label">设置密码</span>
-              </button>
-              <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;"
-                      title="重置密码" aria-label="重置密码"
-                      onclick="resetPw({{ u.user_id }}, '{{ u.username }}')">
-                <span class="btn-icon" aria-hidden="true">🔑</span><span class="btn-label">重置密码</span>
-              </button>
-              <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px;"
-                      title="踢出所有设备" aria-label="踢出所有设备"
-                      onclick="logoutAll({{ u.user_id }}, '{{ u.username }}')">
-                <span class="btn-icon" aria-hidden="true">🚪</span><span class="btn-label">踢出所有设备</span>
-              </button>
-              {% if not u.revoked %}
-              <button class="btn btn-danger" style="padding:4px 10px;font-size:12px;"
-                      title="撤销" aria-label="撤销"
-                      onclick="revokeUser({{ u.user_id }}, '{{ u.username }}')">
-                <span class="btn-icon" aria-hidden="true">✕</span><span class="btn-label">撤销</span>
-              </button>
-              {% endif %}
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-        {% if not users %}
-        <tr><td colspan="7" style="text-align:center;color:#999;padding:40px;">暂无账号. 点击右上"新建账号"开始.</td></tr>
-        {% endif %}
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>用户名</th>
+            <th>显示名</th>
+            <th>角色</th>
+            <th>状态</th>
+            <th>最后登录</th>
+            <th>创建时间</th>
+            <th style="text-align:right;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="userTableBody">
+          {% for u in users %}
+          <tr data-uid="{{ u.user_id }}">
+            <td data-label="用户名"><code style="background:#F8F8F8;padding:2px 8px;border-radius:4px;">{{ u.username }}</code></td>
+            <td data-label="显示名">{{ u.display_name }}</td>
+            <td data-label="角色"><span class="badge badge-{{ u.role }}">{{ role_labels.get(u.role, u.role) }}</span></td>
+            <td data-label="状态">
+              {% if u.revoked %}<span class="badge badge-revoked">已撤销</span>
+              {% elif u.must_change_password %}<span class="badge badge-family">待改密</span>
+              {% else %}<span style="color:#999;font-size:13px;">正常</span>{% endif %}
+            </td>
+            <td data-label="最后登录" style="color:#666;font-size:13px;">{{ u.last_login_at or '—' }}</td>
+            <td data-label="创建时间" style="color:#666;font-size:13px;">{{ u.created_at }}</td>
+            <td class="cell-actions" data-label="操作">
+              <div class="row-actions">
+                <button class="btn btn-secondary"
+                        title="设置指定密码" aria-label="设置指定密码"
+                        onclick="openSetPwModal({{ u.user_id }}, '{{ u.username }}')">
+                  <span class="btn-icon" aria-hidden="true">🔒</span><span class="btn-label">设置密码</span>
+                </button>
+                <button class="btn btn-secondary"
+                        title="重置密码" aria-label="重置密码"
+                        onclick="resetPw({{ u.user_id }}, '{{ u.username }}')">
+                  <span class="btn-icon" aria-hidden="true">🔑</span><span class="btn-label">重置密码</span>
+                </button>
+                <button class="btn btn-secondary"
+                        title="踢出所有设备" aria-label="踢出所有设备"
+                        onclick="logoutAll({{ u.user_id }}, '{{ u.username }}')">
+                  <span class="btn-icon" aria-hidden="true">🚪</span><span class="btn-label">踢出所有设备</span>
+                </button>
+                {% if not u.revoked %}
+                <button class="btn btn-danger"
+                        title="撤销" aria-label="撤销"
+                        onclick="revokeUser({{ u.user_id }}, '{{ u.username }}')">
+                  <span class="btn-icon" aria-hidden="true">✕</span><span class="btn-label">撤销</span>
+                </button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          {% if not users %}
+          <tr><td colspan="7" style="text-align:center;color:#999;padding:40px;">暂无账号</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- 新建账号 modal -->
@@ -280,9 +334,9 @@
       <input id="newDisplayName" placeholder="例如 女儿">
       <label>角色</label>
       <select id="newRole">
-        <option value="student">学习者 (student)</option>
-        <option value="family">家人 (family)</option>
-        <option value="teacher">老师 (teacher)</option>
+        <option value="student">学习者</option>
+        <option value="family">家人</option>
+        <option value="teacher">老师</option>
       </select>
       <label>头像字母 (单字母, 默认取显示名首字)</label>
       <input id="newAvatar" placeholder="Y" maxlength="1">
@@ -299,13 +353,13 @@
       <h3>生成邀请链接</h3>
       <label>角色</label>
       <select id="inviteRole">
-        <option value="student">学习者 (student)</option>
-        <option value="family">家人 (family)</option>
-        <option value="teacher">老师 (teacher)</option>
+        <option value="student">学习者</option>
+        <option value="family">家人</option>
+        <option value="teacher">老师</option>
       </select>
       <label>过期时间 (小时, 默认 24)</label>
       <input id="inviteHours" type="number" value="24" min="1" max="720">
-      <label>可用次数 (默认 1, 一次性)</label>
+      <label>可用次数</label>
       <input id="inviteMaxUses" type="number" value="1" min="1" max="100">
       <label>备注 (可选, 给 dad 自己看)</label>
       <input id="inviteNote" type="text" placeholder="例如: 给妈妈" maxlength="128">
@@ -320,7 +374,6 @@
   <div class="modal-backdrop" id="setPwModal">
     <div class="modal">
       <h3 id="setPwTitle">设置指定密码</h3>
-      <p style="color:#888;font-size:13px;margin:4px 0 12px;">为 <span id="setPwUser" style="font-weight:600;color:#333;"></span> 设置一个新密码。设置后立即生效（至少 6 位），不会存明文。</p>
       <label>新密码 (至少 6 位)</label>
       <input id="setNewPassword" type="password" autocomplete="new-password" minlength="6" placeholder="输入新密码">
       <label>确认新密码</label>
@@ -456,7 +509,7 @@
     let setPwTarget = null;  // {uid, username}
     function openSetPwModal(uid, username) {
       setPwTarget = {uid, username};
-      document.getElementById('setPwUser').textContent = `「${username}」`;
+      document.getElementById('setPwTitle').textContent = `为 ${username} 设置密码`;
       document.getElementById('setNewPassword').value = '';
       document.getElementById('setConfirmPassword').value = '';
       document.getElementById('setPwModal').classList.add('show');
@@ -468,12 +521,13 @@
     }
     async function setPassword() {
       if (!setPwTarget) { closeSetPwModal(); return; }
+      const target = setPwTarget;
       const np = document.getElementById('setNewPassword').value;
       const cp = document.getElementById('setConfirmPassword').value;
       if (np.length < 6) { alert('密码至少 6 位'); return; }
       if (np !== cp) { alert('两次输入的密码不一致'); return; }
-      if (!confirm(`为 ${setPwTarget.username} 设置新密码? 设置后立即生效, 原密码失效.`)) return;
-      const r = await fetch(`/config/api/users/${setPwTarget.uid}/set-password`, {
+      if (!confirm(`为 ${target.username} 设置新密码? 设置后立即生效, 原密码失效.`)) return;
+      const r = await fetch(`/config/api/users/${target.uid}/set-password`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({pin: CURRENT_PIN, new_password: np}),
@@ -481,7 +535,7 @@
       const data = await r.json();
       closeSetPwModal();
       if (!data.ok) { alert('失败: ' + data.error); return; }
-      showPw(setPwTarget.username + ' 的新密码已设置', data.new_password, '密码设置成功，已立即生效. 请通过安全渠道告知该用户.');
+      showPw(target.username + ' 的新密码已设置', data.new_password, '密码设置成功，已立即生效. 请通过安全渠道告知该用户.');
     }
 
     function openInviteModal() { document.getElementById('inviteModal').classList.add('show'); }

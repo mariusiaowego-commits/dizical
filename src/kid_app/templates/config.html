@@ -98,13 +98,16 @@
     .pin-box h2 {
       font-size: 24px;
       color: var(--text);
-      margin: 0 0 8px;
+      margin: 0 0 20px;
     }
 
-    .pin-box p {
-      color: #7F8C8D;
-      font-size: 16px;
-      margin: 0 0 24px;
+    .pin-label {
+      display: block;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+      margin: 0 0 8px;
     }
 
     .pin-input {
@@ -156,23 +159,20 @@
     /* ── 配置卡片网格 ── */
     .config-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
       gap: 20px;
-    }
-    @media (max-width: 639px) {
-      .config-container { padding: 16px 12px; }
-      .config-grid { grid-template-columns: 1fr; }
-      .config-card { padding: 20px; }
-      .page-title { font-size: 22px; }
     }
 
     .config-card {
       background: white;
       border-radius: var(--radius);
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
+      padding: 22px 24px;
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      align-items: center;
       gap: 16px;
+      min-height: 96px;
+      box-sizing: border-box;
       transition: all 0.3s ease;
       cursor: pointer;
       text-decoration: none;
@@ -216,16 +216,15 @@
        - 卡片 hover 时同步抬升 4px, 跟 emoji 一致
     */
     .card-icon {
-      font-size: 48px;
-      line-height: 1;
       display: flex;
       align-items: center;
+      justify-content: center;
       transition: transform 0.3s ease;
     }
     .card-icon img,
     .card-icon svg {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       display: block;
     }
     .config-card:hover .card-icon {
@@ -233,30 +232,33 @@
     }
 
     .card-content {
-      flex: 1;
+      min-width: 0;
     }
 
     .card-content h3 {
-      font-size: 20px;
+      font-size: 19px;
       font-weight: bold;
       color: var(--text);
-      margin: 0 0 8px;
+      margin: 0;
+      line-height: 1.35;
     }
 
     .card-content p {
-      font-size: 14px;
+      font-size: 13px;
       color: #7F8C8D;
-      margin: 0;
-      line-height: 1.5;
+      margin: 4px 0 0;
+      line-height: 1.4;
     }
 
     .card-link {
       display: flex;
       align-items: center;
+      justify-self: end;
       gap: 8px;
       color: var(--sage);
       font-weight: 600;
-      font-size: 15px;
+      font-size: 14px;
+      white-space: nowrap;
     }
 
     .config-card[data-color="rose"] .card-link { color: var(--rose); }
@@ -270,22 +272,18 @@
       transform: translateX(4px);
     }
 
-    /* ── 底部信息 ── */
-    .footer-info {
-      margin-top: 48px;
-      text-align: center;
-      color: #7F8C8D;
-      font-size: 14px;
+    @media (max-width: 639px) {
+      .config-container { padding: 16px 12px; }
+      .config-grid { grid-template-columns: 1fr; }
+      .config-card {
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        gap: 12px;
+        padding: 18px 16px;
+        min-height: 84px;
+      }
+      .page-title { font-size: 22px; }
     }
 
-    .footer-info a {
-      color: var(--sage);
-      text-decoration: none;
-    }
-
-    .footer-info a:hover {
-      text-decoration: underline;
-    }
   </style>
 </head>
 <body>
@@ -295,7 +293,7 @@
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-box">
       <h2>🔐 管理台验证</h2>
-      <p>请输入管理员 PIN 码</p>
+      <label class="pin-label" for="pinInput">管理员 PIN</label>
       <input type="password" class="pin-input" id="pinInput" maxlength="8" placeholder="••••" autocomplete="off" inputmode="numeric">
       <div class="pin-error" id="pinError"></div>
       <button class="pin-submit" id="pinSubmit">验证</button>
@@ -331,7 +329,6 @@
         </div>
         <div class="card-content">
           <h3>练习科目配置</h3>
-          <p>管理大科目、小科目、归属关系、归档。支持增删改查和排序。</p>
         </div>
         <div class="card-link">
           <span>进入配置</span>
@@ -349,7 +346,6 @@
         </div>
         <div class="card-content">
           <h3>练习页配置</h3>
-          <p>配置练习页的视觉参数。本轮可调计时开始时票卡上的蒙版颜色。</p>
         </div>
         <div class="card-link">
           <span>进入配置</span>
@@ -368,7 +364,6 @@
         </div>
         <div class="card-content">
           <h3>练习记录</h3>
-          <p>录入练习、老师要求、本周总览、查看统计。</p>
         </div>
         <div class="card-link">
           <span>前往</span>
@@ -388,7 +383,6 @@
         </div>
         <div class="card-content">
           <h3>课程管理</h3>
-          <p>查看日历、添加/取消/调课、确认上课、缴费状态。</p>
         </div>
         <div class="card-link">
           <span>前往</span>
@@ -407,7 +401,6 @@
         </div>
         <div class="card-content">
           <h3>徽章制作</h3>
-          <p>4 步表单制作独立成就 badge：填元数据 → 写 placeholder → 选 calc 模板 → 走 Nous Portal 生图去背。批量模式可基于已认可 badge 衍生 N 个。</p>
         </div>
         <div class="card-link">
           <span>开始制作</span>
@@ -425,7 +418,6 @@
         </div>
         <div class="card-content">
           <h3>通知配置</h3>
-          <p>提醒时间、通知渠道、消息模板。即将推出...</p>
         </div>
         <div class="card-link">
           <span>即将推出</span>
@@ -443,7 +435,6 @@
         </div>
         <div class="card-content">
           <h3>表扬配置</h3>
-          <p>管理表扬祝福语池，配置每日随机展示的鼓励文案。</p>
         </div>
         <div class="card-link">
           <span>进入配置</span>
@@ -461,7 +452,6 @@
         </div>
         <div class="card-content">
           <h3>设计系统服务</h3>
-          <p>监控 dizicute intro demo 端口 (9876). 启动/重启/停止 demo 服务, 展示设计系统给朋友.</p>
         </div>
         <div class="card-link">
           <span>管理服务</span>
@@ -479,7 +469,6 @@
         </div>
         <div class="card-content">
           <h3>缴费配置</h3>
-          <p>学费标准、缴费周期、提醒规则。即将推出...</p>
         </div>
         <div class="card-link">
           <span>即将推出</span>
@@ -511,11 +500,6 @@
 
     </div>
 
-    <!-- 底部信息 -->
-    <div class="footer-info">
-      <p>dizical 竹笛课程管理助手 · <a href="/prepare">返回练习首页</a></p>
-    </div>
-
   </div>
 
   <script>
@@ -524,6 +508,7 @@
     const pinInput = document.getElementById('pinInput');
     const pinSubmit = document.getElementById('pinSubmit');
     const pinError = document.getElementById('pinError');
+    const pinBox = document.querySelector('.pin-box');
     const mainContent = document.getElementById('mainContent');
 
     // 检查是否已验证过PIN（从localStorage）
@@ -610,15 +595,10 @@
         { opacity: 0, y: -20 },
         { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }
       );
-
-      gsap.fromTo('.footer-info', 
-        { opacity: 0 },
-        { opacity: 1, duration: 0.5, delay: 0.6 }
-      );
     }
 
     // 自动聚焦 PIN 输入框
-    if (hasPin) {
+    if (!savedPin) {
       setTimeout(() => pinInput.focus(), 100);
     }
 

@@ -501,10 +501,9 @@
 
     /* 顶部状态栏 */
     .top-bar {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: flex-end; align-items: center;
       padding: 8px 4px 4px; font-size: 14px; color: #7F8C8D; margin-bottom: 8px;
     }
-    .top-bar .today-stat { font-size: 15px; color: #4ECDC4; font-weight: bold; }
     .top-bar .server-clock { font-size: 13px; background: #F8F9FA; border-radius: 12px; padding: 4px 12px; }
 
     /* ════════════════════════════════════════════════
@@ -947,10 +946,6 @@
     }
     .sp-content-tag:hover { background: #FF6B6B; color: #fff; border-color: #FF6B6B; }
     .sp-content-tags:empty { display: none; }
-    .sp-tempo-hint {
-      font-size: 12px; color: #A88B5C;
-      font-style: italic;
-    }
     /* V4 紧凑模式: session-panel 在窄屏 (iPad mini 横屏 ~600px) 时缩 BPM 步进器 */
     @media (max-width: 800px) {
       .sp-tempo-row-1 { gap: 6px; }
@@ -1233,7 +1228,6 @@
     }
     .selected-summary .sum-tag.tag-req { background: #FFF3C4; color: #7C4A00; border: 1.5px solid #F59E0B; }
     .selected-summary .sum-tag.tag-normal { background: #E8E8E8; color: #616161; border: 1.5px solid #BDBDBD; }
-    .selected-summary .sum-tag .sum-id { font-size: 10px; opacity: 0.5; font-weight: 500; margin-top: 2px; }
     .req-highlight-inline {
       background: #FFF8E0; border-left: 4px solid #F0D060;
       padding: 12px 14px; border-radius: 4px 12px 12px 4px;
@@ -1241,6 +1235,7 @@
       margin-bottom: 8px;
     }
     .req-highlight-inline:empty { display: none; }
+    .req-empty-state { padding: 4px 0; color: #8D6E63; font-size: 14px; line-height: 1.6; }
     .story-text-muted {
       font-style: italic; color: #8A8A8A; font-size: 14px; line-height: 1.7;
       margin: 0;
@@ -1322,15 +1317,6 @@
     }
     .spinner { color: #999; font-size: 14px; }
 
-    /* 模型标签 */
-    .model-tag {
-      display: inline-flex; align-items: center; gap: 4px;
-      background: #F5F5F5; border: 1px solid #E0E0E0; border-radius: 6px;
-      padding: 2px 8px; font-size: 11px; color: #999;
-      margin-top: 6px;
-    }
-    .model-tag .dot { width: 6px; height: 6px; border-radius: 50%; background: #4CAF50; }
-
     /* 归档 */
     .archived-toggle { display: block; width: 100%; padding: 12px; background: #F5F5F5; border: 2px dashed #BDBDBD; border-radius: 12px; font-size: 15px; color: #7F8C8D; cursor: pointer; text-align: center; margin-top: 8px; }
     .archived-section { display: none; margin-top: 10px; }
@@ -1398,7 +1384,6 @@
 
     body.practice-dsh-on { overflow: hidden; height: 100vh; }
     body.practice-dsh-on .item-section,
-    body.practice-dsh-on #reselectFloat,
     body.practice-dsh-on .today-records,
     body.practice-dsh-on .practice-footer { display: none !important; }
     /* 高度由 JS 按「视口底 - 容器顶」实算（fitDshLayout），不再用固定 108px 估算：
@@ -1469,7 +1454,6 @@
     }
     html[data-skin="ink"] .readout-sub small,
     html[data-skin="ink"] .sp-tempo-label,
-    html[data-skin="ink"] .sp-tempo-hint,
     html[data-skin="ink"] .meta-row { color: #8B949E; }
     html[data-skin="ink"] .step-btn {
       background: #212830; color: #F0F6FC; border-color: #30363D;
@@ -1504,7 +1488,6 @@
     .dash-card-inline.visible { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0; align-items: start; }
     .dci-item { text-align: center; padding-right: 10px; }
     .dci-name { font-size: 18px; font-weight: 700; color: #FF6B6B; display: block; line-height: 1.3; }
-    .dci-id { font-size: 10px; color: #8899AA; display: block; margin-top: 2px; }
     .dci-sep { width: 1px; background: rgba(255,255,255,0.15); flex-shrink: 0; margin: 0 10px; }
     .dci-detail { display: flex; flex-direction: column; gap: 4px; padding: 0 10px; }
     .dci-detail .dci-tempo { font-size: 14px; font-weight: 600; color: #FFD93D; }
@@ -1532,10 +1515,6 @@
     .item-section.compact .summary-layout { padding: 6px 0; }
     .item-section.compact { padding: 10px 24px; margin-bottom: 4px; }
 
-    /* V4: 重新选择浮动按钮 */
-    .reselect-float { display: inline-block; padding: 6px 16px; background: #FFFEFA; border: 1.5px solid #E8D8B0; border-radius: 8px; font-size: 14px; color: #FF6B6B; cursor: pointer; margin: 0 0 8px 24px; transition: all 0.2s; }
-    .reselect-float:hover { background: #FF6B6B; color: #fff; border-color: #FF6B6B; }
-    .reselect-float.visible { display: inline-block; }
   </style>
 </head>
 <body class="has-sidebar">
@@ -1631,12 +1610,11 @@
           <div id="feScreen2" class="finish-modal-screen finish-screen-zero" style="display:none">
             <div class="fe-header-row">
               <span class="icon-inline"><svg class="fe-header-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
-              <h3 class="fe-header-title">本次不记录遍数？</h3>
+              <h3 class="fe-header-title">本次只记时长？</h3>
             </div>
-            <p>当前遍数为「—」，点击确定将只记录练习时长，不统计重复遍数。</p>
             <div class="finish-modal-actions">
-              <button type="button" class="btn-resume" onclick="showScreenEarly(1)">返回修改</button>
-              <button type="button" class="btn-submit" onclick="confirmZeroFinishEarly()">确认不记遍数</button>
+              <button type="button" class="btn-resume" onclick="showScreenEarly(1)">返回填遍数</button>
+              <button type="button" class="btn-submit" onclick="confirmZeroFinishEarly()">确认只记时长</button>
             </div>
           </div>
       </div>
@@ -1717,12 +1695,11 @@
           <div id="fnScreen2" class="finish-modal-screen finish-screen-zero" style="display:none">
             <div class="fe-header-row">
               <span class="icon-inline"><svg class="fe-header-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
-              <h3 class="fe-header-title">本次不记录遍数？</h3>
+              <h3 class="fe-header-title">本次只记时长？</h3>
             </div>
-            <p>当前遍数为「—」，点击确定将只记录练习时长，不统计重复遍数。</p>
             <div class="finish-modal-actions">
-              <button type="button" class="btn-cancel" onclick="showScreenNormal(1)">返回修改</button>
-              <button type="button" class="btn-confirm" onclick="confirmZeroFinishNormal()">确认不记遍数</button>
+              <button type="button" class="btn-cancel" onclick="showScreenNormal(1)">返回填遍数</button>
+              <button type="button" class="btn-confirm" onclick="confirmZeroFinishNormal()">确认只记时长</button>
             </div>
           </div>
       </div>
@@ -1736,7 +1713,6 @@
 
   <!-- 顶部状态栏 -->
   <div class="top-bar">
-    <div class="today-stat">今日已练习: {{ today_text }}</div>
     <div class="server-clock" id="serverClock"></div>
   </div>
 
@@ -1752,7 +1728,6 @@
         <div class="summary-left">
           <div class="sum-tag" id="sumTag">
             <span class="sum-name" id="sumName"></span>
-            <span class="sum-id" id="sumId"></span>
           </div>
           <button class="resel-btn" onclick="toggleReselect()"><span>重新选择</span></button>
         </div>
@@ -1776,9 +1751,6 @@
     </div>
   </div>
 
-  <!-- V4: 重新选择按钮 (选item后出现在vertical-stack上方) -->
-  <button class="reselect-float" id="reselectFloat" onclick="toggleReselect()" style="display:none">重新选择</button>
-
   <!-- 垂直卡片：计时器 + 补录 -->
   <div class="vertical-stack" id="vertical-stack">
 
@@ -1788,7 +1760,7 @@
       <div class="tab-panel active" id="tabTimer">
       <!-- V4: Dashboard 内嵌在计时器卡片里 -->
       <div class="dash-card-inline" id="dashCardInline">
-        <div class="dci-item"><span class="dci-name" id="dciName">—</span><span class="dci-id" id="dciId"></span></div>
+        <div class="dci-item"><span class="dci-name" id="dciName">—</span></div>
         <div class="dci-detail"><span class="dci-tempo" id="dciTempo">选择科目</span><span class="dci-content" id="dciContent"></span></div>
         <div class="dci-assign"><span class="dci-assign-label">老师要求</span><span class="dci-assign-text" id="dciAssignText">—</span></div>
       </div>
@@ -1836,11 +1808,10 @@
             <input type="hidden" id="tempoBpmInput" value="80">
           </div>
           <div class="sp-tempo-row-2">
-            <div class="sp-tempo-hint" id="tempoHint">♪ = 80 (默认)</div>
             <div class="bpm-presets" id="bpmPresets"></div>
           </div>
           <div class="sp-content-tags" id="sessionContentTags"></div>
-          <input type="text" class="sp-content-input" id="sessionContentInput" maxlength="200" placeholder="练什么? 例如: 第一分句连吐" aria-label="本次练习内容">
+          <input type="text" class="sp-content-input" id="sessionContentInput" maxlength="200" placeholder="练习内容" aria-label="本次练习内容">
         </div>
       </div>
       </div><!-- /tabTimer -->
@@ -1861,7 +1832,7 @@
     <div class="today-summary-bar" id="todaySummaryBar">
       <div class="tsb-main">
         <div class="tsb-label">今日总时长</div>
-        <div class="tsb-value"><span id="todayTotalMins">0分</span><span class="tsb-unit"></span></div>
+        <div class="tsb-value"><span id="todayTotalMins">{{ today_text }}</span><span class="tsb-unit"></span></div>
       </div>
       <div class="tsb-side">
         <div class="tsb-stat"><span class="tsb-stat-num" id="todayItemCount">0</span><span class="tsb-stat-lbl">科目</span></div>
@@ -2438,7 +2409,7 @@
         reqs.forEach(r => { html += `<li style="margin-bottom:2px">${r}</li>`; });
         html += '</ol>';
       } else {
-        html += '<div style="opacity:0.6;font-size:13px">无具体老师要求，直接开始练习吧</div>';
+        html += '<div class="req-empty-state">无具体老师要求，直接开始练习吧</div>';
       }
 
       // 老师示范视频 Chip (Sprint 26083001 S3)
@@ -2518,14 +2489,14 @@
       sumFullName.style.color = '#aaa';
       streamMood(id, name, sumFullName);
 
-      // sumTag: 科目名 + ID
+      // sumTag: 科目名
       const sumTag = document.getElementById('sumTag');
       document.getElementById('sumName').textContent = name;
-      document.getElementById('sumId').textContent = '#' + id;
       sumTag.className = 'sum-tag ' + (isReq ? 'tag-req' : 'tag-normal');
 
       // sumReq: 流式生成完整摘要
       const sumReq = document.getElementById('sumReq');
+      sumReq.hidden = false;
       sumReq.innerHTML = '<span class="spinner"></span> <span style="color:#aaa">正在生成摘要...</span>';
       streamSummary(id, name, sumReq);
     }
@@ -2593,12 +2564,14 @@
           }
         }
         if (!text) {
-          el.innerHTML = '<span style="color:#aaa">暂无小故事</span>';
+          el.innerHTML = '';
+          el.hidden = true;
         } else {
           renderStoryText(el, text, true);
         }
       } catch(e) {
-        el.innerHTML = '<span style="color:#aaa">暂无小故事</span>';
+        el.innerHTML = '';
+        el.hidden = true;
       }
     }
 
@@ -2610,7 +2583,8 @@
 
       // 首次渲染：建结构
       if (!el.querySelector('.story-text')) {
-        el.innerHTML = '<div class="sum-req-content"><div class="story-text" style="font-size:15px;line-height:1.9;color:#444;letter-spacing:0.3px;"></div></div><div class="model-tag"><span class="dot"></span> Gemini 2.5 Flash-Lite</div>';
+        el.hidden = false;
+        el.innerHTML = '<div class="sum-req-content"><div class="story-text" style="font-size:15px;line-height:1.9;color:#444;letter-spacing:0.3px;"></div></div>';
         _lastStoryLen = 0;
       }
 
@@ -2746,7 +2720,7 @@
         let resp = await fetch('/api/assignments/latest?item_id=' + itemId);
         let d = await resp.json();
         if (d.found && d.tempo_note) {
-          applyTempo(d.tempo_note, d.tempo_bpm, '老师要求');
+          applyTempo(d.tempo_note, d.tempo_bpm);
           return;
         }
       } catch(e) {}
@@ -2754,20 +2728,18 @@
         let resp = await fetch('/api/practice-sessions/latest?item_id=' + itemId);
         let d = await resp.json();
         if (d.found) {
-          applyTempo(d.tempo_note, d.tempo_bpm, '上次');
+          applyTempo(d.tempo_note, d.tempo_bpm);
           return;
         }
       } catch(e) {}
-      applyTempo('♪', 80, '默认');
+      applyTempo('♪', 80);
     }
-    function applyTempo(note, bpm, source) {
+    function applyTempo(note, bpm) {
       // 只改主计时 panel 的音符按钮，避免误改补录
       document.querySelectorAll('#sessionPanel .sp-tempo-note-btn').forEach(b => b.classList.remove('selected'));
       const targetBtn = note === '♩' ? document.getElementById('tempoNoteMinim') : document.getElementById('tempoNoteQuaver');
       if (targetBtn) targetBtn.classList.add('selected');
       setBpmValue(bpm);
-      const hint = document.getElementById('tempoHint');
-      if (hint) hint.textContent = note + ' = ' + bpm + ' (' + source + ')';
       updateStartBtnState();
       updateDashboard();
     }
@@ -2796,18 +2768,12 @@
       const display = document.getElementById('tempoBpmDisplay');
       if (input) input.value = bpm;
       if (display) display.textContent = bpm;
-      const note = document.querySelector('#sessionPanel .sp-tempo-note-btn.selected')?.dataset?.note || '♪';
-      const hint = document.getElementById('tempoHint');
-      if (hint && !hint.textContent.includes('(')) hint.textContent = note + ' = ' + bpm;
     }
     function stepBpm(delta) {
       const input = document.getElementById('tempoBpmInput');
       let v = parseInt(input?.value) || 80;
       v = Math.max(40, Math.min(200, v + delta));
       setBpmValue(v);
-      const note = document.querySelector('#sessionPanel .sp-tempo-note-btn.selected')?.dataset?.note || '♪';
-      const hint = document.getElementById('tempoHint');
-      if (hint) hint.textContent = note + ' = ' + v;
       updateStartBtnState();
       updateDashboard();
     }
@@ -3457,8 +3423,6 @@
       card.classList.add('visible');
       gsap.fromTo(card, { opacity: 0, y: 16, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.7)" });
       gsap.fromTo('.record-item, .record-group', { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.45, stagger: 0.1, ease: "power3.out" });
-      const todayStat = document.querySelector('.today-stat');
-      if (todayStat) todayStat.textContent = '今日已练习: ' + (DizicalDur.fmt(todaySec) || '0分');
       const topbarAside = document.getElementById('mobileTopbarAside');
       if (topbarAside) topbarAside.textContent = DizicalDur.fmt(todaySec) || '0分';
     }
@@ -3527,7 +3491,6 @@
       const note = document.querySelector('#sessionPanel .sp-tempo-note-btn.selected')?.dataset?.note || '♪';
       const content = (document.getElementById('sessionContentInput')?.value || '').trim();
       document.getElementById('dciName').textContent = name;
-      document.getElementById('dciId').textContent = selectedItemId ? '#' + selectedItemId : '';
       document.getElementById('dciTempo').textContent = note + '=' + bpm;
       document.getElementById('dciContent').textContent = content || '未填写练习内容';
       // 老师要求: textContent 安全注入 (server 端 data-req 已转义单引号, 反正不渲染 HTML)
@@ -4288,24 +4251,15 @@ function settleSecToZero(){
       const minim = document.getElementById('tempoNoteMinim');
       const bpmInput = document.getElementById('tempoBpmInput');
       const contentInput = document.getElementById('sessionContentInput');
-      const hint = document.getElementById('tempoHint');
-      function syncHintText() {
-        if (!hint) return;
-        const note = document.querySelector('#sessionPanel .sp-tempo-note-btn.selected')?.dataset?.note || '♪';
-        const bpm = document.getElementById('tempoBpmInput')?.value || '80';
-        hint.textContent = note + ' = ' + bpm;
-      }
       if (quaver) quaver.addEventListener('click', () => {
         document.querySelectorAll('#sessionPanel .sp-tempo-note-btn').forEach(b => b.classList.remove('selected'));
         quaver.classList.add('selected');
-        syncHintText();
         updateStartBtnState();
         updateDashboard();
       });
       if (minim) minim.addEventListener('click', () => {
         document.querySelectorAll('#sessionPanel .sp-tempo-note-btn').forEach(b => b.classList.remove('selected'));
         minim.classList.add('selected');
-        syncHintText();
         updateStartBtnState();
         updateDashboard();
       });
@@ -4375,7 +4329,7 @@ function settleSecToZero(){
       <div class="sp-content-tags" id="emContentTags" style="flex:none;width:100%;margin-bottom:4px"></div>
     </div>
     <div class="em-row">
-      <input type="text" class="form-input" id="emContent" maxlength="200" placeholder="练什么?" style="flex:1">
+      <input type="text" class="form-input" id="emContent" maxlength="200" placeholder="练习内容" style="flex:1">
     </div>
     <div class="em-actions">
       <button class="em-btn em-btn-cancel" onclick="closeEditModal()">取消</button>

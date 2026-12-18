@@ -20,16 +20,13 @@
       border-radius: 16px;
       padding: 40px 36px;
       width: 380px;
-      max-width: 90vw;
+      max-width: calc(100vw - 24px);
+      box-sizing: border-box;
       box-shadow: 0 8px 32px rgba(255,107,107,0.12), 0 2px 8px rgba(0,0,0,0.04);
     }
     .login-title {
       font-size: 24px; font-weight: 600;
-      color: #2C3E50; text-align: center; margin: 0 0 8px 0;
-    }
-    .login-sub {
-      font-size: 14px; color: #666;
-      text-align: center; margin: 0 0 28px 0;
+      color: #2C3E50; text-align: center; margin: 0 0 28px 0;
     }
     .form-group { margin-bottom: 16px; }
     .form-label {
@@ -68,16 +65,15 @@
       display: none;
     }
     .login-error.show { display: block; }
-    .login-hint {
-      text-align: center; margin-top: 18px;
-      font-size: 12px; color: #999;
+
+    @media (max-width: 480px) {
+      .login-card { padding: 32px 24px; }
     }
   </style>
 </head>
 <body>
   <div class="login-card">
     <h1 class="login-title">dizical</h1>
-    <p class="login-sub">竹笛练习助手</p>
     <div id="loginError" class="login-error"></div>
     <form id="loginForm" autocomplete="on">
       <div class="form-group">
@@ -109,16 +105,7 @@
       </a>
     </div>
 
-    <div class="login-info" style="margin-top:24px; text-align:left;">
-      <div style="font-size:11px; font-weight:600; color:#DC3545; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">首次使用</div>
-      <div style="font-size:12px; line-height:1.5; color:#666;">
-        用 <a href="/admin-login" style="color:#DC3545; text-decoration:underline;">管理员登录</a>
-        (username <code style="background:#F5F5F5;padding:1px 5px;border-radius:3px;font-size:11px;">dad</code>),
-        初始密码见 <code style="background:#F5F5F5;padding:1px 5px;border-radius:3px;font-size:11px;">/tmp/dizical-8765.log</code>
-      </div>
-    </div>
     </form>
-    <p class="login-hint">账号由管理员创建, 输错密码会被锁定请联系管理员.</p>
   </div>
 
   <script>
@@ -161,7 +148,7 @@
         });
         const data = await r.json();
         if (!data.ok) {
-          showError(data.error || '登录失败');
+          showError(data.error || (r.status === 423 ? '账号已锁定，请联系管理员' : '登录失败'));
           return;
         }
         // must_change_password → 跳改密页 (即使 remember 也跳)

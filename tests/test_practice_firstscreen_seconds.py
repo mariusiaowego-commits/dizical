@@ -37,7 +37,8 @@ def test_firstscreen_uses_seconds_rule_b(client, monkeypatch):
     r = client.get("/practice")
     assert r.status_code == 200, r.text
     html = r.text
-    assert "今日已练习: 1分30秒" in html, "首屏未用秒口径"
+    assert '<span id="todayTotalMins">1分30秒</span>' in html, "首屏未用秒口径"
+    assert "今日已练习:" not in html, "重复的顶部状态文案仍在"
     assert "今日已练习: 2 分钟" not in html, "旧格式还在"
 
 
@@ -45,7 +46,8 @@ def test_firstscreen_empty_day(client, monkeypatch):
     _patch_today(monkeypatch, [], 0)
     r = client.get("/practice")
     assert r.status_code == 200
-    assert "今日已练习: 0分" in r.text
+    assert '<span id="todayTotalMins">0分</span>' in r.text
+    assert "今日已练习:" not in r.text
 
 
 def test_mobile_topbar_injects_seconds_and_uses_them_directly(client, monkeypatch):

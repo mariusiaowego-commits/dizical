@@ -72,14 +72,9 @@
     }
 
     .card h2 {
-      margin: 0 0 8px;
+      margin: 0 0 16px;
       font-size: 20px;
       font-weight: 600;
-    }
-
-    .desc {
-      margin: 0 0 16px;
-      color: var(--c-muted);
     }
 
     .preview-frame {
@@ -197,6 +192,8 @@
       input[type="color"],
       input[type="number"],
       .save-btn { width: 100%; }
+      #maskOpacity { flex-basis: 100%; }
+      #maskOpacityNum { width: calc(100% - 44px); }
     }
   </style>
 </head>
@@ -209,7 +206,6 @@
 
     <section class="card" aria-labelledby="maskTitle">
       <h2 id="maskTitle">计时蒙版颜色</h2>
-      <p class="desc">计时开始后盖在票卡上的颜色。颜色和透明度分开调，保存后合成一个 rgba。</p>
 
       <div class="preview-frame" aria-hidden="true">
         <div class="preview-mask" id="previewMask"></div>

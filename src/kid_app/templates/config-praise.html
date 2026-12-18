@@ -83,16 +83,10 @@
       font-size: 20px;
       font-weight: bold;
       color: var(--text);
-      margin: 0 0 8px;
+      margin: 0 0 20px;
       display: flex;
       align-items: center;
       gap: 10px;
-    }
-
-    .config-card p {
-      font-size: 14px;
-      color: #7F8C8D;
-      margin: 0 0 20px;
     }
 
     /* ── 祝福语列表 ── */
@@ -144,6 +138,7 @@
       border-radius: 10px;
       font-size: 13px;
       font-weight: 600;
+      flex-shrink: 0;
       cursor: pointer;
       transition: all 0.2s ease;
     }
@@ -310,18 +305,33 @@
     /* ── 空状态 ── */
     .empty-state {
       text-align: center;
-      padding: 32px;
+      padding: 24px 16px;
       color: #7F8C8D;
     }
 
     .empty-state .icon {
-      font-size: 48px;
-      margin-bottom: 12px;
+      font-size: 40px;
+      margin-bottom: 8px;
     }
 
     .empty-state p {
       font-size: 15px;
       margin: 0;
+    }
+
+    @media (max-width: 640px) {
+      .config-container { padding: 16px 12px; }
+      .top-bar { margin-bottom: 20px; gap: 8px; }
+      .back-link { padding: 10px 12px; font-size: 14px; }
+      .page-title { font-size: 22px; }
+      .config-card { padding: 20px 16px; margin-bottom: 16px; }
+      .bless-list { padding-right: 0; }
+      .add-form { flex-direction: column; }
+      .add-form input,
+      .add-btn { width: 100%; box-sizing: border-box; }
+      .preview-banner { padding: 22px 16px; }
+      .preview-banner .msg { font-size: 24px; }
+      .preview-banner .child { font-size: 16px; }
     }
   </style>
 </head>
@@ -345,7 +355,6 @@
     <!-- 祝福语管理 -->
     <div class="config-card">
       <h3>📝 祝福语池</h3>
-      <p>管理每日随机展示的鼓励文案，每次打开表扬页会随机展示一条。</p>
 
       <div class="stats">
         <div class="stat-item">
@@ -368,7 +377,6 @@
     <!-- 预览 -->
     <div class="config-card preview-section">
       <h3>👁️ 预览效果</h3>
-      <p>以下是当前祝福语的随机展示效果。</p>
 
       <div class="preview-banner" id="previewBanner">
         <div class="msg" id="previewMsg">加载中...</div>
@@ -409,7 +417,7 @@
         list.innerHTML = `
           <div class="empty-state">
             <div class="icon">📝</div>
-            <p>还没有祝福语，快来添加吧！</p>
+            <p>暂无祝福语</p>
           </div>
         `;
         return;
@@ -482,7 +490,7 @@
     function refreshPreview() {
       const msg = document.getElementById('previewMsg');
       if (currentPool.length === 0) {
-        msg.textContent = '还没有祝福语哦～';
+        msg.textContent = '暂无祝福语';
         return;
       }
       const randomIndex = Math.floor(Math.random() * currentPool.length);
