@@ -10652,7 +10652,14 @@ window.addEventListener('message', function (ev) {
     cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 700;
     padding: 2px 4px; border-radius: 6px;
     white-space: nowrap; max-width: 100%;
+    position: relative;
     transition: all 0.15s ease;
+  }
+  .panel-foot-link::after {
+    content: '';
+    position: absolute;
+    /* 上方紧贴 session chips（间隙 9px 只能扩 8px），下方到面板底还有 18px，用 8+20+16=44px 避开遮挡。 */
+    inset: -8px 0 -16px;
   }
   #yesterdaySubjBtn:hover, .panel-foot-link:hover {
     background: var(--dash-ink-a12, rgba(44, 62, 80, 0.08));
