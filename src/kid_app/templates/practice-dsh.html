@@ -28008,8 +28008,13 @@ window.__CZ_CSS = [
       e.preventDefault();
       stageGoPage(st, stagePageNow(st) + (dx > 0 ? 1 : -1), true);
     }, { passive: false });
+    /* 卡内自己吃横向拖动的控件（刻度尺、旋钮、胶囊横滑行）不再转发给舞台翻页，
+       否则「左右拖刻度尺改时长」会同时把整个舞台横滑（R12 触屏实测）。 */
+    var HTOUCH_OWN = '.ruler-wrap, #rulerInput, #knob, .knob, .dash-session-chips, .ps-row, input[type="range"]';
     w.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { tracking = false; return; }
+      var tgt = e.target;
+      if (tgt && tgt.closest && tgt.closest(HTOUCH_OWN)) { tracking = false; return; }
       lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
       tracking = true; horizontal = false;
     }, { passive: true });

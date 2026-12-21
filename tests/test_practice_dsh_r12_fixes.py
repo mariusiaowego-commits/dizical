@@ -98,3 +98,13 @@ def test_pill_popout_button_meets_44px_touch_floor_in_both_densities():
     assert "min-height: 44px" in compact and "min-height: 26px" not in compact
     mobile = [l for l in HTML.splitlines() if ".pill-popout-btn { font-size: 15px !important;" in l]
     assert mobile and "min-height: 44px !important" in mobile[0]
+
+
+def test_stage_swipe_forward_ignores_card_own_horizontal_touch_controls():
+    fn = _block("function forwardStageGesture(f) {", "/* S17：仪表盘封面图与票夹当前练习项目联动")
+    own = _block("var HTOUCH_OWN = '", "';")
+    for sel in ("#rulerInput", ".ruler-wrap", "#knob", ".dash-session-chips"):
+        assert sel in own, sel
+    touchstart = _block("w.addEventListener('touchstart', function (e) {", "}, { passive: true });")
+    assert "tgt.closest(HTOUCH_OWN)" in touchstart
+    assert "tracking = false; return;" in touchstart
