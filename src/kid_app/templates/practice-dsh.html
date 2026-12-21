@@ -12483,12 +12483,20 @@ window.addEventListener('message', function (ev) {
     });
   }
 
-  if (window.RulerProduction) {
-    RulerProduction.mount({ minutes: 10 });
+  var rulerMounted = false;
+  function mountRulerProduction() {
+    if (!window.RulerProduction) { return false; }
+    if (!rulerMounted) {
+      rulerMounted = true;
+      RulerProduction.mount({ minutes: duration });
+    }
     RulerProduction.onDurationChange = function (sec) {
       applyDuration(Math.round(sec / 60));
     };
+    if (typeof RulerProduction.paintRulerSelect === 'function') { RulerProduction.paintRulerSelect(duration); }
+    return true;
   }
+  mountRulerProduction();
 
   // 步进按钮与长按支持
   function bindLongPress(el, fn) {
@@ -14150,6 +14158,29 @@ window.addEventListener('message', function (ev) {
   function paintPrepReadout() {
     if (window.HollowDigits) { renderMetaDigits(String(duration)); }
   }
+  /* 兜底：个别 iPad Safari 拿到的 304 缓存副本没有执行（window.HollowDigits / RulerProduction
+     undefined）时，读数只剩「分钟」、刻度尺空。追加一次性随机参数绕开该缓存条目重取一次，
+     成功后再渲染/挂载一遍。 */
+  var dashSharedRetried = {};
+  function retryDashSharedScript(name, isReady, onReady) {
+    if (isReady() || dashSharedRetried[name]) { return; }
+    dashSharedRetried[name] = true;
+    var tag = document.querySelector('script[src*="' + name + '"]');
+    var url = tag ? (tag.getAttribute('src') || '') : '';
+    if (!url) { return; }
+    var s = document.createElement('script');
+    s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+    s.onload = function () { if (isReady()) { try { onReady(); } catch (e) {} } };
+    document.head.appendChild(s);
+  }
+  function repaintDashDigits() {
+    if (mode === 'run' || mode === 'pause') {
+      var mm = Math.floor(elapsed / 60), ss = elapsed % 60;
+      renderMetaDigits((mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss);
+    } else {
+      renderMetaDigits(String(duration));
+    }
+  }
   function bindDiagToast() {
     var card = document.getElementById('diagCard');
     var hit = card ? (document.getElementById('panelMicBtn') || card.querySelector('.diag-status')) : null;
@@ -14241,6 +14272,8 @@ window.addEventListener('message', function (ev) {
 
   window.addEventListener('DOMContentLoaded', function () {
     paintPrepReadout();
+    retryDashSharedScript('hollow-digits.js', function () { return !!window.HollowDigits; }, repaintDashDigits);
+    retryDashSharedScript('ruler-production.js', function () { return !!window.RulerProduction; }, mountRulerProduction);
     bindDiagToast();
     updateBpmDisplay();
     watchArcGeometry();
