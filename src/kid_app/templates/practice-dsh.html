@@ -4999,8 +4999,8 @@
     color: var(--text-main);
   }
   .pk-subject-stats-close {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid var(--border-card);
     background: var(--surface-well);
@@ -5039,7 +5039,7 @@
     text-align: center;
   }
   .pk-stat-card-label {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     margin-bottom: 4px;
   }
@@ -5050,7 +5050,7 @@
     font-variant-numeric: tabular-nums;
   }
   .pk-stat-card-unit {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--text-muted);
     margin-left: 2px;
@@ -5067,6 +5067,13 @@
     border-radius: 16px;
     padding: 14px;
   }
+  .pk-subject-stats-modal .pk-cal-month-badge { font-size: 12px; }
+  .pk-subject-stats-modal .pk-month-toggle-btn {
+    font-size: 12px;
+    min-height: 44px;
+    padding: 10px 6px;
+  }
+  .pk-subject-stats-modal .pk-cal-weekdays { font-size: 12px; min-height: 18px; }
 
   /* ══════ C19 全局音符节奏与 BPM 小弹窗 ══════ */
   .pk-tempo-modal {
@@ -5115,7 +5122,7 @@
   }
   .pk-tempo-context {
     margin-top: -8px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 650;
     color: var(--text-muted);
     white-space: nowrap;
@@ -5123,8 +5130,8 @@
     text-overflow: ellipsis;
   }
   .pk-tempo-close {
-    width: 28px;
-    height: 28px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid var(--border-card);
     background: var(--surface-well);
@@ -5153,7 +5160,8 @@
     border: none;
     background: transparent;
     color: var(--text-muted);
-    font-size: 12px;
+    min-height: 44px;
+    font-size: 12.5px;
     font-weight: 600;
     padding: 8px 4px;
     border-radius: 9px;
@@ -5211,7 +5219,7 @@
     color: var(--text-main);
   }
   .pk-tempo-unit {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     margin-top: 2px;
   }
@@ -5222,12 +5230,12 @@
   }
   .pk-tempo-preset-pill {
     flex: 1 1 0;
-    height: 32px;
+    height: 44px;
     border-radius: 16px;
     border: 1px solid var(--border-card);
     background: var(--surface-card);
     color: var(--text-main);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
     display: flex;
@@ -5252,7 +5260,7 @@
   }
   .pk-tempo-btn {
     flex: 1 1 50%;
-    height: 40px;
+    height: 44px;
     border-radius: 12px;
     font-size: 14px;
     font-weight: 600;
@@ -10693,12 +10701,12 @@ window.addEventListener('message', function (ev) {
   .metro-sound-toggle::after {
     content: '';
     position: absolute;
-    /* 顶向 9px 补足 44px 触控高度；底向只扩 6px，避免 ::after 越出 panel 下缘撑出 scrollHeight。 */
-    inset: -9px -4px -6px;
+    /* 绝对定位相对 padding-box（已扣 2px 边框）：顶 11 + 底 6 才能实测 ≥44px，底向仍不越出 panel。 */
+    inset: -11px -4px -6px;
   }
   .metro-sound-toggle::before {
     content: '速度';
-    font-size: 10.5px;
+    font-size: 12.5px;
     font-weight: 800;
     letter-spacing: 0.08em;
     color: var(--dash-text-soft);
@@ -10714,7 +10722,7 @@ window.addEventListener('message', function (ev) {
   }
   @media (max-width: 420px) {
     /* 窄卡也保留「速度」二字，只缩一档：BPM 三个字母已按 dad 要求删掉，只留音符+数字 */
-    .metro-sound-toggle::before { font-size: 9.5px; letter-spacing: 0.04em; }
+    .metro-sound-toggle::before { font-size: 12px; letter-spacing: 0.02em; }
     .metro-sound-toggle { padding: 2px 6px; gap: 2px; }
     #bpmRead { font-size: 17.5px !important; }
   }
@@ -24151,7 +24159,7 @@ window.__CZ_CSS = [
   '.cz-t-dur.is-long { color: var(--dash-vermilion-text, #E64A19); }',
   '.cz-t-now { position: absolute; left: 34px; width: 6px; right: auto; border-top: 1px dashed rgba(255,107,107,0.55); pointer-events: none; z-index: 0; }',
   '.cz-t-now-dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #FF6B6B; }',
-  '.cz-t-now-text { position: absolute; left: 0; width: 32px; right: auto; bottom: auto; transform: translateY(-50%); text-align: center; font-size: 10.5px; font-weight: 600; color: var(--dash-vermilion-text, #E64A19); font-variant-numeric: tabular-nums; z-index: 3; background: var(--dash-surface-soft, #FFFDFB); border-radius: 999px; line-height: 16px; }',
+  '.cz-t-now-text { position: absolute; left: 0; width: 32px; right: auto; bottom: auto; transform: translateY(-50%); text-align: center; font-size: 12px; font-weight: 600; letter-spacing: -0.08em; color: var(--dash-vermilion-text, #E64A19); font-variant-numeric: tabular-nums; z-index: 3; background: var(--dash-surface-soft, #FFFDFB); border-radius: 999px; line-height: 16px; }',
   '.cz-t-rail-empty { position: absolute; left: 46px; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--dash-text-soft, #7F8C8D); }',
   '.cz-t-rail-empty-sub { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.72; }',
   /* 窄档 / 矮卡：不画轴，切成紧凑列表，时间仍是真实 HH:MM。 */
@@ -26493,7 +26501,7 @@ window.__CZ_CSS = [
     return { on: dots.classList.contains('is-on'), pages: stagePageCount(st), over: st.scrollWidth - st.clientWidth };
   }
 
-  var CARD_H_MAX = 780;
+  var CARD_H_MAX = 1120;
   function computeWideCardH(cd, col, reserveDots) {
     var tb = ticketBox(cd);
     var H = (tb && tb.h >= 40) ? tb.h : DESIGN_H;
@@ -27988,7 +27996,7 @@ window.__CZ_CSS = [
     'html.cz-feed .mic-status-btn { font-size: 14px !important; min-height: 32px !important; padding: 3px 10px !important; }',
     'html.cz-feed .pill button { font-size: 16px !important; }',
     'html.cz-feed #bpmRead { font-size: 20px !important; }',
-    'html.cz-feed .metro-sound-toggle::before { font-size: 11.5px !important; }',
+    'html.cz-feed .metro-sound-toggle::before { font-size: 12.5px !important; }',
     'html.cz-feed .panel-foot-link { font-size: 12.5px !important; }',
     /* B 节拍器：拍点标签、速度预设、术语 */
     'html.cz-feed .led-label { font-size: 13px !important; }',

@@ -1383,13 +1383,22 @@
     .tab-panel.active { display: block; }
 
     body.practice-dsh-on { overflow: hidden; height: 100vh; height: 100dvh; }
-    /* R11 铺满：DSH 只看侧栏让位；旧顶栏（仅时钟）不占位，body 四边零 padding */
+    /* R11 铺满：DSH 只看侧栏让位与系统安全区；旧顶栏（仅时钟）不占位 */
     @media (min-width: 1100px) {
-      body.has-sidebar.practice-dsh-on { padding: 0 0 0 64px; }
-      body.has-sidebar.expanded.practice-dsh-on { padding-left: 240px; }
+      body.has-sidebar.practice-dsh-on {
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) calc(64px + env(safe-area-inset-left, 0px));
+      }
+      body.has-sidebar.expanded.practice-dsh-on {
+        padding-left: calc(240px + env(safe-area-inset-left, 0px));
+      }
     }
     @media (max-width: 1099px) {
-      body.has-sidebar.practice-dsh-on { padding: 48px 0 0; }
+      body.has-sidebar.practice-dsh-on {
+        padding: calc(48px + env(safe-area-inset-top, 0px))
+          env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+          env(safe-area-inset-left, 0px);
+      }
     }
     body.practice-dsh-on > .top-bar { display: none !important; }
     body.practice-dsh-on .item-section,
@@ -3489,13 +3498,17 @@
       const stack = document.querySelector('.vertical-stack');
       if (!stack) return;
       const top = stack.getBoundingClientRect().top;
-      const avail = Math.max(320, Math.floor(window.innerHeight - top));
+      const vv = window.visualViewport;
+      const viewportBottom = vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight;
+      const bodyPadBottom = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+      const avail = Math.max(320, Math.floor(viewportBottom - bodyPadBottom - top));
       stack.style.height = avail + 'px';
       const dshPnl = document.getElementById('tabDsh');
       if (dshPnl) { dshPnl.style.height = avail + 'px'; }
     }
     window.addEventListener('resize', fitDshLayout);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', fitDshLayout);
+    if (window.visualViewport) window.visualViewport.addEventListener('scroll', fitDshLayout);
 
     // ── V4 Dashboard 更新 ──
     // reqText: 老师要求原文 (含 metronome 前缀), 从 selectItem 传.
