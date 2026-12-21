@@ -28635,7 +28635,9 @@ window.__CZ_CSS = [
     try { window.__czForce = (window.__czForce || 0) + 1; } catch (e) {}
     syncSlotStat();
     syncSlotMode();
-    if (!NEGCTL_ONESIDED) { setCardAMode(stage); }
+    /* want 是布尔；setCardAMode 收 'run'|'prep'|'pause'，早先误传了画布全局 DOM 节点 stage，
+       三个分支全不匹配 → 兜底回准备态时卡 A 仍停在 run。 */
+    if (!NEGCTL_ONESIDED) { setCardAMode(want ? 'run' : 'prep'); }
     return { forced: want ? 'run' : 'prep', after: canvasStageClass(), ticketW: ticketW() };
   }
   /* 画布侧：进/出练习态。调画布自己的状态机（enterRun/exitRun）；内容未选先点第一个练习内容胶囊 */
