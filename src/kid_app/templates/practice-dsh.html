@@ -748,6 +748,7 @@
     display: inline-flex;
   }
   .pk-ver {
+    position: relative;
     font: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -762,6 +763,12 @@
     cursor: pointer;
     font-variant-numeric: tabular-nums;
     user-select: none;
+  }
+  /* 44px 触控热区：视觉仍是 20px 高的小字版本号，透明伪元素补足命中面积。 */
+  .pk-ver::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px;
   }
   .pk-ver:hover, .pk-ver:focus-visible { opacity: .85; outline: none; }
   .pk-ver-pop {
@@ -835,7 +842,9 @@
   .pk-pill.mini::after {
     content: '';
     position: absolute;
-    inset: -8px -4px;
+    /* 26px 视觉胶囊含 2px 边框 → padding-box 只有 24px，上下各外扩 10px 才凑满 44px 命中；
+       480 档行距同步拉到 20px 防相邻两行互抢。 */
+    inset: -10px -4px;
   }
   .pk-pill.mini.busy {
     opacity: 0.55;
@@ -1547,8 +1556,10 @@
       max-width: 100%;
       height: auto;
       min-height: 40px;
-      padding: 6px 10px;
-      gap: 6px 8px;
+      /* 折行后两行胶囊的透明热区上下各外扩 10px：行距 20px 才不互抢命中，
+         底内边距 10px 把第二行热区收在顶栏盒内，不被下方露出条裁掉。 */
+      padding: 6px 10px 10px;
+      gap: 20px 8px;
       flex-wrap: wrap;
     }
     .pk-brand, .pk-mid {
@@ -1564,9 +1575,11 @@
     /* 261201 R6：这条只服务顶栏折行。之前未限定作用域，把
        #pkDrawerListWrap.pk-grow 也写成 height:0，记录抽屉明细被压没。 */
     .pk-top .pk-grow {
-      flex-basis: 100%;
-      height: 0;
-      margin: 0;
+      /* R12：折行改为品牌占满首行；0 高占位行在 20px 行距下会白吃两段间距（多出 40px 顶栏高）。 */
+      display: none;
+    }
+    .pk-brand {
+      flex: 0 0 100%;
     }
     .pk-run-stat {
       display: none;
@@ -7996,6 +8009,10 @@ function paintDashSessionChips(ad, isRun) {
   if (!ad) return;
   const box = ad.getElementById('dashSessionChips');
   if (!box) return;
+  if (!box.__czChipsFadeBound) {
+    box.__czChipsFadeBound = true;
+    box.addEventListener('scroll', function () { syncDashChipsFade(box); }, { passive: true });
+  }
   if (isRun) {
     box.removeAttribute('hidden');
     box.setAttribute('aria-hidden', 'true');
@@ -8015,6 +8032,7 @@ function paintDashSessionChips(ad, isRun) {
     box.innerHTML = '';
     box.dataset.sig = '';
     box.dataset.itemId = '';
+    box.classList.remove('is-fade-l', 'is-fade-r');
     box.setAttribute('hidden', '');
     box.removeAttribute('aria-hidden');
     return;
@@ -8069,15 +8087,28 @@ function syncDashSessionChipActive(box, active, pickItem) {
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   const hit = box.querySelector('.dash-session-chip.is-active');
-  if (!hit || box.scrollWidth <= box.clientWidth) return;
-  const br = box.getBoundingClientRect();
-  const er = hit.getBoundingClientRect();
-  const viewR = br.right - br.width * 0.10;
-  let delta = 0;
-  if (er.left < br.left) delta = er.left - br.left;
-  else if (er.right > viewR) delta = er.right - viewR;
-  if (Math.abs(delta) < 0.5) return;
-  box.scrollLeft = Math.max(0, box.scrollLeft + delta);
+  if (hit && box.scrollWidth > box.clientWidth) {
+    const br = box.getBoundingClientRect();
+    const er = hit.getBoundingClientRect();
+    /* 两侧渐隐带各 28px；右侧再留 10%（366 宽时 36.6px）—— active 胶囊停在渐隐带之外，
+       滚到端点时该侧渐隐已撤，也不会被吃掉。 */
+    const viewL = br.left + 28;
+    const viewR = br.right - Math.max(28, br.width * 0.10);
+    let delta = 0;
+    if (er.left < viewL) delta = er.left - viewL;
+    else if (er.right > viewR) delta = er.right - viewR;
+    if (Math.abs(delta) >= 0.5) box.scrollLeft = Math.max(0, box.scrollLeft + delta);
+  }
+  syncDashChipsFade(box);
+}
+/* 渐隐只在超宽且该侧还有内容可滑时出现：左侧滑出去 → 左渐隐；右侧没滑到底 → 右渐隐；
+   滑到末端撤掉右渐隐，末枚胶囊完整可见。 */
+function syncDashChipsFade(box) {
+  if (!box) return;
+  const max = box.scrollWidth - box.clientWidth;
+  const over = max > 1;
+  box.classList.toggle('is-fade-r', over && box.scrollLeft < max - 1);
+  box.classList.toggle('is-fade-l', over && box.scrollLeft > 1);
 }
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
@@ -10363,8 +10394,20 @@ window.addEventListener('message', function (ev) {
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     z-index: 6;
-    -webkit-mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
-    mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
+  }
+  /* 右侧 28px 渐隐只在「真的还能继续往右滑」时出现（类名由 syncDashChipsFade 同步）；
+     滑到末端就撤掉，末枚胶囊完整可见，不会被渐隐吃掉。 */
+  .dash-session-chips.is-fade-r {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+  }
+  .dash-session-chips.is-fade-l {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px);
+    mask-image: linear-gradient(90deg, transparent 0, #000 28px);
+  }
+  .dash-session-chips.is-fade-l.is-fade-r {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
   }
   .dash-session-chips::-webkit-scrollbar { display: none; }
   .dash-session-chips[hidden] { display: none !important; }
@@ -23270,7 +23313,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.70';
+  var DSH_VERSION = 'v3.71';
   var DSH_BUILD = null;
   var NARROW = 820;                                     /* 画布/轨的分档断点：iPad 横屏展开仍保持横排 */
 
@@ -23714,7 +23757,10 @@ window.addEventListener('message', function (ev) {
     '  html.cz-fill.cz-feed .transport-main { column-gap: 8px !important; }',
     '  html.cz-fill.cz-feed .strip { padding: 12px 8px !important; gap: 6px !important; }',
     '  html.cz-fill.cz-feed .strip .top, html.cz-fill.cz-feed .strip .mid { flex: 1 1 auto !important; min-width: 0 !important; gap: 6px !important; }',
-    '  html.cz-fill.cz-feed .strip #tempoTerm, html.cz-fill.cz-feed .strip #btnTimbre { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; max-width: 42% !important; }',
+    '  html.cz-fill.cz-feed .strip #tempoTerm { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; max-width: 42% !important; }',
+    /* R12：音色名（经典机械 / 尼可双音 / 电子滴答都是 4 字）被 42% 上限截成「经典…」。
+       放开宽度上限，按自然宽完整显示；440 档实测 76px 全名不溢出条带。 */
+    '  html.cz-fill.cz-feed .strip #btnTimbre { overflow: visible !important; text-overflow: clip !important; white-space: nowrap !important; max-width: none !important; }',
     '  html.cz-fill.cz-feed .strip .bot { flex: 1 1 auto !important; min-width: 0 !important; max-width: 120px !important; justify-content: stretch !important; }',
     '  html.cz-fill.cz-feed .strip #stepDownBtn, html.cz-fill.cz-feed .strip #stepUpBtn { flex: 0 0 36px !important; width: 36px !important; min-width: 36px !important; max-width: 36px !important; }',
     '  html.cz-fill.cz-feed .strip #bpmFace { flex: 0 0 auto !important; }',
@@ -23722,6 +23768,12 @@ window.addEventListener('message', function (ev) {
     '  html.cz-fill.cz-feed .strip #btnTimbre { flex: 0 0 auto !important; padding: 0 8px !important; }',
     '  html.cz-fill.cz-feed .strip .leds { flex: 0 0 auto !important; gap: 6px !important; }',
     '  html.cz-fill.cz-feed .strip #mainToggleBtn { width: 100% !important; max-width: 120px !important; min-width: 0 !important; box-sizing: border-box !important; padding: 0 8px !important; }',
+    '}',
+    /* R12：≤400 档（iPhone 375）放开音色名后 .top 还差几像素，只在极窄档收紧分区间距与灯珠间距。 */
+    '@media (max-width: 400px) {',
+    '  html.cz-fill.cz-feed .strip { gap: 4px !important; padding: 12px 6px !important; }',
+    '  html.cz-fill.cz-feed .strip .top, html.cz-fill.cz-feed .strip .mid { gap: 4px !important; }',
+    '  html.cz-fill.cz-feed .strip .leds { gap: 4px !important; }',
     '}',
     'html.cz-fill.cz-feed #btnTimbre { width: auto !important; padding: 0 12px !important; color: var(--dash-panel-text) !important; border-color: var(--dash-ink-a16) !important; }',
     /* 440 档 B 的预设行改折行，不再横滚 */
@@ -23851,7 +23903,9 @@ window.addEventListener('message', function (ev) {
     '   票卡只留源样式 min-height 地板，高度=内容自然高，不随 iframe、不随右栏模块涨。 */',
     'html, body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; scrollbar-gutter: stable; }',
     'body { padding: 6px 12px 0 !important; }',
-    '#pkTop { margin-bottom: 16px !important; }',
+    /* R12：顶栏胶囊透明热区下探到 PK 顶栏底缘以下 7px，露出条上沿原先只离顶栏 3px → 压掉 3px 命中。
+       16 → 20 把露出条推到热区之外（不抬 z-index，避免新层叠上下文）。 */
+    '#pkTop { margin-bottom: 20px !important; }',
     '#practiceStage { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; }',
     '.pk-stage-wrap { align-items: flex-start !important; height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; overflow: visible !important; }',
     /* stage-bar 必须排除：窄条高度由 --cz-bar-h 写入，这里 height:auto 会把它压成 0
@@ -24284,8 +24338,10 @@ window.__CZ_CSS = [
   '.mini-divider { height: 1px; background: var(--dash-ink-a12, rgba(44,62,80,0.12)); margin: 2px 0; }',
   '.mini-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
   '.mini-sync-tip { font-size: 12px; color: var(--dash-text-soft, #666666); font-weight: 500; }',
-  '.pill-popout-btn { align-self: flex-start; min-height: 28px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,87,34,0.30); background: rgba(255,87,34,0.15); color: #FF8A5C; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }',
-  '.card-records-mini.is-compact .pill-popout-btn { min-height: 26px; padding: 3px 8px; font-size: 12px; }',
+  /* R12：记录小卡的「查看记录明细」是触控目标，普通/紧凑两态都不低于 44px。
+     注：该按钮只由 buildMiniCard 生成，当前 7 个组合都不含 mini 节点（历史遗留），改尺寸不影响现网布局。 */
+  '.pill-popout-btn { align-self: flex-start; min-height: 44px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,87,34,0.30); background: rgba(255,87,34,0.15); color: #FF8A5C; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }',
+  '.card-records-mini.is-compact .pill-popout-btn { min-height: 44px; padding: 3px 8px; font-size: 12px; }',
   '.pill-popout-btn:hover { border-color: var(--dash-vermilion); }',
   '.pill-popout-btn:focus-visible { outline: 2px solid var(--dash-vermilion); outline-offset: 2px; }',
   /* 外投影由宿主 .cz-mod 统一承担，这张卡只留机身内高光 */
@@ -24370,7 +24426,7 @@ window.__CZ_CSS = [
   '  .mini-hero-unit { font-size: 16px !important; }',
   '  .mini-sessions { font-size: 13px !important; }',
   '  .mini-sub-row, .mini-section-label, .mini-empty-hint, .mini-dist-row, .mini-sync-tip { font-size: 14px !important; }',
-  '  .pill-popout-btn { font-size: 15px !important; min-height: 36px !important; }',
+  '  .pill-popout-btn { font-size: 15px !important; min-height: 44px !important; }',
   '}',
   '/* ── v3.9（261027）：画布内 fixed 弹层锚到浏览器可视带 ──',
   '   画布 iframe 的高度 = 票卡带自然高（组合 3 可达 3000+px），而 iframe 内 position:fixed 的包含块',
@@ -26508,7 +26564,6 @@ window.__CZ_CSS = [
     return { on: dots.classList.contains('is-on'), pages: stagePageCount(st), over: st.scrollWidth - st.clientWidth };
   }
 
-  var CARD_H_MAX = 1120;
   function computeWideCardH(cd, col, reserveDots) {
     var tb = ticketBox(cd);
     var H = (tb && tb.h >= 40) ? tb.h : DESIGN_H;
@@ -26524,7 +26579,9 @@ window.__CZ_CSS = [
       (parseFloat(bodyCS.paddingBottom) || 0);
     var probe = reserveDots && col ? fitWideCombo(col, H) : null;
     var dotsH = probe && probe.pages > 1 ? 26 : 0;
-    return Math.min(CARD_H_MAX, Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH)));
+    /* R12：取消 1120px 硬顶——1728×1500 / 1440×1300 这类超高视口原来卡底停在中途，
+       底部空出 120–320px。按可用高度铺满，只保留 420px 地板与底部 18px 呼吸带（.cz-combo padding）。 */
+    return Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH));
   }
 
   function applyComboSizes() {
