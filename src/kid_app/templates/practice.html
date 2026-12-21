@@ -1386,8 +1386,9 @@
     /* R11 铺满：DSH 只看侧栏让位与系统安全区；旧顶栏（仅时钟）不占位 */
     @media (min-width: 1100px) {
       body.has-sidebar.practice-dsh-on {
+        /* R13 §3.3：安全区底部由画布底带直接吸收（--cz-safe-bottom），外层不再重复扣 env(bottom)。 */
         padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-          env(safe-area-inset-bottom, 0px) calc(64px + env(safe-area-inset-left, 0px));
+          0 calc(64px + env(safe-area-inset-left, 0px));
       }
       body.has-sidebar.expanded.practice-dsh-on {
         padding-left: calc(240px + env(safe-area-inset-left, 0px));
@@ -1534,6 +1535,137 @@
     .item-section.compact .summary-right { display: none; }
     .item-section.compact .summary-layout { padding: 6px 0; }
     .item-section.compact { padding: 10px 24px; margin-bottom: 4px; }
+
+    /* ══════ R13 §4.2：横屏练习助手侧栏控制台（仅 >=1100px 且 body.practice-dsh-on 生效；其它页面/窄屏零变化） ══════ */
+    .sidebar-dsh-deck { display: none; }
+
+    @media (min-width: 1100px) {
+      /* 裁决 P2-4：侧栏安全区/防溢出只作用在 practice-dsh-on，不改全站 */
+      body.practice-dsh-on .sidebar {
+        height: 100dvh;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        box-sizing: border-box;
+      }
+      body.practice-dsh-on .sidebar-nav { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+      body.practice-dsh-on .sidebar-nav::-webkit-scrollbar { display: none; }
+      /* 收起态隐藏整块 footer（原本 opacity:0 但可点，会拦截 deck 下方点击）；旧皮肤钮与 5 主题重复 → 隐藏 */
+      body.practice-dsh-on .sidebar:not(.expanded) .sidebar-footer { display: none; }
+      body.practice-dsh-on .sidebar .sidebar-footer #sidebarSkinToggle { display: none; }
+
+      body.practice-dsh-on .sidebar-dsh-deck {
+        display: flex; flex-direction: column; flex: 0 0 auto;
+        padding: 12px 14px 10px; color: var(--muted, #666666);
+      }
+      .sidebar-dsh-deck::before {
+        content: ''; display: block; height: 1px; margin: 0 0 8px;
+        background: rgba(44, 62, 80, 0.08);
+      }
+      .sdk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+      .sdk-title { min-width: 0; font-size: 12px; font-weight: 500; line-height: 1.2; color: var(--muted, #666666); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sdk-ver {
+        position: relative; flex: 0 0 auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+        font-size: 12px; font-weight: 600; color: var(--muted, #666666);
+        background: transparent; border: 1px solid rgba(44, 62, 80, 0.12); border-radius: 999px;
+        padding: 4px 9px; line-height: 1.2; cursor: pointer;
+      }
+      .sidebar-dsh-deck button:focus-visible { outline: 2px solid #FF6B6B; outline-offset: 2px; }
+      .sdk-ic { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+      .sdk-ic-stop { display: none; }
+
+      /* ── 收起态：4 枚 36×36 圆钮（::after -4 → 44×44，零重叠）+ 底部 44×44 版本实体钮 ── */
+      body.practice-dsh-on .sidebar:not(.expanded) .sidebar-dsh-deck { align-items: center; padding: 12px 0 8px; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sidebar-dsh-deck::before { width: calc(100% - 28px); margin-bottom: 8px; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-head { order: 2; justify-content: center; width: 100%; margin-top: 8px; min-height: 44px; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-title { display: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-row { order: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-ver {
+        width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+      }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-ver::after { content: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn {
+        position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+        background: transparent; color: var(--muted, #666666);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn::after { content: ''; position: absolute; inset: -4px; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn .sdk-ic svg { width: 24px; height: 24px; }
+      /* 裁决 P1-5：收起态只放 4 钮（卡片/记录/主题/切态），刷新布局只属展开态；此处必须高于 .sdk-btn 的 display */
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn.sdk-relayout { display: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-lbl,
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-rec-label,
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-rec-sum,
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-rec-caret,
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-badge { display: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-badge {
+        display: inline-flex; position: absolute; top: -1px; right: -1px;
+        min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box;
+        align-items: center; justify-content: center; border-radius: 999px;
+        background: #FF6B6B; color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+      }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-dot {
+        position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #FF6B6B;
+      }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-dot[hidden] { display: none; }
+      /* 裁决 P1-7：运行态 = 实心珊瑚 #FF6B6B + 白图标（与 .sidebar-item.active 同语言；白 on #FF6B6B = 2.78:1，DESIGN.md 已接受） */
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-state.is-on { background: #FF6B6B; color: #fff; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-ic-stop { display: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-state.is-on .sdk-ic-play { display: none; }
+      body.practice-dsh-on .sidebar:not(.expanded) .sdk-state.is-on .sdk-ic-stop { display: inline-flex; }
+
+      /* ── 展开态：模块头 + 全宽记录条 + 2×2（裁决 P2-5：顶部 padding 12） ── */
+      body.practice-dsh-on .sidebar.expanded .sidebar-dsh-deck { padding: 12px 14px 10px; }
+      body.practice-dsh-on .sidebar.expanded .sdk-head { margin-bottom: 8px; }
+      body.practice-dsh-on .sidebar.expanded .sdk-ver::after { content: ''; position: absolute; inset: -10px -6px; }
+      body.practice-dsh-on .sidebar.expanded .sdk-row {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px;
+      }
+      body.practice-dsh-on .sidebar.expanded .sdk-btn {
+        position: relative; min-height: 36px; box-sizing: border-box;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 0 6px; border-radius: 10px;
+        border: 1px solid rgba(44, 62, 80, 0.12); background: rgba(44, 62, 80, 0.04);
+        color: #2C3E50; font-size: 12px; font-weight: 600;
+        font-family: inherit; white-space: nowrap; cursor: pointer;
+      }
+      body.practice-dsh-on .sidebar.expanded .sdk-btn .sdk-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      body.practice-dsh-on .sidebar.expanded .sdk-btn::after { content: ''; position: absolute; inset: -5px 0; }
+      body.practice-dsh-on .sidebar.expanded .sdk-btn .sdk-ic svg { width: 16px; height: 16px; }
+      body.practice-dsh-on .sidebar.expanded .sdk-records { grid-column: 1 / -1; order: -1; justify-content: flex-start; gap: 8px; }
+      body.practice-dsh-on .sidebar.expanded .sdk-badge,
+      body.practice-dsh-on .sidebar.expanded .sdk-dot { display: none; }
+      body.practice-dsh-on .sidebar.expanded .sdk-state.is-on .sdk-ic-play { display: none; }
+      body.practice-dsh-on .sidebar.expanded .sdk-state.is-on .sdk-ic-stop { display: inline-flex; }
+      body.practice-dsh-on .sidebar.expanded .sdk-lbl,
+      body.practice-dsh-on .sidebar.expanded .sdk-rec-label { flex: 0 0 auto; }
+      body.practice-dsh-on .sidebar.expanded .sdk-rec-sum {
+        flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 12px; font-weight: 600; color: var(--muted, #666666); font-variant-numeric: tabular-nums;
+      }
+      body.practice-dsh-on .sidebar.expanded .sdk-rec-caret { flex: 0 0 auto; margin-left: auto; font-size: 11px; color: var(--muted, #666666); }
+      body.practice-dsh-on .sidebar.expanded .sdk-cards.is-open {
+        border-color: #FF6B6B; background: rgba(255, 107, 107, 0.08);
+      }
+      body.practice-dsh-on .sidebar.expanded .sdk-records.is-open { border-color: #FF6B6B; }
+      body.practice-dsh-on .sidebar.expanded .sdk-state.is-on { background: #FF6B6B; border-color: #FF6B6B; color: #fff; }
+      body.practice-dsh-on .sidebar.expanded .sdk-ver.is-open { color: #2C3E50; }
+
+      /* 裁决 B4/P1-4：ink（深墨 / 夜读映射）变体 */
+      html[data-skin="ink"] .sidebar-dsh-deck { color: #8B949E; }
+      html[data-skin="ink"] .sidebar-dsh-deck::before { background: rgba(255, 255, 255, 0.10); }
+      html[data-skin="ink"] .sdk-title,
+      html[data-skin="ink"] .sdk-rec-caret { color: #8B949E; }
+      html[data-skin="ink"] .sdk-ver { color: #8B949E; border-color: #30363D; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn { color: #8B949E; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.expanded .sdk-btn {
+        background: rgba(255, 255, 255, 0.06); border-color: #30363D; color: #F0F6FC;
+      }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.expanded .sdk-rec-sum { color: #F0F6FC; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.expanded .sdk-btn .sdk-ic { color: #8B949E; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar .sdk-state.is-on { background: #FF6B6B; border-color: #FF6B6B; color: #fff; }
+    }
 
   </style>
 </head>
@@ -1998,7 +2130,8 @@
       try { cw.__cz.setSkin(document.documentElement.getAttribute('data-skin') === 'ink' ? 'ink' : 'light', { fromParent: true }); } catch (e) {}
     }
     function applyGlobalSkin(skin, opt) {
-      skin = skin === 'ink' ? 'ink' : 'light';
+      /* R13 裁决 B4/P1-4：夜读（night）视为深色，外层侧栏跟随变 ink（隐藏旧皮肤钮后仍有一致暗色）。 */
+      skin = (skin === 'ink' || skin === 'night') ? 'ink' : 'light';
       if (skin === 'ink') document.documentElement.setAttribute('data-skin', 'ink');
       else document.documentElement.removeAttribute('data-skin');
       try { localStorage.setItem('dizical_skin', skin); } catch (e) {}
@@ -2014,7 +2147,8 @@
     window.addEventListener('message', function (ev) {
       var m = ev.data;
       if (!m || m.type !== 'dizical-skin') return;
-      if (m.skin !== 'ink' && m.skin !== 'light') return;
+      /* R13 P1-1：放行全部 5 主题；warm/plop 是浅色画布，由 applyGlobalSkin 归一到浅色侧栏并写 dizical_skin=light。 */
+      if (m.skin !== 'ink' && m.skin !== 'light' && m.skin !== 'night' && m.skin !== 'warm' && m.skin !== 'plop') return;
       applyGlobalSkin(m.skin, { fromChild: true });
     });
     window.addEventListener('storage', function (ev) {
@@ -4403,6 +4537,155 @@ function settleSecToZero(){
 </div>
 
 <div id="dshHostDim" aria-hidden="true"></div>
+
+<script>
+/* ══════ R13 §3.3 / §4.3：外层 practice.html ↔ 练习助手 iframe 的顶栏停靠桥（父侧）
+   - 把「已停靠 / safe-area-inset-bottom 实值 / 侧栏是否展开」用 dizical-top-dock 发给子页；
+   - 侧栏控制台 #dshSidebarDeck 的点击转成 dizical-top-action（带 anchorY）；
+   - 收纳子页回传的 dizical-top-state 更新控制台文本与 aria。
+   仅 >=1100px 且当前在练习助手NEW 标签时 docked=true；其余场景子页自动回落到画布内 #pkTop。 */
+(function () {
+  var DECK = document.getElementById('dshSidebarDeck');
+  var mqWide = window.matchMedia('(min-width: 1100px)');
+  var lastSent = '';
+
+  function frame() { return document.querySelector('#tabDsh iframe'); }
+  function frameWin() { var f = frame(); return f ? f.contentWindow : null; }
+  function sidebarEl() { return document.getElementById('dizicalSidebar'); }
+  function dockedNow() { return document.body.classList.contains('practice-dsh-on') && mqWide.matches; }
+  function expandedNow() { var s = sidebarEl(); return !!(s && s.classList.contains('expanded')); }
+
+  /* 隐藏探针：实测 env(safe-area-inset-bottom) 的像素值（visibility:hidden 不影响布局） */
+  if (!document.getElementById('dshSafeProbe')) {
+    var probe = document.createElement('div');
+    probe.id = 'dshSafeProbe';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom, 0px);pointer-events:none;visibility:hidden;';
+    document.body.appendChild(probe);
+  }
+  function safeBottom() {
+    var p = document.getElementById('dshSafeProbe');
+    return p ? Math.round(parseFloat(getComputedStyle(p).paddingBottom) || 0) : 0;
+  }
+
+  function pushTopDock(force) {
+    var w = frameWin();
+    if (!w) { return; }
+    var msg = { type: 'dizical-top-dock', docked: dockedNow(), safeBottom: safeBottom(), expanded: expandedNow() };
+    var sig = JSON.stringify(msg);
+    if (!force && sig === lastSent) { return; }
+    lastSent = sig;
+    try { w.postMessage(msg, location.origin); } catch (e) {}
+  }
+  function postTopAction(action, btn) {
+    var w = frameWin(), f = frame();
+    if (!w || !f || !btn) { return; }
+    var br = btn.getBoundingClientRect(), fr = f.getBoundingClientRect();
+    var anchorY = Math.round(br.top + br.height / 2 - fr.top);
+    try { w.postMessage({ type: 'dizical-top-action', action: action, anchorY: anchorY }, location.origin); } catch (e) {}
+  }
+
+  function setText(id, text) { var el = document.getElementById(id); if (el && text != null && el.textContent !== text) { el.textContent = text; } }
+  function applyTopState(m) {
+    if (!DECK) { return; }
+    var cards = document.getElementById('sdkCardsBtn');
+    var theme = document.getElementById('sdkThemeBtn');
+    var state = document.getElementById('sdkStateBtn');
+    var rec = document.getElementById('sdkRecordsBtn');
+    var ver = document.getElementById('sdkVerBtn');
+    var title = document.getElementById('sdkDeckTitle');
+    var n = (m.cardCount == null) ? '' : String(m.cardCount);
+    if (cards) {
+      cards.title = '卡片 ' + n;
+      cards.setAttribute('aria-label', '卡片组合（当前 ' + n + ' 张）');
+      cards.classList.toggle('is-open', !!m.pickerOpen);
+      cards.setAttribute('aria-expanded', m.pickerOpen ? 'true' : 'false');
+    }
+    [].slice.call(DECK.querySelectorAll('.sdk-card-count')).forEach(function (e) { if (e.textContent !== n) { e.textContent = n; } });
+    setText('sdkCardBadge', n);
+
+    var themeLabel = m.themeLabel || '';
+    setText('sdkThemeLabel', '主题·' + themeLabel);
+    if (theme) {
+      theme.title = '主题·' + themeLabel;
+      theme.setAttribute('aria-label', '切换主题（当前 ' + themeLabel + '）');
+    }
+
+    var running = m.mode === 'run';
+    setText('sdkStateLabel', m.modeLabel || (running ? '切回准备态' : '切到练习态'));
+    if (state) {
+      state.classList.toggle('is-on', running);
+      state.setAttribute('aria-pressed', running ? 'true' : 'false');
+      state.title = m.modeLabel || '切换练习态';
+      state.setAttribute('aria-label', m.modeLabel || '切换练习态');
+    }
+    /* 裁决 B5/P1-3：模块头接管品牌位（prep 练习助手 / run 进行中 · 科目） */
+    var brand = running ? ('进行中' + (m.subjectName ? ' · ' + m.subjectName : '')) : '练习助手';
+    setText('sdkDeckTitle', brand);
+    if (title) { title.title = brand; }
+    if (DECK) { DECK.classList.toggle('is-running', running); }
+
+    var recText = m.recordsText || '';
+    setText('sdkRecordsText', recText);
+    if (rec) {
+      /* 裁决（记录条）：#pkRunStat「今日累计 18m」是全仓无写入的静态占位、与记录条同一数据源重复 → 不渲染、不保留字段。 */
+      rec.title = '练习记录' + (recText ? '（' + recText + '）' : '');
+      rec.setAttribute('aria-label', '练习记录' + (recText ? '（' + recText + '）' : ''));
+      rec.classList.toggle('is-open', !!m.recordsOpen);
+      rec.setAttribute('aria-expanded', m.recordsOpen ? 'true' : 'false');
+    }
+    var dot = document.getElementById('sdkRecDot');
+    if (dot) { dot.hidden = !(m.recordsCount > 0); }
+    if (ver) {
+      if (m.version) { ver.textContent = m.version; }
+      ver.classList.toggle('is-open', !!m.verOpen);
+      ver.setAttribute('aria-expanded', m.verOpen ? 'true' : 'false');
+    }
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== location.origin) { return; }
+    var w = frameWin();
+    if (!w || ev.source !== w) { return; }
+    var m = ev.data;
+    if (!m || m.type !== 'dizical-top-state') { return; }
+    applyTopState(m);
+  });
+
+  if (DECK) {
+    [['sdkCardsBtn', 'picker'], ['sdkRecordsBtn', 'records'], ['sdkThemeBtn', 'theme'],
+     ['sdkStateBtn', 'state'], ['sdkRelayoutBtn', 'relayout'], ['sdkVerBtn', 'ver']].forEach(function (pair) {
+      var b = document.getElementById(pair[0]);
+      if (!b) { return; }
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        postTopAction(pair[1], b);
+      });
+    });
+  }
+
+  var fr = frame();
+  if (fr) { fr.addEventListener('load', function () { lastSent = ''; pushTopDock(true); }); }
+  if (mqWide.addEventListener) { mqWide.addEventListener('change', function () { pushTopDock(true); }); }
+  else if (mqWide.addListener) { mqWide.addListener(function () { pushTopDock(true); }); }
+  window.addEventListener('resize', function () { pushTopDock(false); });
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', function () { pushTopDock(false); }); }
+  if (window.MutationObserver) {
+    var mo = new MutationObserver(function () { pushTopDock(false); });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    var sb = sidebarEl();
+    if (sb) { mo.observe(sb, { attributes: true, attributeFilter: ['class'] }); }
+  }
+  /* 迟到重发必须绕过 lastSent 去重（pushTopDock(true)）：WebKit 下 iframe load 可能早于桥接脚本注册、
+     child 首条消息监听未就绪时会被丢弃，用去重版重发会被 lastSent 跳过 → dock 永不生效（pkTop 与 deck 双显）。 */
+  window.addEventListener('load', function () { pushTopDock(true); });
+  pushTopDock(true);
+  setTimeout(function () { pushTopDock(true); }, 300);
+  setTimeout(function () { pushTopDock(true); }, 1000);
+  setTimeout(function () { pushTopDock(true); }, 2200);
+})();
+</script>
 
 </body>
 </html>

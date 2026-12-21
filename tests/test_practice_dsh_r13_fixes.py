@@ -1,0 +1,366 @@
+"""R13 契约测试：Card A 面板三档容器查询 + 宽高解耦、page-dots 安全区吸收、横屏顶栏入侧栏协议。静态断言，不启服务。"""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DSH = (ROOT / "src/kid_app/templates/practice-dsh.html").read_text(encoding="utf-8")
+PRAC = (ROOT / "src/kid_app/templates/practice.html").read_text(encoding="utf-8")
+SIDE = (ROOT / "src/kid_app/templates/_sidebar.html").read_text(encoding="utf-8")
+
+
+def _block(text, start, end):
+    assert start in text, start
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+# ── Step 1：Card A 面板自救 + 宽×高解耦 ──────────────────────────────
+
+
+def test_panel_foot_is_30px_and_both_columns_center_aligned():
+    foot = _block(DSH, ".panel-foot.grid-3col {", "}")
+    assert "height: 30px;" in foot and "height: 20px;" not in foot
+    cols = _block(DSH, ".panel-foot.grid-3col .c-left,\n  .panel-foot.grid-3col .c-right {", "}")
+    assert "height: 30px;" in cols
+    assert "align-items: center !important;" in cols
+    # 注入到画布的覆盖规则同步（原 flex-start 是 bpm 下探 10px 的直接原因）
+    assert "height: 30px !important;" in DSH
+    assert "align-items: center !important; }', " in DSH or ".grid-3col .c-right { align-items: center !important; }" in DSH
+    assert ".panel-foot.grid-3col .c-right { align-items: flex-start !important; }" not in DSH
+
+
+def test_touch_after_insets_for_panel_foot_link_and_bpm_toggle():
+    assert "inset: -12px 0 -12px;" in DSH
+    assert "inset: -10px -4px -8px;" in DSH
+    # yesterdaySubjBtn 的 ellipsis 不能挂在按钮自身（overflow:hidden 会裁掉 ::after 热区）
+    yest = _block(DSH, "html.cz-mod-a .panel-foot-link#yesterdaySubjBtn {", "}")
+    assert "overflow: hidden" not in yest
+    assert "max-width: calc(34cqw);" in yest
+    assert ".yest-txt" in DSH and "text-overflow: ellipsis" in DSH
+    # P2-3：createElement + textContent（不再 innerHTML 拼串）
+    assert "var yestSpan = document.createElement('span');" in DSH
+    assert "yestSpan.className = 'yest-txt';" in DSH
+    assert "btn.appendChild(yestSpan);" in DSH
+    assert "btn.innerHTML = '<span class=\"yest-txt\">" not in DSH
+
+
+def test_layout_arc_uses_measured_foot_content_height_and_8px_gap():
+    seg = _block(DSH, "function layoutArc() {", "window.__czLayoutArc = layoutArc;")
+    assert "footContentH = Math.max(30," in seg
+    assert "bpmEl.getBoundingClientRect().height" in seg
+    assert "var minBottomGap = 8;" in seg
+    assert "var maxFootTop = h - footContentH - minBottomGap;" in seg
+    assert "var idealFootTop = h - Math.max(40, footContentH + 10);" in seg
+    assert "chipsBottom > 0 ? chipsBottom + 8 : 0" in seg
+    assert "var footTop = Math.min(maxFootTop, Math.max(minFootTop, idealFootTop));" in seg
+    assert "Math.min(footTop, Math.max(rulerBottom + 16, h - 24))" not in seg
+    assert "h - 38)" not in seg
+
+
+def test_container_queries_are_monotonic_without_min_height_gap():
+    scope = _block(DSH, "window.__CZ_TOUCHLESS_CSS = []", "].join('\\n');") if "window.__CZ_TOUCHLESS_CSS = []" in DSH else DSH
+    # 旧断层补丁必须消失
+    assert "min-height: 631px" not in DSH
+    assert "min-height: 585px" not in DSH
+    for q in ("@container dash (max-height: 680px) {", "@container dash (max-height: 630px) {",
+              "@container dash (max-height: 580px) {", "@container dash (max-height: 575px) {"):
+        assert q in DSH, q
+    # 层距 12→6 只能在 ≤580 档（B2：Tier 2 保持 12）
+    tier2 = _block(DSH, "'@container dash (max-height: 630px) {'", "'}'")
+    assert "row-gap" not in tier2
+    tier580 = _block(DSH, "'@container dash (max-height: 580px) {'", "'}'")
+    assert "row-gap: 6px !important" in tier580
+    assert "dash-session-chips { margin-top: 0 !important; }" in tier580
+    # 读数 74px/36px 基线保留；60px/30px 只挂未停靠分支
+    assert "--readout-digits-h: 74px !important;" in DSH
+    tier575 = _block(DSH, "'@container dash (max-height: 575px) {'", "'}'")
+    assert "html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .readout-line { --readout-digits-h: 60px !important; }" in tier575
+    for line in tier575.splitlines():
+        if "60px" in line or "font-size: 30px" in line:
+            assert "not(.cz-top-docked)" in line, line
+    # 新档位不得触碰 html.cz-feed：每条新增规则都带 :not(.cz-feed) 或只调已 D 卡外框
+    for line in tier575.splitlines():
+        if "panel-main" in line or "readout" in line or "hollow-digits" in line or "metaDigits" in line:
+            assert ":not(.cz-feed)" in line or "html.cz-fill.cz-mod-a .dash" not in line, line
+
+
+def test_wide_card_h_decoupled_from_width_by_card_height():
+    seg = _block(DSH, "function updateCardSlotGeometry(cd) {", "var root = cd.documentElement;")
+    assert "var czH = parseFloat(cd.documentElement.dataset.czCardH) || 0;" in seg
+    assert "var capByH = czH > 0 && cd.documentElement.clientWidth >= NARROW;" in seg
+    assert "exposedCap = 96, prepExtra = 34, panelPtGap = 16" in seg
+    assert "if (capByH && czH < 680) {" in seg
+    assert "exposedCap = 48; prepExtra = 20; panelPtGap = 6;" in seg
+    assert "exposedCap = 52; prepExtra = 24; panelPtGap = 12;" in seg
+    assert "exposedCap = 44; prepExtra = 4; panelPtGap = (czH <= 570) ? 2 : 8;" in seg
+    assert "Math.min(exposedCap, Math.round(cardH * 0.20))" in seg
+    assert "crownPx + panelPtGap" in DSH
+    assert "crownPx + 16" not in DSH
+    seg = _block(DSH, "function updateCardSlotGeometry(cd) {", "crown = cd.querySelector('.cz-astack-crown')")
+    assert "aFrameEarly.__czPanelPt = crownPx + panelPtGap;" in _block(DSH, "var aFrameEarly = aWrap.querySelector", "if (!aFrameEarly.__czPadBound)")
+    # H 由 applyComboSizes 写回；窄档清空避免宽档残留
+    combo = _block(DSH, "function applyComboSizes() {", "function askLayoutSwitch")
+    assert "cd.documentElement.dataset.czCardH = String(Math.round(H));" in combo
+    assert "updateCardSlotGeometry(cd);" in combo
+    narrow = _block(DSH, "function applyComboSizesNarrow(cd, col, tb) {", "var bands")
+    assert "cd.documentElement.dataset.czCardH = '';" in narrow
+
+
+# ── Step 2：page-dots 去重安全区 + 上移居中 ──────────────────────────
+
+
+def test_safe_bottom_var_deduplicated_in_practice_outer_padding():
+    # 外层 >=1100 下 padding-bottom = 0（保留 top/right/left 的 env()）
+    seg = _block(PRAC, "@media (min-width: 1100px) {\n      body.has-sidebar.practice-dsh-on {", "}")
+    assert "padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)\n          0 calc(64px + env(safe-area-inset-left, 0px));" in seg
+    # 隐藏探针 → dizical-top-dock.safeBottom
+    assert "padding-bottom:env(safe-area-inset-bottom, 0px)" in PRAC
+    assert "type: 'dizical-top-dock', docked: dockedNow(), safeBottom: safeBottom()" in PRAC
+
+
+def test_inner_canvas_absorbs_safe_bottom_and_dots_geometry():
+    assert "padding: 2px 4px max(18px, calc(var(--cz-safe-bottom, 0px) + 8px)) !important;" in DSH
+    assert "'#practiceStage.has-dots .cz-combo { padding-bottom: 14px !important; }'" in DSH
+    assert "'#practiceStage.has-dots { --dots-h: 30px; }'" in DSH
+    dots = _block(DSH, "'.cz-pagedots { position: relative;", "'")
+    assert "height: 44px;" in dots and "margin: -14px auto 0;" in dots
+    before = [l for l in DSH.splitlines() if ".cz-pagedots > button::before {" in l][0]
+    assert "top: 13px;" in before and "bottom: auto;" in before
+    assert "width: 8px; height: 8px;" in before
+    assert "rgba(44,62,80,0.55)" in before
+    on = [l for l in DSH.splitlines() if ".cz-pagedots > button.is-on::before" in l][0]
+    assert "width: 20px;" in on
+    assert "var dotsH = probe && probe.pages > 1 ? 30 : 0;" in DSH
+    # 子页接收后写 :root --cz-safe-bottom
+    assert "root.style.setProperty('--cz-safe-bottom', safePx)" in DSH
+
+
+# ── Step 3：横屏 pk-top 入侧栏 ──────────────────────────────────────
+
+
+def test_sidebar_slot_only_on_practice_and_outside_nav():
+    sock = _block(SIDE, "{% if active_nav == 'practice' %}", "{% endif %}")
+    assert 'id="dshSidebarDeck"' in SIDE
+    assert "</nav>" in SIDE
+    idx_nav_end = SIDE.index("</nav>")
+    idx_deck = SIDE.index('id="dshSidebarDeck"')
+    idx_footer = SIDE.index('<div class="sidebar-footer">')
+    assert idx_nav_end < idx_deck < idx_footer
+    assert SIDE.count('id="dshSidebarDeck"') == 1
+    # 4 枚收起态按钮 + 刷新布局（展开态）+ 版本
+    deck = _block(SIDE, 'id="dshSidebarDeck"', "<!-- footer")
+    for bid in ("sdkCardsBtn", "sdkRecordsBtn", "sdkThemeBtn", "sdkStateBtn", "sdkRelayoutBtn", "sdkVerBtn"):
+        assert f'id="{bid}"' in deck, bid
+    for label in ("卡片组合", "练习记录", "切到练习态", "刷新布局", "查看构建版本"):
+        assert f'aria-label="{label}' in deck or f'aria-label="{label}"' in deck, label
+    assert 'width="24" height="24"' in deck and 'stroke-width="2"' in deck
+    assert "sdk-ic-stop" in deck
+
+
+def test_deck_css_states_and_scope():
+    # 只在 @media (min-width:1100px) + body.practice-dsh-on 下显示
+    assert ".sidebar-dsh-deck { display: none; }" in PRAC
+    seg = _block(PRAC, "@media (min-width: 1100px) {\n      /* 裁决 P2-4", "/* ══════ R13")
+    assert "body.practice-dsh-on .sidebar-dsh-deck {" in seg
+    assert "flex: 0 0 auto;" in seg or "flex: 0 0 auto" in seg
+    # 侧栏 100dvh/safe-area/nav 滚动只挂 practice-dsh-on（P2-4）
+    for s in ("body.practice-dsh-on .sidebar {\n        height: 100dvh;", "body.practice-dsh-on .sidebar-nav { min-height: 0; overflow-y: auto;"):
+        assert s in PRAC, s
+    # 隐藏旧皮肤钮 + 收起态隐藏 footer
+    assert "body.practice-dsh-on .sidebar .sidebar-footer #sidebarSkinToggle { display: none; }" in PRAC
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sidebar-footer { display: none; }" in PRAC
+    # 收起态：4 钮（relayout 隐藏）+ 版本 44×44 实体（无 ::after）+ 热区 -4 + 相邻零重叠
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn.sdk-relayout { display: none; }" in PRAC
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sdk-ver {" in PRAC
+    assert "width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;" in PRAC
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sdk-ver::after { content: none; }" in PRAC
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sdk-btn::after { content: ''; position: absolute; inset: -4px; }" in PRAC
+    # 运行态：实心珊瑚 + 白图标（P1-7）
+    assert "body.practice-dsh-on .sidebar:not(.expanded) .sdk-state.is-on { background: #FF6B6B; color: #fff; }" in PRAC
+    assert "body.practice-dsh-on .sidebar.expanded .sdk-state.is-on { background: #FF6B6B; border-color: #FF6B6B; color: #fff; }" in PRAC
+    # 展开态 2×2 + 记录条跨列 + 刷新布局只在展开态可见
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px;" in PRAC
+    assert "body.practice-dsh-on .sidebar.expanded .sdk-records { grid-column: 1 / -1;" in PRAC
+    # 文案动词化（P1-6）
+    assert "主题·" in PRAC
+    assert "切回准备态" in PRAC
+    # 无新 hex：只用既有 token 色 + #FF6B6B/#2C3E50/#666666/#F0F6FC/#8B949E/#30363D/#fff
+    allowed = {"#FF6B6B", "#2C3E50", "#666666", "#F0F6FC", "#8B949E", "#30363D", "#fff", "#FFFFFF"}
+    i0 = PRAC.index("/* ── 收起态：4 枚 36×36 圆钮")
+    i1 = PRAC.index("/* 裁决 B4/P1-4：ink（深墨 / 夜读映射）变体 */")
+    seg_css = PRAC[i0:i1]
+    import re
+    hexes = set(m.upper() if m.lower() != "#fff" else "#fff" for m in re.findall(r"#[0-9A-Fa-f]{3,6}\b", seg_css))
+    assert hexes <= allowed, hexes - allowed
+
+
+def test_expanded_ink_variant_and_night_mapping():
+    seg = _block(PRAC, "/* 裁决 B4/P1-4：ink（深墨 / 夜读映射）变体 */", "}\n\n  </style>")
+    assert 'html[data-skin="ink"] .sidebar-dsh-deck { color: #8B949E; }' in seg
+    assert "background: rgba(255, 255, 255, 0.06); border-color: #30363D; color: #F0F6FC;" in seg
+    assert "skin = (skin === 'ink' || skin === 'night') ? 'ink' : 'light';" in PRAC
+    assert "if (m.skin !== 'ink' && m.skin !== 'light' && m.skin !== 'night' && m.skin !== 'warm' && m.skin !== 'plop') return;" in PRAC
+
+
+def test_cross_document_protocol_and_origin_source_checks():
+    # 父 → 子：dock / action 带 anchorY
+    assert "type: 'dizical-top-dock'" in PRAC and "docked: dockedNow()" in PRAC
+    assert "type: 'dizical-top-action', action: action, anchorY: anchorY" in PRAC
+    assert "var anchorY = Math.round(br.top + br.height / 2 - fr.top);" in PRAC
+    # 子 → 父：state 字段齐全（含 B5 running/subjectName；裁决后不再带 runStatText）
+    child = _block(DSH, "function __r13TopState() {", "function notifyTopState")
+    for key in ("type: 'dizical-top-state'", "mode: mode, modeLabel: modeLabel, running: running",
+                "subjectName: subjectName", "themeId: skinId",
+                "cardCount: (state.mods || []).length", "comboId: String(state.combo || '')",
+                "recordsText: recText", "recordsCount: recCount", "version: DSH_VERSION",
+                "pickerOpen: pickerOpen", "recordsOpen: recordsOpen", "verOpen: verOpen"):
+        assert key in child, key
+    assert "runStatText" not in DSH
+    # 强校验 origin + source
+    assert "if (ev.origin !== location.origin || ev.source !== window.parent) { return; }" in DSH
+    assert "if (ev.origin !== location.origin) { return; }" in PRAC
+    assert "if (!w || ev.source !== w) { return; }" in PRAC
+    # 触发时机：iframe load / mq / resize / visualViewport
+    for trig in ("fr.addEventListener('load'", "mqWide.addEventListener('change'", "window.addEventListener('resize'",
+                 "window.visualViewport.addEventListener('resize'"):
+        assert trig in PRAC, trig
+    # 停靠 CSS 与回落（无宿主不写 cz-top-docked）
+    assert "'html.cz-top-docked #pkTop { display: none !important; }'" in DSH
+    assert "'html.cz-top-docked body { padding: 36px 12px 0 !important; }'" in DSH
+    assert "cd.documentElement.classList.contains('cz-top-docked') ? 36 : 48" in DSH
+    assert "if (window.parent === window) { return; }" in DSH
+    # 弹层左锚 + 不抬 z-index（不带 z-index 声明）
+    assert "pop.style.left = '12px';" in DSH
+    assert "els.pop.style.left = '12px';" in DSH
+    assert "vh - h - 12 - safeB" in DSH
+    assert "calc(16px + var(--cz-safe-bottom, 0px))" in DSH
+    # 切停靠/切侧栏展开收起关闭 picker/ver
+    assert "__r13ClosePops();" in DSH
+    # 顶栏动作分发
+    for a in ("action === 'picker'", "action === 'ver'", "action === 'records'", "action === 'theme'", "action === 'state'", "action === 'relayout'"):
+        assert a in DSH, a
+
+
+def test_state_labels_and_action_semantics():
+    # 父侧 deck 文案与 aria
+    for s in ("setText('sdkThemeLabel', '主题·' + themeLabel);",
+              "setText('sdkStateLabel', m.modeLabel || (running ? '切回准备态' : '切到练习态'));",
+              "state.setAttribute('aria-pressed', running ? 'true' : 'false');",
+              "cards.setAttribute('aria-expanded', m.pickerOpen ? 'true' : 'false');",
+              "rec.setAttribute('aria-expanded', m.recordsOpen ? 'true' : 'false');",
+              "ver.setAttribute('aria-expanded', m.verOpen ? 'true' : 'false');",
+              "var brand = running ? ('进行中' + (m.subjectName ? ' · ' + m.subjectName : '')) : '练习助手';",
+              "dot.hidden = !(m.recordsCount > 0);"):
+        assert s in PRAC, s
+    # focus-visible 2px #FF6B6B
+    assert ".sidebar-dsh-deck button:focus-visible { outline: 2px solid #FF6B6B; outline-offset: 2px; }" in PRAC
+    # 子侧 records 走画布默认视图的 openRecordsDrawer/closeRecordsDrawer
+    assert "typeof cw.openRecordsDrawer === 'function'" in DSH
+    assert "typeof cw.closeRecordsDrawer === 'function'" in DSH
+
+
+def test_bug1_dock_resend_bypasses_dedupe():
+    # 桥接：300/1000/2200 重发必须用 pushTopDock(true) 绕过 lastSent 去重，并补 window load 重发
+    assert "window.addEventListener('load', function () { pushTopDock(true); });" in PRAC
+    assert "setTimeout(function () { pushTopDock(true); }, 300);" in PRAC
+    assert "setTimeout(function () { pushTopDock(true); }, 1000);" in PRAC
+    assert "setTimeout(function () { pushTopDock(false); }, 300);" not in PRAC
+    assert "setTimeout(function () { pushTopDock(false); }, 1000);" not in PRAC
+    # child 侧：canvas 未就绪时记 __r13Wanted，轮询补发（首条 dock 丢包自愈）
+    child = _block(DSH, "function __r13ApplyDock(m) {", "function __r13Action")
+    assert "if (!cd) {" in child and "__r13Wanted = {" in child
+    assert "if (__r13Wanted && canvasDoc()) {" in DSH
+
+
+def test_bug2_ver_pop_moved_out_of_hidden_pktop_and_restored():
+    ver = _block(DSH, "} else if (action === 'ver') {", "} else if (action === 'records') {")
+    assert "cd.documentElement.classList.contains('cz-top-docked') && cd.body && els.pop.parentNode !== cd.body" in ver
+    assert "cd.body.appendChild(els.pop);" in ver
+    dock = _block(DSH, "function __r13ApplyDock(m) {", "function __r13Action")
+    assert "var wasDockedNow = root.classList.contains('cz-top-docked');" in dock
+    assert "if (wasDockedNow && !docked) {" in dock
+    assert "elsV.wrap.appendChild(elsV.pop);" in dock
+    assert "['position', 'left', 'right', 'top', 'bottom']" in dock
+
+
+def test_records_bar_has_no_runstat_and_expanded_buttons_tighten_padding():
+    # pixel 裁决：记录条不渲染「今日累计」，sdk-rec-stat 节点/规则/字段全部删除
+    assert 'id="sdkRecStat"' not in SIDE
+    assert "sdk-rec-stat" not in SIDE and "sdk-rec-stat" not in PRAC
+    assert "今日累计" not in _block(SIDE, 'id="dshSidebarDeck"', "<!-- footer")
+    assert "setText('sdkRecStat'" not in PRAC and "runStatText" not in PRAC
+    # 展开态 .sdk-btn padding 0 6px（给「切回准备态」留余量）
+    exp = _block(PRAC, "body.practice-dsh-on .sidebar.expanded .sdk-btn {", "}")
+    assert "padding: 0 6px; border-radius: 10px;" in exp
+    # 展开态记录条宽度预算：图标16+gap8+练习记录+gap8+摘要+gap8+▾ ≤ 212 文档流内宽
+    assert "grid-column: 1 / -1; order: -1; justify-content: flex-start; gap: 8px;" in PRAC
+
+
+def test_r13_mustfix_p1_contracts():
+    # P1-1：父页 message 监听必须放行 warm/plop（修前只放 ink/light/night → 浅色主题被丢、侧栏卡死 ink）
+    skin_handler = _block(PRAC, "window.addEventListener('message', function (ev) {", "window.addEventListener('storage'")
+    for s in ("ink", "light", "night", "warm", "plop"):
+        assert f"m.skin !== '{s}'" in skin_handler, s
+    assert "applyGlobalSkin(m.skin, { fromChild: true });" in skin_handler
+    # applyGlobalSkin 仍把 ink/night 归 ink、warm/plop 归 light
+    ags = _block(PRAC, "function applyGlobalSkin(skin, opt) {", "window.applyGlobalSkin = applyGlobalSkin;")
+    assert "skin = (skin === 'ink' || skin === 'night') ? 'ink' : 'light';" in ags
+    # P1-2：applyModuleState 必须把停靠类下传给模块 iframe（Card A srcdoc），否则 60px 守卫恒生效
+    ams = _block(DSH, "function applyModuleState(f) {", "applyLayoutMode(f);")
+    assert "d.documentElement.classList.toggle('cz-top-docked', !!(typeof __r13Dock !== 'undefined' && __r13Dock && __r13Dock.docked));" in ams
+    dock = _block(DSH, "function __r13ApplyDock(m) {", "function __r13Action")
+    # 停靠变化必须先重刷模块类，再重排几何（顺序断言）
+    i_mod = dock.find("applyModuleState(modFrames[mf])")
+    i_geo = dock.find("updateCardSlotGeometry(cd); } catch (e1)")
+    assert i_mod != -1 and i_geo != -1 and i_mod < i_geo
+    # 回收量：czH<=570 档 prepExtra→4 + panelPtGap→2（74px 数字下 1133×650 选曲后 chips gap≈10.7>=6，bpm/yest 命中仍 49/45）
+    cap = _block(DSH, "var exposedCap = 96, prepExtra = 34, panelPtGap = 16;", "/* 露出带")
+    assert "exposedCap = 44; prepExtra = 4; panelPtGap = (czH <= 570) ? 2 : 8;" in cap
+    assert "prepExtra = 16" not in cap
+    # 未停靠 60px 安全网仍在（未停靠 czH<601 时 html.cz-top-docked 为 false）
+    assert "html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .readout-line { --readout-digits-h: 60px !important; }" in DSH
+    # P1-3 / bug3：外部点击关闭必须同时排除 pop 内部与 wrap，并走跨文档 capture 守卫
+    close_fn = _block(DSH, "function __verPopCloseOnOutside(ev) {", "function __verPopOnKey(ev) {")
+    assert "if (els.pop.contains(t) || els.wrap.contains(t)) { return; }" in close_fn
+    assert "setBuildBadgeOpen(false);" in close_fn
+
+
+def test_bug3_ver_pop_guards_span_parent_canvas_modules_and_clear_on_close():
+    # 打开时枚举 parent / 本页 / canvas / 每个 module iframe，capture+passive 挂 pointerdown/mousedown/touchstart + keydown
+    bind = _block(DSH, "function __verPopBindDoc(doc) {", "function setBuildBadgeOpen(open) {")
+    assert "['pointerdown', 'mousedown', 'touchstart'].forEach" in bind
+    assert "var ptrOpts = { capture: true, passive: true };" in bind
+    assert "doc.addEventListener(type, __verPopCloseOnOutside, ptrOpts);" in bind
+    assert "doc.addEventListener('keydown', __verPopOnKey, { capture: true });" in bind
+    assert "if (dedupe)" in bind or "__verPopGuardDocs[i] === doc" in bind
+    binda = _block(DSH, "function __verPopBindGuards() {", "function setBuildBadgeOpen(open) {")
+    assert "__verPopBindDoc(document);" in binda
+    assert "__verPopBindDoc(window.parent.document)" in binda
+    assert "cd.querySelectorAll('.cz-mod > iframe')" in binda
+    assert "__verPopBindDoc(mfs[mi].contentDocument)" in binda
+    # 关闭时全部移除（含 docked true→false 走 setBuildBadgeOpen(false)）
+    clear = _block(DSH, "function __verPopClearGuards() {", "function __verPopCloseOnOutside(ev) {")
+    assert "g.t.removeEventListener(g.type, g.fn, g.opts);" in clear
+    assert "__verPopGuards = [];" in clear and "__verPopGuardDocs = [];" in clear
+    sbo = _block(DSH, "function setBuildBadgeOpen(open) {", "/* 弹层跟着角标走")
+    assert "if (open) { positionBuildBadge(); __verPopBindGuards(); }" in sbo
+    assert "else { __verPopClearGuards(); }" in sbo
+    # 白名单：弹层内部/wrap/#sdkVerBtn/#pkVer 不触发外部关闭（避免先关又开）
+    assert "t.closest('#sdkVerBtn')" in close_fn_of(DSH)
+    assert "t.closest('#pkVer')" in close_fn_of(DSH)
+    # Escape 跨文档 keydown capture
+    key = _block(DSH, "function __verPopOnKey(ev) {", "function __verPopBindDoc(doc) {")
+    assert "ev.key === 'Escape' || ev.key === 'Esc'" in key and "setBuildBadgeOpen(false);" in key
+    # 旧的 canvasDoc 单文档 click/keydown 监听已移除（否则停靠态永不命中）
+    wbb = _block(DSH, "function wireBuildBadge() {", "function loadBuildInfo()")
+    assert "canvasDoc().addEventListener('keydown'" not in wbb
+    assert "canvasDoc().addEventListener('click'" not in wbb
+
+
+def close_fn_of(src):
+    return _block(src, "function __verPopCloseOnOutside(ev) {", "function __verPopOnKey(ev) {")
+
+
+def test_r12_contracts_preserved():
+    # R12 顶栏 44px 热区与 20px 行距不动
+    assert "inset: -10px -4px" in DSH
+    assert "gap: 20px 8px" in DSH
+    assert "#pkTop { margin-bottom: 20px !important; }" in DSH
