@@ -87,10 +87,17 @@ def test_wide_card_h_decoupled_from_width_by_card_height():
     assert "var czH = parseFloat(cd.documentElement.dataset.czCardH) || 0;" in seg
     assert "var capByH = czH > 0 && cd.documentElement.clientWidth >= NARROW;" in seg
     assert "exposedCap = 96, prepExtra = 34, panelPtGap = 16" in seg
-    assert "if (capByH && czH < 680) {" in seg
-    assert "exposedCap = 48; prepExtra = 20; panelPtGap = 6;" in seg
-    assert "exposedCap = 52; prepExtra = 24; panelPtGap = 12;" in seg
-    assert "exposedCap = 44; prepExtra = 4; panelPtGap = (czH <= 570) ? 2 : 8;" in seg
+    # R14 §2.1.2-D：三档票卡高（>=680→103 / 601..679→95 / <=600→90 + .is-short-ticket）
+    assert "if (capByH) {" in seg
+    assert "if (czH >= 680) { exposedCap = 52; prepExtra = 24; minPrepExposedH = 77; panelPtGap = 12; }" in seg
+    assert "else if (czH >= 601) { exposedCap = 48; prepExtra = 21; minPrepExposedH = 69; panelPtGap = 10; }" in seg
+    assert "else { exposedCap = 48; prepExtra = 16; minPrepExposedH = 64; panelPtGap = 4; shortTicket = true; }" in seg
+    assert "var exposedPrepH = Math.max(exposedH + prepExtra, minPrepExposedH || 0);" in seg
+    assert "var exposedRunH = Math.max(46, exposedH);" in seg
+    assert "var slotFullRunH = exposedRunH + insertDepth - cardRise;" in seg
+    assert "var cardVisibleRunH = slotFullRunH + cardRise;" in seg
+    assert "root.style.setProperty('--pk-card-exposed-h-run', exposedRunH + 'px');" in DSH
+    assert "cardEl.classList.toggle('is-short-ticket', shortTicket);" in DSH
     assert "Math.min(exposedCap, Math.round(cardH * 0.20))" in seg
     assert "crownPx + panelPtGap" in DSH
     assert "crownPx + 16" not in DSH
@@ -311,10 +318,12 @@ def test_r13_mustfix_p1_contracts():
     i_mod = dock.find("applyModuleState(modFrames[mf])")
     i_geo = dock.find("updateCardSlotGeometry(cd); } catch (e1)")
     assert i_mod != -1 and i_geo != -1 and i_mod < i_geo
-    # 回收量：czH<=570 档 prepExtra→4 + panelPtGap→2（74px 数字下 1133×650 选曲后 chips gap≈10.7>=6，bpm/yest 命中仍 49/45）
+    # R14 回收量：<=600 档 exposedCap 48 / prepExtra 16 / minPrepExposedH 64 / panelPtGap 4（74px 数字 + 90px 双行票卡下
+    # 1133×650 panel.h=289.2、knob→pill 18.4、grille→diag 15.4）
     cap = _block(DSH, "var exposedCap = 96, prepExtra = 34, panelPtGap = 16;", "/* 露出带")
-    assert "exposedCap = 44; prepExtra = 4; panelPtGap = (czH <= 570) ? 2 : 8;" in cap
-    assert "prepExtra = 16" not in cap
+    assert "exposedCap = 48; prepExtra = 16; minPrepExposedH = 64; panelPtGap = 4; shortTicket = true;" in cap
+    assert "exposedCap = 44" not in cap
+    assert "prepExtra = 4" not in cap
     # 未停靠 60px 安全网仍在（未停靠 czH<601 时 html.cz-top-docked 为 false）
     assert "html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .readout-line { --readout-digits-h: 60px !important; }" in DSH
     # P1-3 / bug3：外部点击关闭必须同时排除 pop 内部与 wrap，并走跨文档 capture 守卫
@@ -357,6 +366,111 @@ def test_bug3_ver_pop_guards_span_parent_canvas_modules_and_clear_on_close():
 
 def close_fn_of(src):
     return _block(src, "function __verPopCloseOnOutside(ev) {", "function __verPopOnKey(ev) {")
+
+
+
+def test_r14_ticket_head_double_row_and_run_state():
+    # HTML：Row 2 双钮进票卡头
+    for token in ('id="pkTicketMeta"', 'id="pkTicketYesterdayBtn"', 'id="pkTicketYesterdayTxt"',
+                  'id="pkTicketBpmBtn"', 'id="pkTicketBpmRead"'):
+        assert token in DSH, token
+    assert '<span class="pk-np-bpm-lbl">速度</span>' in DSH
+    # 互斥门控：非槽位默认隐藏，槽位挂载才显示
+    assert ".pk-np-meta { display: none; }" in DSH
+    assert '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {' in DSH
+    meta = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {', "}")
+    assert "display: flex;" in meta and "border-top: 1px dashed var(--dash-ink-a12);" in meta and "margin: 0 -14px;" in meta
+    short = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-meta {', "}")
+    assert "margin: 0 -12px;" in short
+    # 昨日钮本体不得 overflow:hidden（自剪 ::after）；省略号只挂内层 .pk-np-yest-txt
+    yest_btn = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest {', "}")
+    assert "overflow: visible;" in yest_btn and "overflow: hidden" not in yest_btn
+    yest_txt = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest-txt {', "}")
+    assert "text-overflow: ellipsis;" in yest_txt and "overflow: hidden;" in yest_txt
+    # 对称偏置 44px 热区（实测 WebKit elementFromPoint 五点全命中 + 零重叠）
+    hint_after = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkExposedHint::after {', "}")
+    assert "inset: -10px -9px -6px -9px;" in hint_after
+    # P1-5 微调：650 short 档 hint 22.5..66.5（高 44），Row2 上沿下移后给 0.42px 亚像素余量
+    hint_short = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket #pkExposedHint::after {', "}")
+    assert "inset: -10px -9px -6px -9px;" in hint_short
+    yest_after = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest::after {', "}")
+    assert "inset: -8px -6px -8px -6px;" in yest_after
+    bpm_css = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm {', "}")
+    assert "border: 1px solid var(--dash-vermilion-line);" in bpm_css and "overflow: visible;" in bpm_css
+    bpm_after = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm::after {', "}")
+    assert "inset: -8.2px -6px -10.2px -6px;" in bpm_after
+    assert "inset: -7.7px -6px -8.3px -6px;" in DSH
+    assert DSH.count("inset: -8.2px -6px -10.2px -6px;") >= 2
+    # 运行态：display:contents 复用同一枚 #pkTicketBpmBtn 并入 46px 单行；只隐藏昨日与「速度」标签
+    assert "#practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole=\"1\"] #czTicketStage .pk-np-meta," in DSH
+    run = _block(DSH, '/* 运行态：只隐藏「昨日」', ".pk-card-body-masked {")
+    assert "display: contents !important;" in run
+    assert "#pkTicketYesterdayBtn" in run and ".pk-np-bpm-lbl" in run
+    assert "inset: -11px -4px -9px -4px;" in run
+    assert "inset: -11px -10px -9px -2px;" in run
+    # P1-4：run 箭头实宽 32 + ::after 左右 12 → 44px
+    assert "min-width: 32px !important;" in run
+    assert "justify-content: center !important;" in run
+    # 长标题单行省略 + >9 字降 20px
+    title = _block(DSH, '#pkPunchSlotWrap[data-hole="1"] .pk-exposed-title {', "}")
+    assert "white-space: nowrap !important;" in title and "text-overflow: ellipsis !important;" in title
+    assert "#pkPunchSlotWrap[data-hole=\"1\"] .pk-exposed-title.is-long-title {" in DSH
+    assert "font-size: 20px !important;" in DSH
+    assert "exposedNameEl.classList.toggle('is-long-title', exposedName.length > 9);" in DSH
+
+
+def test_r14_ticket_events_and_card_a_mirror():
+    rail = _block(DSH, "function initRunRailCard() {", "const overlay = cd.getElementById('czCardOverlay');")
+    assert "ev.target.closest('#pkTicketYesterdayBtn, #pkTicketBpmBtn')" in rail
+    assert "if (metaAct.id === 'pkTicketYesterdayBtn')" in rail
+    assert "openSubjectStatsModal()" in rail and "openTempoModal(curBpm, curNote)" in rail
+    assert "ev.stopPropagation();" in rail
+    # Card A 单向镜像 syncTicketMeta：读 Card A 原值写票卡头 #pkTicketBpmRead / #pkTicketYesterdayTxt 与 aria
+    sync = _block(DSH, "function syncTicketMeta() {", "window.syncTicketMeta = syncTicketMeta;")
+    assert "pdoc.getElementById('pkTicketBpmRead')" in sync
+    assert "br.textContent = bpmText;" in sync
+    assert "pdoc.getElementById('pkTicketYesterdayBtn')" in sync
+    assert "pdoc.getElementById('pkTicketYesterdayTxt')" in sync
+    assert "ybtn.setAttribute('aria-hidden', 'true');" in sync
+    assert "ybtn.setAttribute('aria-hidden', 'false');" in sync
+    assert "bb.setAttribute('aria-label', '设置节拍音符与速度，当前 ' + bpmText);" in sync
+    # 三个触发点都接上镜像；无历史(<=0)隐藏占位不塌陷
+    ub = _block(DSH, "function updateBpmDisplay() {", "function syncTicketMeta() {")
+    assert "syncTicketMeta();" in ub
+    assert "if (snapshotBpm === null) {\n      updateBpmDisplay();\n    }\n    syncTicketMeta();" in DSH
+    uy = _block(DSH, "function updateYesterdaySubjBtn(targetCur) {", "window.updateYesterdaySubjBtn = updateYesterdaySubjBtn;")
+    # P1-1：恢复原语义，有科目即显示「昨天练了 0.0分」；不得再有 totalSec<=0 隐藏分支
+    assert "if (totalSec <= 0)" not in uy
+    assert "var mins = (totalSec / 60).toFixed(1);" in uy
+    assert "syncTicketMeta();" in uy
+    assert uy.count("syncTicketMeta();") >= 2
+
+
+def test_r14_panel_compaction_and_grille_58():
+    assert "'html.cz-fill.cz-mod-a .dash .panel > .status:empty { display: none !important; }'," in DSH
+    assert "'html.cz-fill.cz-mod-a .panel-foot { display: none !important; }'," in DSH
+    assert "'@container dash (max-height: 760px) {'," in DSH
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { flex: 0 0 auto !important; min-height: 0 !important; padding-bottom: 46px !important; }'," in DSH
+    # P1-2：681..760 档覆盖历史 margin:0 0 -28px，避免 chips 压拱顶
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel-main { margin-bottom: 0 !important; }'," in DSH
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { margin-top: auto !important; margin-bottom: auto !important; padding: 6px 0 !important; }'," in DSH
+    assert "'@container dash (max-height: 600px) {'," in DSH
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { padding-bottom: 36px !important; }'," in DSH
+    assert "'@container dash (min-height: 761px) {'," in DSH
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-feed) .transport-main .grille-6x8 { width: 58px !important; height: 58px !important; }'," in DSH
+    # 575 档停靠态行距不再压到 3px
+    assert "'  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { row-gap: 6px !important; gap: 6px !important; }'," in DSH
+    assert "row-gap: 3px !important" not in DSH
+
+
+def test_r14_sidebar_theme_button_is_two_state_but_canvas_keeps_five_themes():
+    # 画布 5 套主题能力保留（不删全局数组）
+    assert "window.__diziThemeIds = ['light', 'ink', 'warm', 'night', 'plop'];" in DSH
+    # 侧栏 #sdkThemeBtn 只循环浅银/深墨两档；warm/night/plop 当前态点击跳合理档
+    act = _block(DSH, "} else if (action === 'theme') {", "} else if (action === 'state') {")
+    assert "var nextSkin = (curSkin === 'ink' || curSkin === 'night') ? 'light' : 'ink';" in act
+    assert "setSkin(nextSkin);" in act
+    assert "window.__diziThemeIds ||" not in act and "ids[" not in act
 
 
 def test_r12_contracts_preserved():

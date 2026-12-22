@@ -3063,6 +3063,194 @@
     overflow-wrap: anywhere;
     flex: 1 1 auto !important;
   }
+  /* ══ R14 §2.1：票卡头收纳「昨天练了 / 速度」——双行票根（Row1 科目+胶囊 / 全出血虚线 / Row2 昨日+速度）
+     #czTicketStage 保持 overflow:hidden + clip-path 不动（防露出 4/5 卡身）；Row2 两钮 ::after 对称偏置
+     28+9+7=44px 底沿留 1.9–3.9px 不被 clip-path 裁。互斥门控：#pkPunchSlotWrap[data-hole="1"]。 ══ */
+  .pk-np-meta { display: none; }
+  .pk-np-yest { display: none; }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 6px;
+    padding: 9px 14px 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100%;
+    min-width: 0;
+    gap: 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 -14px;
+    padding: 6px 14px 0;
+    border-top: 1px dashed var(--dash-ink-a12);
+    overflow: visible;
+    min-width: 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-card-exposed-bar {
+    padding: 6px 12px 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-meta {
+    margin: 0 -12px;
+    padding: 6px 12px 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--dash-text-soft);
+    font-size: 12.5px;
+    font-weight: 650;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    overflow: visible;
+    cursor: pointer;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest-txt {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest::after {
+    content: '';
+    position: absolute;
+    /* R14 修复轮 P1-5：与 bpm 同顶同底（无 border，-8/-8 → 28+16=44，box 71.1..115.1） */
+    inset: -8px -6px -8px -6px;
+  }
+  /* Row1「换一首」按钮在带 1px 描边的 .pk-np-pill 内实测高 28px（设计按 30px 估）；stage 顶部实测 22.5px 起可命中
+     （overflow:hidden 剪掉 clip-path 上探），故 top -11 / bottom -5 → 28+16=44px，底 65.5 与 Row2 顶 66.1 零重叠。 */
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkExposedHint::after {
+    /* R14 修复轮 P1-5：regular 档 hint box 26.5..70.5；short 档见 .is-short-ticket 覆盖 */
+    inset: -10px -9px -6px -9px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket #pkExposedHint::after {
+    /* 650 档：盒 22.5..66.5（高 44），给 Row2 让出 0.42px 亚像素余量（hint.bottom 66.5 <= bpm.top 66.93） */
+    inset: -10px -9px -6px -9px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-yest::after {
+    inset: -7.7px -6px -8.3px -6px; /* 实测命中 66.63..111.18：Row1 留 ≥44.15 有效高，底不越 stage */
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-bpm::after {
+    /* 650 档：上沿 -8.7→-8.2（盒顶 66.93 >= hint 底 66.5，零重叠）；下沿 -9.3→-10.2 保 44.4 高（stage 底裁切后实测 44 整行） */
+    inset: -8.2px -6px -10.2px -6px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--dash-surface-soft);
+    border: 1px solid var(--dash-vermilion-line);
+    box-shadow: inset 0 1px 0 var(--dash-glint);
+    color: var(--dash-text);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    overflow: visible;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm:hover,
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm:active { background: var(--dash-vermilion-wash); }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm::after {
+    content: '';
+    position: absolute;
+    /* R14 修复轮微调：上沿 -9→-8.2（盒顶 70.93 >= hint 底 70.5，零重叠）；下沿 -9→-10.2 保持 padding-box 高 26+18.4=44.4 */
+    inset: -8.2px -6px -10.2px -6px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl { font-size: 12px; font-weight: 600; color: var(--dash-text-soft); }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-val { font-size: 12.5px; font-weight: 800; color: var(--dash-text); }
+  /* 长科目名：单行省略；>9 字降一档 20px 可容 11 字（完整曲名走 title/选曲弹窗） */
+  #pkPunchSlotWrap[data-hole="1"] .pk-exposed-title {
+    display: block;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] .pk-exposed-title.is-long-title {
+    font-size: 20px !important;
+  }
+  /* 运行态：只隐藏「昨日」，用 display:contents 复用同一枚 #pkTicketBpmBtn 并入 46px 单行（ARQT/AQR 运行中仍可改 BPM） */
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    height: var(--pk-card-exposed-h-run, 46px) !important;
+    flex: 0 0 var(--pk-card-exposed-h-run, 46px) !important;
+    padding: 0 14px !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top,
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {
+    display: contents !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketYesterdayBtn,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketYesterdayBtn,
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl {
+    display: none !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkCcgName,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkCcgName {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn {
+    order: 2;
+    height: 26px;
+    padding: 0 8px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn::after,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn::after {
+    /* run 高度 26 + border 1 → padding-box 24；top -11 / bottom -9 → 44px（57..101 在 46px 票卡内） */
+    inset: -11px -4px -9px -4px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-pill,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-pill {
+    order: 3;
+    height: 26px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow {
+    /* R14 修复轮 P1-4：实宽从 27 → 32px（+左右 ::after 12 → 44px 热区），箭头居中 */
+    min-width: 32px !important;
+    padding: 0 4px !important;
+    justify-content: center !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow::after,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow::after {
+    /* 箭头实高 24：top -11 / bottom -9 → 44px；与左侧 BPM 热区右缘(354) 留 4px 隔离 */
+    inset: -11px -10px -9px -2px;
+  }
   .pk-card-body-masked {
     display: block !important;
     flex: 1 1 auto;
@@ -5615,6 +5803,16 @@
                   </button>
                 </span>
               </div>
+              <!-- R14 §2.1：Row 2 票根（左 昨天练了 / 右 速度）；仅槽位挂载态显示，Card A 隐藏 .panel-foot 单向镜像 -->
+              <div class="pk-np-meta" id="pkTicketMeta">
+                <button type="button" class="pk-np-yest" id="pkTicketYesterdayBtn" data-act="stats" title="查看科目累计记录" aria-hidden="true">
+                  <span class="pk-np-yest-txt" id="pkTicketYesterdayTxt"></span>
+                </button>
+                <button type="button" class="pk-np-bpm" id="pkTicketBpmBtn" data-act="tempo" title="设置节拍音符与BPM速度" aria-label="设置节拍音符与BPM速度">
+                  <span class="pk-np-bpm-lbl">速度</span>
+                  <span class="pk-np-bpm-val" id="pkTicketBpmRead">♩ 60</span>
+                </button>
+              </div>
             </div>
             <!-- 下方 4/5 卡身（硬遮罩挡住，槽口下和黑色读数区零可见） -->
             <div class="pk-card-body-masked" aria-hidden="true">
@@ -8130,7 +8328,11 @@ function syncRunRailCard() {
   const exposedName = cur ? (cur.name || '练习曲目') : '未选择科目';
   set('pkCcgName', exposedName);
   const exposedNameEl = cd.getElementById('pkCcgName');
-  if (exposedNameEl) exposedNameEl.title = exposedName;
+  if (exposedNameEl) {
+    exposedNameEl.title = exposedName;
+    /* R14 §2.1.2-C：>9 字降一档 20px（单行省略，完整曲名走 title/选曲弹窗） */
+    exposedNameEl.classList.toggle('is-long-title', exposedName.length > 9);
+  }
   set('pkCcgNo', 'No.' + (cur ? (cur.id || '—') : '----'));
   set('pkCcgNote', NOTES[noteIdx] ? NOTES[noteIdx].cap : '四分音符');
   set('pkCcgDays', stats.days || 0);
@@ -8325,8 +8527,22 @@ function initRunRailCard() {
   const stage = cd.getElementById('czTicketStage');
   if (stage && stage.dataset.bound !== '1') {
     stage.dataset.bound = '1';
-    /* 261201 R4：卡面只剩「换一首」与展开箭头两个命中区。 */
+    /* 261201 R4：卡面只剩「换一首」与展开箭头两个命中区。
+       R14 §2.1.2-F：Row 2 的「昨天练了 / 速度」各自开弹窗，显式 stopPropagation 防串到卡面展开。 */
     stage.addEventListener('click', (ev) => {
+      const metaAct = ev.target.closest ? ev.target.closest('#pkTicketYesterdayBtn, #pkTicketBpmBtn') : null;
+      if (metaAct) {
+        ev.stopPropagation();
+        if (ev.preventDefault) { ev.preventDefault(); }
+        if (metaAct.id === 'pkTicketYesterdayBtn') {
+          if (typeof openSubjectStatsModal === 'function') { openSubjectStatsModal(); }
+        } else {
+          const curBpm = (typeof snapshotBpm !== 'undefined' && snapshotBpm !== null) ? snapshotBpm : bpm;
+          const curNote = (typeof currentBeatNote !== 'undefined' && currentBeatNote) ? currentBeatNote : 'quarter';
+          if (typeof openTempoModal === 'function') { openTempoModal(curBpm, curNote); }
+        }
+        return;
+      }
       const act = ev.target.closest ? ev.target.closest('.pk-np-seg') : null;
       if (!act) return;
       ev.stopPropagation();
@@ -11603,7 +11819,48 @@ window.addEventListener('message', function (ev) {
     if (sndBtn) {
       sndBtn.textContent = metroMuted ? '节拍关' : '节拍开';
     }
+    syncTicketMeta();
   }
+
+  /* R14 §2.1.2-F：统一镜像出口（Card A → 画布票卡头单向同步）：
+     保持 #bpmRead / #yesterdaySubjBtn 原写入不动，同时刷新 #pkTicketBpmRead / #pkTicketYesterdayTxt 与 aria。
+     票卡头在画布文档（window.parent），Card A 是模块 iframe；独立打开无 parent 时直接跳过。 */
+  function syncTicketMeta() {
+    var pw = window.parent;
+    if (!pw || pw === window) { return; }
+    var pdoc = null;
+    try { pdoc = pw.document; } catch (e) { return; }
+    if (!pdoc) { return; }
+    var val = (snapshotBpm !== null) ? snapshotBpm : selectedBpm;
+    var sym = (currentBeatNote === 'eighth') ? '♪' : (currentBeatNote === 'sixteenth' ? '♬' : '♩');
+    var bpmText = sym + ' ' + val;
+    var br = pdoc.getElementById('pkTicketBpmRead');
+    if (br) { br.textContent = bpmText; }
+    var bb = pdoc.getElementById('pkTicketBpmBtn');
+    if (bb) {
+      bb.title = '设置节拍音符与BPM速度';
+      bb.setAttribute('aria-label', '设置节拍音符与速度，当前 ' + bpmText);
+    }
+    var ybtn = pdoc.getElementById('pkTicketYesterdayBtn');
+    var ytxt = pdoc.getElementById('pkTicketYesterdayTxt');
+    if (!ybtn || !ytxt) { return; }
+    var ysrc = document.getElementById('yesterdaySubjBtn');
+    var hasY = !!(ysrc && ysrc.textContent && ysrc.style.visibility !== 'hidden' && ysrc.style.pointerEvents !== 'none');
+    var yText = hasY ? ysrc.textContent.trim() : '';
+    if (yText) {
+      ytxt.textContent = yText;
+      ybtn.style.visibility = 'visible';
+      ybtn.style.pointerEvents = 'auto';
+      ybtn.setAttribute('aria-hidden', 'false');
+      ybtn.setAttribute('aria-label', yText + '，查看科目累计记录');
+    } else {
+      ytxt.textContent = '';
+      ybtn.style.visibility = 'hidden';
+      ybtn.style.pointerEvents = 'none';
+      ybtn.setAttribute('aria-hidden', 'true');
+    }
+  }
+  window.syncTicketMeta = syncTicketMeta;
 
   window.toggleMetroSound = function () {
     metroMuted = !metroMuted;
@@ -11624,6 +11881,7 @@ window.addEventListener('message', function (ev) {
     if (snapshotBpm === null) {
       updateBpmDisplay();
     }
+    syncTicketMeta();
   };
 
   window.triggerOpenTempoModal = function () {
@@ -11696,6 +11954,8 @@ window.addEventListener('message', function (ev) {
       btn.textContent = '';
       btn.style.visibility = 'hidden';
       btn.style.pointerEvents = 'none';
+      btn.setAttribute('aria-hidden', 'true');
+      syncTicketMeta();
       return;
     }
     var totalSec = 0;
@@ -11710,6 +11970,7 @@ window.addEventListener('message', function (ev) {
         }
       });
     }
+    /* R14 修复轮 P1-1：恢复原生产语义——有科目即显示「昨天练了 0.0分」且可点（不再按 totalSec<=0 隐藏）。 */
     var mins = (totalSec / 60).toFixed(1);
     /* R13 P2-3：不用 innerHTML 拼串，createElement + textContent（保留 .yest-txt 与现文案）。 */
     btn.textContent = '';
@@ -11719,6 +11980,8 @@ window.addEventListener('message', function (ev) {
     btn.appendChild(yestSpan);
     btn.style.visibility = 'visible';
     btn.style.pointerEvents = 'auto';
+    btn.setAttribute('aria-hidden', 'false');
+    syncTicketMeta();
   }
   window.updateYesterdaySubjBtn = updateYesterdaySubjBtn;
 
@@ -23370,7 +23633,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.72';
+  var DSH_VERSION = 'v3.73';
   var DSH_BUILD = null;
   var NARROW = 820;                                     /* 画布/轨的分档断点：iPad 横屏展开仍保持横排 */
 
@@ -23910,11 +24173,37 @@ window.addEventListener('message', function (ev) {
     '}',
     /* R13 裁决 B3/P1-2：74px/36px 读数全场景保留；60px/30px 只挂未停靠分支（html:not(.cz-top-docked) 安全网）。 */
     '@container dash (max-height: 575px) {',
-    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { row-gap: 3px !important; gap: 3px !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { row-gap: 6px !important; gap: 6px !important; }',
     '  html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .readout-line { --readout-digits-h: 60px !important; }',
     '  html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .hollow-digits-svg, html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .readout-digits .hollow-digits-svg, html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .ac-root#metaDigits .hollow-digits-svg { height: 60px !important; }',
     '  html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .ac-root#metaDigits { min-height: 60px !important; font-size: 30px !important; }',
     '  html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .readout-unit { font-size: 30px !important; }',
+    '}',
+    /* ══ R14 §2.2：Card A 面板减高与下方操作区松弛 ══
+       ① 空 .status 折叠（-30px 隐形死区）；② .panel-foot 隐藏后底距收紧 46/38（仍高出 28px 拱顶 18/10）；
+       ③ ≤760px 解除 min-height:280px 锁死（flex:0 0 auto）；④ #transport 均分剩余空间（排在 23773 之后覆盖）；
+       ⑤ 窄卡孔阵 66→58 与 ± 圆钮同宽（@container max-width:460px）。 */
+    'html.cz-fill.cz-mod-a .dash .panel > .status:empty { display: none !important; }',
+    'html.cz-fill.cz-mod-a .panel-foot { display: none !important; }',
+    'html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { padding-bottom: 46px !important; }',
+    '@container dash (max-height: 760px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { flex: 0 0 auto !important; min-height: 0 !important; padding-bottom: 46px !important; }',
+    /* R14 修复轮 P1-2：覆盖历史 .panel-main{margin:0 0 -28px}，避免 681..760 高度档 chips 被负 margin 顶进拱顶 */
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel-main { margin-bottom: 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .mid { margin-bottom: 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { margin-top: auto !important; margin-bottom: auto !important; padding: 6px 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .diag-card { margin-top: 0 !important; padding-top: 6px !important; }',
+    '}',
+    '@container dash (max-height: 600px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { padding-bottom: 36px !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { padding: 4px 0 !important; }',
+    '}',
+    '@container dash (min-height: 761px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { flex: 1 1 auto !important; max-height: 55% !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { margin-top: auto !important; margin-bottom: auto !important; }',
+    '}',
+    '@container dash (max-width: 460px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .transport-main .grille-6x8 { width: 58px !important; height: 58px !important; }',
     '}'
   ].join('\n');
 
@@ -25133,20 +25422,23 @@ window.__CZ_CSS = [
     var czH = parseFloat(cd.documentElement.dataset.czCardH) || 0;
     var capByH = czH > 0 && cd.documentElement.clientWidth >= NARROW;
     var exposedCap = 96, prepExtra = 34, panelPtGap = 16;
-    /* 660→680：1133×744 停靠态 H≈662（未扣安全区）的 3 卡宽 A=612 实测仍差 4px，统一纳入 601..680 封顶档。 */
-    if (capByH && czH < 680) {
-      if (czH >= 601) {
-        /* 601..630（1133×700 等）实测 chips.b+8 仍差 4px：再降一档卡冠（78px 让位）换取底栏 44px 命中。 */
-        if (czH < 630) { exposedCap = 48; prepExtra = 20; panelPtGap = 6; }
-        else { exposedCap = 52; prepExtra = 24; panelPtGap = 12; }
-      }
-      else { exposedCap = 44; prepExtra = 4; panelPtGap = (czH <= 570) ? 2 : 8; }
+    var minPrepExposedH = 0;
+    var shortTicket = false;
+    /* R14 §2.1.2-D：票卡头改双行票根后按 czH 三档定票卡高（bar = exposedPrepH + 26）：
+       >=680 → 103（保持）；601..679 → 95；<=600 → 90（挂 .is-short-ticket 用 6/8 紧凑内边距）。 */
+    if (capByH) {
+      if (czH >= 680) { exposedCap = 52; prepExtra = 24; minPrepExposedH = 77; panelPtGap = 12; }
+      else if (czH >= 601) { exposedCap = 48; prepExtra = 21; minPrepExposedH = 69; panelPtGap = 10; }
+      else { exposedCap = 48; prepExtra = 16; minPrepExposedH = 64; panelPtGap = 4; shortTicket = true; }
     }
     /* 露出带 = 卡片全高的 1/5（下面 4/5 完全藏进黑区） */
     var exposedH = Math.max(34, Math.min(exposedCap, Math.round(cardH * 0.20)));
     /* 准备态把卡片往上拔出（比计时态多露一截票面），计时态仍用 exposedH（只露 1/5）。
-       261201 R4 起卡面只留一行「科目 + 换一首」，这 34px 现在是票面留白，不是标签行。 */
-    var exposedPrepH = exposedH + prepExtra;
+       261201 R4 起卡面只留一行「科目 + 换一首」，这 34px 现在是票面留白，不是标签行。
+       R14：窄卡 20% 卡高不足时由 minPrepExposedH 托底（保 95 / 90px 双行票卡不溢出）。 */
+    var exposedPrepH = Math.max(exposedH + prepExtra, minPrepExposedH || 0);
+    /* R14 修复轮 P1-3：运行态单行票卡需 >=46px 给 26px 速度胶囊 + 44px 命中（所有宽度含 440 手机都托底，不只 capByH）。 */
+    var exposedRunH = Math.max(46, exposedH);
     /* 卡顶高出黑区上沿。要能看见上圆角，再多留一条卡面在槽口外，才像插进去。
        舞台 overflow 会裁掉伸出 #stageWrap 的部分，所以实际高度在冠定位后再夹到可露范围。 */
     var cardRise = 20;
@@ -25161,6 +25453,8 @@ window.__CZ_CSS = [
     /* 槽体（冠）高度 = 卡片可见高度（露出带 + 插入深度）− 高出黑区上沿的那段：
        槽底 = 卡底 = 孔底，冠顶 = 黑区上沿。 */
     var slotFullH = exposedH + insertDepth - cardRise;
+    /* R14 修复轮 P1-3：运行态槽高/可见高改用 exposedRunH（窄屏 run bar>=46 后 stage 同步撑住不被裁） */
+    var slotFullRunH = exposedRunH + insertDepth - cardRise;
     var slotFullPrepH = exposedPrepH + insertDepth - cardRise;
     /* 卡槽是固定件：冠高永远按准备态算，仪表盘排版不随卡片插入/拔出变化。
        卡片自己在槽内上下移动（--pk-card-visible-h），槽体与面板让位都不动。 */
@@ -25168,13 +25462,13 @@ window.__CZ_CSS = [
     /* 准备态让卡顶高出槽口 28px：与 pk-top 底缘留 2px，不再压住顶栏；计时态仍只露 20px。 */
     var prepRise = 28;
     var cardVisiblePrepH = crownPx + prepRise;
-    var cardVisibleRunH = slotFullH + cardRise;
+    var cardVisibleRunH = slotFullRunH + cardRise;
     var slotSafeGap = 10;
 
     var root = cd.documentElement;
     root.style.setProperty('--cz-crown-h', crownPx + 'px');
     root.style.setProperty('--pk-slot-w', slotW.toFixed(1) + 'px');
-    root.style.setProperty('--pk-card-exposed-h-run', exposedH + 'px');
+    root.style.setProperty('--pk-card-exposed-h-run', exposedRunH + 'px');
     root.style.setProperty('--pk-card-visible-h', (running ? cardVisibleRunH : cardVisiblePrepH) + 'px');
     root.style.setProperty('--cz-card-rise', (-cardRise) + 'px');
     root.style.setProperty('--pk-card-total-h', cardTotalH + 'px');
@@ -25215,6 +25509,8 @@ window.__CZ_CSS = [
     var cardEl = cd.getElementById('czTicketStage');
     if (cardEl) {
       cardEl.style.setProperty('width', cardW + 'px', 'important');
+      /* R14 §2.1.2-D：极矮屏（czH<=600）给票卡挂 .is-short-ticket，紧凑内边距 6/12/8 让双行票根放进 90px。 */
+      cardEl.classList.toggle('is-short-ticket', shortTicket);
     }
     var ledNow = slot ? slot.querySelector(':scope > .cz-slot-led') : null;
     if (ledNow) {
@@ -29421,10 +29717,12 @@ window.__CZ_CSS = [
         if (rb) { rb.click(); }
       }
     } else if (action === 'theme') {
-      var ids = window.__diziThemeIds || ['light'];
-      var cur = state.skin || 'light';
-      var next = ids[(ids.indexOf(cur) + 1) % ids.length] || 'light';
-      setSkin(next);
+      /* R14 §5 选项 B：侧栏 #sdkThemeBtn 只循环「浅银 / 深墨」两档；
+         暖纸/夜读/手绘仍是画布 5 套主题能力（window.__diziThemeIds 保留 5 个，配置页/画布可切）。
+         当前停在 warm/night/plop 时点击跳到合理档：浅色系(light/warm/plop)→ink，深色系(ink/night)→light。 */
+      var curSkin = state.skin || 'light';
+      var nextSkin = (curSkin === 'ink' || curSkin === 'night') ? 'light' : 'ink';
+      setSkin(nextSkin);
     } else if (action === 'state') {
       togglePractice();
     } else if (action === 'relayout') {
