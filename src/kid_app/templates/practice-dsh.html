@@ -748,6 +748,7 @@
     display: inline-flex;
   }
   .pk-ver {
+    position: relative;
     font: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -762,6 +763,12 @@
     cursor: pointer;
     font-variant-numeric: tabular-nums;
     user-select: none;
+  }
+  /* 44px 触控热区：视觉仍是 20px 高的小字版本号，透明伪元素补足命中面积。 */
+  .pk-ver::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px;
   }
   .pk-ver:hover, .pk-ver:focus-visible { opacity: .85; outline: none; }
   .pk-ver-pop {
@@ -835,7 +842,9 @@
   .pk-pill.mini::after {
     content: '';
     position: absolute;
-    inset: -8px -4px;
+    /* 26px 视觉胶囊含 2px 边框 → padding-box 只有 24px，上下各外扩 10px 才凑满 44px 命中；
+       480 档行距同步拉到 20px 防相邻两行互抢。 */
+    inset: -10px -4px;
   }
   .pk-pill.mini.busy {
     opacity: 0.55;
@@ -1547,8 +1556,10 @@
       max-width: 100%;
       height: auto;
       min-height: 40px;
-      padding: 6px 10px;
-      gap: 6px 8px;
+      /* 折行后两行胶囊的透明热区上下各外扩 10px：行距 20px 才不互抢命中，
+         底内边距 10px 把第二行热区收在顶栏盒内，不被下方露出条裁掉。 */
+      padding: 6px 10px 10px;
+      gap: 20px 8px;
       flex-wrap: wrap;
     }
     .pk-brand, .pk-mid {
@@ -1564,9 +1575,11 @@
     /* 261201 R6：这条只服务顶栏折行。之前未限定作用域，把
        #pkDrawerListWrap.pk-grow 也写成 height:0，记录抽屉明细被压没。 */
     .pk-top .pk-grow {
-      flex-basis: 100%;
-      height: 0;
-      margin: 0;
+      /* R12：折行改为品牌占满首行；0 高占位行在 20px 行距下会白吃两段间距（多出 40px 顶栏高）。 */
+      display: none;
+    }
+    .pk-brand {
+      flex: 0 0 100%;
     }
     .pk-run-stat {
       display: none;
@@ -3049,6 +3062,194 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
     flex: 1 1 auto !important;
+  }
+  /* ══ R14 §2.1：票卡头收纳「昨天练了 / 速度」——双行票根（Row1 科目+胶囊 / 全出血虚线 / Row2 昨日+速度）
+     #czTicketStage 保持 overflow:hidden + clip-path 不动（防露出 4/5 卡身）；Row2 两钮 ::after 对称偏置
+     28+9+7=44px 底沿留 1.9–3.9px 不被 clip-path 裁。互斥门控：#pkPunchSlotWrap[data-hole="1"]。 ══ */
+  .pk-np-meta { display: none; }
+  .pk-np-yest { display: none; }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 6px;
+    padding: 9px 14px 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100%;
+    min-width: 0;
+    gap: 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 -14px;
+    padding: 6px 14px 0;
+    border-top: 1px dashed var(--dash-ink-a12);
+    overflow: visible;
+    min-width: 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-card-exposed-bar {
+    padding: 6px 12px 8px !important;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-meta {
+    margin: 0 -12px;
+    padding: 6px 12px 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 28px;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--dash-text-soft);
+    font-size: 12.5px;
+    font-weight: 650;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    overflow: visible;
+    cursor: pointer;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest-txt {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-yest::after {
+    content: '';
+    position: absolute;
+    /* R14 修复轮 P1-5：与 bpm 同顶同底（无 border，-8/-8 → 28+16=44，box 71.1..115.1） */
+    inset: -8px -6px -8px -6px;
+  }
+  /* Row1「换一首」按钮在带 1px 描边的 .pk-np-pill 内实测高 28px（设计按 30px 估）；stage 顶部实测 22.5px 起可命中
+     （overflow:hidden 剪掉 clip-path 上探），故 top -11 / bottom -5 → 28+16=44px，底 65.5 与 Row2 顶 66.1 零重叠。 */
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkExposedHint::after {
+    /* R14 修复轮 P1-5：regular 档 hint box 26.5..70.5；short 档见 .is-short-ticket 覆盖 */
+    inset: -10px -9px -6px -9px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket #pkExposedHint::after {
+    /* 650 档：盒 22.5..66.5（高 44），给 Row2 让出 0.42px 亚像素余量（hint.bottom 66.5 <= bpm.top 66.93） */
+    inset: -10px -9px -6px -9px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-yest::after {
+    inset: -7.7px -6px -8.3px -6px; /* 实测命中 66.63..111.18：Row1 留 ≥44.15 有效高，底不越 stage */
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage.is-short-ticket .pk-np-bpm::after {
+    /* 650 档：上沿 -8.7→-8.2（盒顶 66.93 >= hint 底 66.5，零重叠）；下沿 -9.3→-10.2 保 44.4 高（stage 底裁切后实测 44 整行） */
+    inset: -8.2px -6px -10.2px -6px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--dash-surface-soft);
+    border: 1px solid var(--dash-vermilion-line);
+    box-shadow: inset 0 1px 0 var(--dash-glint);
+    color: var(--dash-text);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    overflow: visible;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm:hover,
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm:active { background: var(--dash-vermilion-wash); }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm::after {
+    content: '';
+    position: absolute;
+    /* R14 修复轮微调：上沿 -9→-8.2（盒顶 70.93 >= hint 底 70.5，零重叠）；下沿 -9→-10.2 保持 padding-box 高 26+18.4=44.4 */
+    inset: -8.2px -6px -10.2px -6px;
+  }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl { font-size: 12px; font-weight: 600; color: var(--dash-text-soft); }
+  #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-val { font-size: 12.5px; font-weight: 800; color: var(--dash-text); }
+  /* 长科目名：单行省略；>9 字降一档 20px 可容 11 字（完整曲名走 title/选曲弹窗） */
+  #pkPunchSlotWrap[data-hole="1"] .pk-exposed-title {
+    display: block;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #pkPunchSlotWrap[data-hole="1"] .pk-exposed-title.is-long-title {
+    font-size: 20px !important;
+  }
+  /* 运行态：只隐藏「昨日」，用 display:contents 复用同一枚 #pkTicketBpmBtn 并入 46px 单行（ARQT/AQR 运行中仍可改 BPM） */
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-card-exposed-bar {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    height: var(--pk-card-exposed-h-run, 46px) !important;
+    flex: 0 0 var(--pk-card-exposed-h-run, 46px) !important;
+    padding: 0 14px !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-top,
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-meta {
+    display: contents !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketYesterdayBtn,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketYesterdayBtn,
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-bpm-lbl {
+    display: none !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkCcgName,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkCcgName {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn {
+    order: 2;
+    height: 26px;
+    padding: 0 8px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn::after,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage #pkTicketBpmBtn::after {
+    /* run 高度 26 + border 1 → padding-box 24；top -11 / bottom -9 → 44px（57..101 在 46px 票卡内） */
+    inset: -11px -4px -9px -4px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-pill,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-pill {
+    order: 3;
+    height: 26px;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow {
+    /* R14 修复轮 P1-4：实宽从 27 → 32px（+左右 ::after 12 → 44px 热区），箭头居中 */
+    min-width: 32px !important;
+    padding: 0 4px !important;
+    justify-content: center !important;
+  }
+  #practiceStage.stage-running:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow::after,
+  #practiceStage.cz-ticket-live:not(.cz-ticket-exit) #pkPunchSlotWrap[data-hole="1"] #czTicketStage .pk-np-seg.is-arrow::after {
+    /* 箭头实高 24：top -11 / bottom -9 → 44px；与左侧 BPM 热区右缘(354) 留 4px 隔离 */
+    inset: -11px -10px -9px -2px;
   }
   .pk-card-body-masked {
     display: block !important;
@@ -5602,6 +5803,16 @@
                   </button>
                 </span>
               </div>
+              <!-- R14 §2.1：Row 2 票根（左 昨天练了 / 右 速度）；仅槽位挂载态显示，Card A 隐藏 .panel-foot 单向镜像 -->
+              <div class="pk-np-meta" id="pkTicketMeta">
+                <button type="button" class="pk-np-yest" id="pkTicketYesterdayBtn" data-act="stats" title="查看科目累计记录" aria-hidden="true">
+                  <span class="pk-np-yest-txt" id="pkTicketYesterdayTxt"></span>
+                </button>
+                <button type="button" class="pk-np-bpm" id="pkTicketBpmBtn" data-act="tempo" title="设置节拍音符与BPM速度" aria-label="设置节拍音符与BPM速度">
+                  <span class="pk-np-bpm-lbl">速度</span>
+                  <span class="pk-np-bpm-val" id="pkTicketBpmRead">♩ 60</span>
+                </button>
+              </div>
             </div>
             <!-- 下方 4/5 卡身（硬遮罩挡住，槽口下和黑色读数区零可见） -->
             <div class="pk-card-body-masked" aria-hidden="true">
@@ -7996,6 +8207,10 @@ function paintDashSessionChips(ad, isRun) {
   if (!ad) return;
   const box = ad.getElementById('dashSessionChips');
   if (!box) return;
+  if (!box.__czChipsFadeBound) {
+    box.__czChipsFadeBound = true;
+    box.addEventListener('scroll', function () { syncDashChipsFade(box); }, { passive: true });
+  }
   if (isRun) {
     box.removeAttribute('hidden');
     box.setAttribute('aria-hidden', 'true');
@@ -8015,6 +8230,7 @@ function paintDashSessionChips(ad, isRun) {
     box.innerHTML = '';
     box.dataset.sig = '';
     box.dataset.itemId = '';
+    box.classList.remove('is-fade-l', 'is-fade-r');
     box.setAttribute('hidden', '');
     box.removeAttribute('aria-hidden');
     return;
@@ -8069,15 +8285,28 @@ function syncDashSessionChipActive(box, active, pickItem) {
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   const hit = box.querySelector('.dash-session-chip.is-active');
-  if (!hit || box.scrollWidth <= box.clientWidth) return;
-  const br = box.getBoundingClientRect();
-  const er = hit.getBoundingClientRect();
-  const viewR = br.right - br.width * 0.10;
-  let delta = 0;
-  if (er.left < br.left) delta = er.left - br.left;
-  else if (er.right > viewR) delta = er.right - viewR;
-  if (Math.abs(delta) < 0.5) return;
-  box.scrollLeft = Math.max(0, box.scrollLeft + delta);
+  if (hit && box.scrollWidth > box.clientWidth) {
+    const br = box.getBoundingClientRect();
+    const er = hit.getBoundingClientRect();
+    /* 两侧渐隐带各 28px；右侧再留 10%（366 宽时 36.6px）—— active 胶囊停在渐隐带之外，
+       滚到端点时该侧渐隐已撤，也不会被吃掉。 */
+    const viewL = br.left + 28;
+    const viewR = br.right - Math.max(28, br.width * 0.10);
+    let delta = 0;
+    if (er.left < viewL) delta = er.left - viewL;
+    else if (er.right > viewR) delta = er.right - viewR;
+    if (Math.abs(delta) >= 0.5) box.scrollLeft = Math.max(0, box.scrollLeft + delta);
+  }
+  syncDashChipsFade(box);
+}
+/* 渐隐只在超宽且该侧还有内容可滑时出现：左侧滑出去 → 左渐隐；右侧没滑到底 → 右渐隐；
+   滑到末端撤掉右渐隐，末枚胶囊完整可见。 */
+function syncDashChipsFade(box) {
+  if (!box) return;
+  const max = box.scrollWidth - box.clientWidth;
+  const over = max > 1;
+  box.classList.toggle('is-fade-r', over && box.scrollLeft < max - 1);
+  box.classList.toggle('is-fade-l', over && box.scrollLeft > 1);
 }
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
@@ -8099,7 +8328,11 @@ function syncRunRailCard() {
   const exposedName = cur ? (cur.name || '练习曲目') : '未选择科目';
   set('pkCcgName', exposedName);
   const exposedNameEl = cd.getElementById('pkCcgName');
-  if (exposedNameEl) exposedNameEl.title = exposedName;
+  if (exposedNameEl) {
+    exposedNameEl.title = exposedName;
+    /* R14 §2.1.2-C：>9 字降一档 20px（单行省略，完整曲名走 title/选曲弹窗） */
+    exposedNameEl.classList.toggle('is-long-title', exposedName.length > 9);
+  }
   set('pkCcgNo', 'No.' + (cur ? (cur.id || '—') : '----'));
   set('pkCcgNote', NOTES[noteIdx] ? NOTES[noteIdx].cap : '四分音符');
   set('pkCcgDays', stats.days || 0);
@@ -8294,8 +8527,22 @@ function initRunRailCard() {
   const stage = cd.getElementById('czTicketStage');
   if (stage && stage.dataset.bound !== '1') {
     stage.dataset.bound = '1';
-    /* 261201 R4：卡面只剩「换一首」与展开箭头两个命中区。 */
+    /* 261201 R4：卡面只剩「换一首」与展开箭头两个命中区。
+       R14 §2.1.2-F：Row 2 的「昨天练了 / 速度」各自开弹窗，显式 stopPropagation 防串到卡面展开。 */
     stage.addEventListener('click', (ev) => {
+      const metaAct = ev.target.closest ? ev.target.closest('#pkTicketYesterdayBtn, #pkTicketBpmBtn') : null;
+      if (metaAct) {
+        ev.stopPropagation();
+        if (ev.preventDefault) { ev.preventDefault(); }
+        if (metaAct.id === 'pkTicketYesterdayBtn') {
+          if (typeof openSubjectStatsModal === 'function') { openSubjectStatsModal(); }
+        } else {
+          const curBpm = (typeof snapshotBpm !== 'undefined' && snapshotBpm !== null) ? snapshotBpm : bpm;
+          const curNote = (typeof currentBeatNote !== 'undefined' && currentBeatNote) ? currentBeatNote : 'quarter';
+          if (typeof openTempoModal === 'function') { openTempoModal(curBpm, curNote); }
+        }
+        return;
+      }
       const act = ev.target.closest ? ev.target.closest('.pk-np-seg') : null;
       if (!act) return;
       ev.stopPropagation();
@@ -10363,8 +10610,20 @@ window.addEventListener('message', function (ev) {
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     z-index: 6;
-    -webkit-mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
-    mask-image: linear-gradient(90deg, #000 90%, rgba(0, 0, 0, 0.12) 100%);
+  }
+  /* 右侧 28px 渐隐只在「真的还能继续往右滑」时出现（类名由 syncDashChipsFade 同步）；
+     滑到末端就撤掉，末枚胶囊完整可见，不会被渐隐吃掉。 */
+  .dash-session-chips.is-fade-r {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+  }
+  .dash-session-chips.is-fade-l {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px);
+    mask-image: linear-gradient(90deg, transparent 0, #000 28px);
+  }
+  .dash-session-chips.is-fade-l.is-fade-r {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
   }
   .dash-session-chips::-webkit-scrollbar { display: none; }
   .dash-session-chips[hidden] { display: none !important; }
@@ -10600,7 +10859,8 @@ window.addEventListener('message', function (ev) {
     bottom: auto;
     display: block;
     width: calc(100% - 24px);
-    height: 20px;
+    /* R13 §2.1：30px = #bpmToggleBtn 视觉高；原先 20px 让 bpm 下探 10px 越出 panel 底缘。 */
+    height: 30px;
     margin-top: 0;
     box-sizing: border-box;
   }
@@ -10611,9 +10871,9 @@ window.addEventListener('message', function (ev) {
        统一用 top 锚定，宽窄两档落位一致。 */
     top: 0 !important;
     bottom: auto !important;
-    height: 20px;
+    height: 30px;
     display: flex;
-    align-items: center;
+    align-items: center !important;
     width: auto !important;
     transform: translateX(-50%);
   }
@@ -10658,8 +10918,16 @@ window.addEventListener('message', function (ev) {
   .panel-foot-link::after {
     content: '';
     position: absolute;
-    /* 上方紧贴 session chips（间隙 9px 只能扩 8px），下方到面板底还有 18px，用 8+20+16=44px 避开遮挡。 */
-    inset: -8px 0 -16px;
+    /* R13 §2.1：外盒 20px 居中在 30px 中线上 → 上下各扩 12px 得 44px 热区。 */
+    inset: -12px 0 -12px;
+  }
+  /* R13 §2.4：极端长文案/更窄卡兜底。注意 ellipsis 必须挂在内部 .yest-txt（按钮自身 overflow:hidden 会裁掉 ::after 44px 热区）。 */
+  html.cz-mod-a .panel-foot-link#yesterdaySubjBtn {
+    max-width: calc(34cqw);
+  }
+  html.cz-mod-a .panel-foot-link#yesterdaySubjBtn .yest-txt {
+    display: block; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   #yesterdaySubjBtn:hover, .panel-foot-link:hover {
     background: var(--dash-ink-a12, rgba(44, 62, 80, 0.08));
@@ -10708,8 +10976,8 @@ window.addEventListener('message', function (ev) {
   .metro-sound-toggle::after {
     content: '';
     position: absolute;
-    /* 绝对定位相对 padding-box（已扣 2px 边框）：顶 11 + 底 6 才能实测 ≥44px，底向仍不越出 panel。 */
-    inset: -11px -4px -6px;
+    /* R13 §2.1 + 实测：按钮 border-box 30（含 2px 边框 → padding-box 28），-10/-8 → 46px 盒，Chromium/WebKit 亚像素下仍实测 ≥44。 */
+    inset: -10px -4px -8px;
   }
   .metro-sound-toggle::before {
     content: '速度';
@@ -11551,7 +11819,48 @@ window.addEventListener('message', function (ev) {
     if (sndBtn) {
       sndBtn.textContent = metroMuted ? '节拍关' : '节拍开';
     }
+    syncTicketMeta();
   }
+
+  /* R14 §2.1.2-F：统一镜像出口（Card A → 画布票卡头单向同步）：
+     保持 #bpmRead / #yesterdaySubjBtn 原写入不动，同时刷新 #pkTicketBpmRead / #pkTicketYesterdayTxt 与 aria。
+     票卡头在画布文档（window.parent），Card A 是模块 iframe；独立打开无 parent 时直接跳过。 */
+  function syncTicketMeta() {
+    var pw = window.parent;
+    if (!pw || pw === window) { return; }
+    var pdoc = null;
+    try { pdoc = pw.document; } catch (e) { return; }
+    if (!pdoc) { return; }
+    var val = (snapshotBpm !== null) ? snapshotBpm : selectedBpm;
+    var sym = (currentBeatNote === 'eighth') ? '♪' : (currentBeatNote === 'sixteenth' ? '♬' : '♩');
+    var bpmText = sym + ' ' + val;
+    var br = pdoc.getElementById('pkTicketBpmRead');
+    if (br) { br.textContent = bpmText; }
+    var bb = pdoc.getElementById('pkTicketBpmBtn');
+    if (bb) {
+      bb.title = '设置节拍音符与BPM速度';
+      bb.setAttribute('aria-label', '设置节拍音符与速度，当前 ' + bpmText);
+    }
+    var ybtn = pdoc.getElementById('pkTicketYesterdayBtn');
+    var ytxt = pdoc.getElementById('pkTicketYesterdayTxt');
+    if (!ybtn || !ytxt) { return; }
+    var ysrc = document.getElementById('yesterdaySubjBtn');
+    var hasY = !!(ysrc && ysrc.textContent && ysrc.style.visibility !== 'hidden' && ysrc.style.pointerEvents !== 'none');
+    var yText = hasY ? ysrc.textContent.trim() : '';
+    if (yText) {
+      ytxt.textContent = yText;
+      ybtn.style.visibility = 'visible';
+      ybtn.style.pointerEvents = 'auto';
+      ybtn.setAttribute('aria-hidden', 'false');
+      ybtn.setAttribute('aria-label', yText + '，查看科目累计记录');
+    } else {
+      ytxt.textContent = '';
+      ybtn.style.visibility = 'hidden';
+      ybtn.style.pointerEvents = 'none';
+      ybtn.setAttribute('aria-hidden', 'true');
+    }
+  }
+  window.syncTicketMeta = syncTicketMeta;
 
   window.toggleMetroSound = function () {
     metroMuted = !metroMuted;
@@ -11572,6 +11881,7 @@ window.addEventListener('message', function (ev) {
     if (snapshotBpm === null) {
       updateBpmDisplay();
     }
+    syncTicketMeta();
   };
 
   window.triggerOpenTempoModal = function () {
@@ -11644,6 +11954,8 @@ window.addEventListener('message', function (ev) {
       btn.textContent = '';
       btn.style.visibility = 'hidden';
       btn.style.pointerEvents = 'none';
+      btn.setAttribute('aria-hidden', 'true');
+      syncTicketMeta();
       return;
     }
     var totalSec = 0;
@@ -11658,10 +11970,18 @@ window.addEventListener('message', function (ev) {
         }
       });
     }
+    /* R14 修复轮 P1-1：恢复原生产语义——有科目即显示「昨天练了 0.0分」且可点（不再按 totalSec<=0 隐藏）。 */
     var mins = (totalSec / 60).toFixed(1);
-    btn.textContent = '昨天练了 ' + mins + '分';
+    /* R13 P2-3：不用 innerHTML 拼串，createElement + textContent（保留 .yest-txt 与现文案）。 */
+    btn.textContent = '';
+    var yestSpan = document.createElement('span');
+    yestSpan.className = 'yest-txt';
+    yestSpan.textContent = '昨天练了 ' + mins + '分';
+    btn.appendChild(yestSpan);
     btn.style.visibility = 'visible';
     btn.style.pointerEvents = 'auto';
+    btn.setAttribute('aria-hidden', 'false');
+    syncTicketMeta();
   }
   window.updateYesterdaySubjBtn = updateYesterdaySubjBtn;
 
@@ -11907,9 +12227,19 @@ window.addEventListener('message', function (ev) {
         var cbRect = chipsEl.getBoundingClientRect();
         if (cbRect.height > 0) { chipsBottom = cbRect.bottom - pr.top; }
       }
-      var footTop = Math.max(rulerBottom + 16, chipsBottom + 6, h - 38);
-      /* 盒高 20，盒底不得越过 panel 下缘（留 4px 净距）。 */
-      footTop = Math.min(footTop, Math.max(rulerBottom + 16, h - 24));
+      /* R13 §2.1：按实测 .panel-foot 内可见控件高度排底栏，不再假设 20px 盒高。
+         不变量：只要 chipsBottom <= h - 44（由容器查询三档保证），
+         footTop 就同时满足 chips.b + 8 <= foot.t 与 bpm.b <= panel.b - 8。 */
+      var footEl = document.querySelector('.panel-foot');
+      var bpmEl = document.getElementById('bpmToggleBtn');
+      var footContentH = Math.max(30,
+        bpmEl ? Math.ceil(bpmEl.getBoundingClientRect().height) : 30,
+        footEl ? Math.ceil(footEl.getBoundingClientRect().height) : 30);
+      var minBottomGap = 8; /* R13 裁决 P1-8：6→8，保证 .panel-foot-link::after 44px 热区落在 panel overflow 内 */
+      var maxFootTop = h - footContentH - minBottomGap;
+      var idealFootTop = h - Math.max(40, footContentH + 10);
+      var minFootTop = Math.max(rulerBottom + 10, chipsBottom > 0 ? chipsBottom + 8 : 0);
+      var footTop = Math.min(maxFootTop, Math.max(minFootTop, idealFootTop));
       panelEl.style.setProperty('--cz-foot-top', footTop.toFixed(1) + 'px');
     } catch (eFootTop) {}
 
@@ -12440,12 +12770,20 @@ window.addEventListener('message', function (ev) {
     });
   }
 
-  if (window.RulerProduction) {
-    RulerProduction.mount({ minutes: 10 });
+  var rulerMounted = false;
+  function mountRulerProduction() {
+    if (!window.RulerProduction) { return false; }
+    if (!rulerMounted) {
+      rulerMounted = true;
+      RulerProduction.mount({ minutes: duration });
+    }
     RulerProduction.onDurationChange = function (sec) {
       applyDuration(Math.round(sec / 60));
     };
+    if (typeof RulerProduction.paintRulerSelect === 'function') { RulerProduction.paintRulerSelect(duration); }
+    return true;
   }
+  mountRulerProduction();
 
   // 步进按钮与长按支持
   function bindLongPress(el, fn) {
@@ -14107,6 +14445,29 @@ window.addEventListener('message', function (ev) {
   function paintPrepReadout() {
     if (window.HollowDigits) { renderMetaDigits(String(duration)); }
   }
+  /* 兜底：个别 iPad Safari 拿到的 304 缓存副本没有执行（window.HollowDigits / RulerProduction
+     undefined）时，读数只剩「分钟」、刻度尺空。追加一次性随机参数绕开该缓存条目重取一次，
+     成功后再渲染/挂载一遍。 */
+  var dashSharedRetried = {};
+  function retryDashSharedScript(name, isReady, onReady) {
+    if (isReady() || dashSharedRetried[name]) { return; }
+    dashSharedRetried[name] = true;
+    var tag = document.querySelector('script[src*="' + name + '"]');
+    var url = tag ? (tag.getAttribute('src') || '') : '';
+    if (!url) { return; }
+    var s = document.createElement('script');
+    s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+    s.onload = function () { if (isReady()) { try { onReady(); } catch (e) {} } };
+    document.head.appendChild(s);
+  }
+  function repaintDashDigits() {
+    if (mode === 'run' || mode === 'pause') {
+      var mm = Math.floor(elapsed / 60), ss = elapsed % 60;
+      renderMetaDigits((mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss);
+    } else {
+      renderMetaDigits(String(duration));
+    }
+  }
   function bindDiagToast() {
     var card = document.getElementById('diagCard');
     var hit = card ? (document.getElementById('panelMicBtn') || card.querySelector('.diag-status')) : null;
@@ -14198,6 +14559,8 @@ window.addEventListener('message', function (ev) {
 
   window.addEventListener('DOMContentLoaded', function () {
     paintPrepReadout();
+    retryDashSharedScript('hollow-digits.js', function () { return !!window.HollowDigits; }, repaintDashDigits);
+    retryDashSharedScript('ruler-production.js', function () { return !!window.RulerProduction; }, mountRulerProduction);
     bindDiagToast();
     updateBpmDisplay();
     watchArcGeometry();
@@ -23270,7 +23633,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.70';
+  var DSH_VERSION = 'v3.73';
   var DSH_BUILD = null;
   var NARROW = 820;                                     /* 画布/轨的分档断点：iPad 横屏展开仍保持横排 */
 
@@ -23644,8 +24007,8 @@ window.addEventListener('message', function (ev) {
     'html.cz-land .ac-root#metaDigits { min-height: 76px !important; font-size: 36px !important; }',
     'html.cz-fill:not(.cz-land) .panel { margin-bottom: 8px !important; }',
     'html.cz-fill .panel-foot { position: absolute !important; left: 12px !important; right: 12px !important; top: var(--cz-foot-top, auto) !important; bottom: auto !important; margin-top: 0 !important; width: calc(100% - 24px) !important; padding: 0 !important; }',
-    'html.cz-fill .panel-foot.grid-3col .c-left, html.cz-fill .panel-foot.grid-3col .c-right { position: absolute !important; top: 0 !important; bottom: auto !important; height: 20px !important; display: flex !important; align-items: center !important; }',
-    'html.cz-fill .panel-foot.grid-3col .c-right { align-items: flex-start !important; }',
+    'html.cz-fill .panel-foot.grid-3col .c-left, html.cz-fill .panel-foot.grid-3col .c-right { position: absolute !important; top: 0 !important; bottom: auto !important; height: 30px !important; display: flex !important; align-items: center !important; }',
+    'html.cz-fill .panel-foot.grid-3col .c-right { align-items: center !important; }',
     'html.cz-fill .mid { flex: 0 0 auto !important; min-height: 0 !important; overflow: visible !important; height: auto !important; padding-top: 0 !important; margin-bottom: 8px !important; box-sizing: border-box !important; }',
     'html.cz-land .knob { width: 104px !important; height: 104px !important; }',
     'html.cz-land .arc { top: 0 !important; inset: 0 !important; }',
@@ -23714,7 +24077,10 @@ window.addEventListener('message', function (ev) {
     '  html.cz-fill.cz-feed .transport-main { column-gap: 8px !important; }',
     '  html.cz-fill.cz-feed .strip { padding: 12px 8px !important; gap: 6px !important; }',
     '  html.cz-fill.cz-feed .strip .top, html.cz-fill.cz-feed .strip .mid { flex: 1 1 auto !important; min-width: 0 !important; gap: 6px !important; }',
-    '  html.cz-fill.cz-feed .strip #tempoTerm, html.cz-fill.cz-feed .strip #btnTimbre { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; max-width: 42% !important; }',
+    '  html.cz-fill.cz-feed .strip #tempoTerm { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; max-width: 42% !important; }',
+    /* R12：音色名（经典机械 / 尼可双音 / 电子滴答都是 4 字）被 42% 上限截成「经典…」。
+       放开宽度上限，按自然宽完整显示；440 档实测 76px 全名不溢出条带。 */
+    '  html.cz-fill.cz-feed .strip #btnTimbre { overflow: visible !important; text-overflow: clip !important; white-space: nowrap !important; max-width: none !important; }',
     '  html.cz-fill.cz-feed .strip .bot { flex: 1 1 auto !important; min-width: 0 !important; max-width: 120px !important; justify-content: stretch !important; }',
     '  html.cz-fill.cz-feed .strip #stepDownBtn, html.cz-fill.cz-feed .strip #stepUpBtn { flex: 0 0 36px !important; width: 36px !important; min-width: 36px !important; max-width: 36px !important; }',
     '  html.cz-fill.cz-feed .strip #bpmFace { flex: 0 0 auto !important; }',
@@ -23722,6 +24088,12 @@ window.addEventListener('message', function (ev) {
     '  html.cz-fill.cz-feed .strip #btnTimbre { flex: 0 0 auto !important; padding: 0 8px !important; }',
     '  html.cz-fill.cz-feed .strip .leds { flex: 0 0 auto !important; gap: 6px !important; }',
     '  html.cz-fill.cz-feed .strip #mainToggleBtn { width: 100% !important; max-width: 120px !important; min-width: 0 !important; box-sizing: border-box !important; padding: 0 8px !important; }',
+    '}',
+    /* R12：≤400 档（iPhone 375）放开音色名后 .top 还差几像素，只在极窄档收紧分区间距与灯珠间距。 */
+    '@media (max-width: 400px) {',
+    '  html.cz-fill.cz-feed .strip { gap: 4px !important; padding: 12px 6px !important; }',
+    '  html.cz-fill.cz-feed .strip .top, html.cz-fill.cz-feed .strip .mid { gap: 4px !important; }',
+    '  html.cz-fill.cz-feed .strip .leds { gap: 4px !important; }',
     '}',
     'html.cz-fill.cz-feed #btnTimbre { width: auto !important; padding: 0 12px !important; color: var(--dash-panel-text) !important; border-color: var(--dash-ink-a16) !important; }',
     /* 440 档 B 的预设行改折行，不再横滚 */
@@ -23777,13 +24149,16 @@ window.addEventListener('message', function (ev) {
     'html.cz-mod-a .dash .hollow-digits-svg, html.cz-mod-a.cz-fill .dash .readout-digits .hollow-digits-svg, html.cz-mod-a.cz-fill .dash .ac-root#metaDigits .hollow-digits-svg { height: 74px !important; width: auto !important; min-width: 0 !important; }',
     'html.cz-mod-a .dash .readout-unit, html.cz-mod-a.cz-fill .dash .readout-unit { position: static !important; align-self: end !important; margin-left: 0 !important; padding-bottom: 4px !important; font-size: 36px !important; font-weight: 250 !important; line-height: 1 !important; color: var(--dash-panel-dim) !important; white-space: nowrap !important; transform: none !important; pointer-events: none !important; }',
     '@container dash (min-width: 401px) { html.cz-fill.cz-mod-a .transport-main .grille-6x8 { width: 66px !important; height: 66px !important; } }',
-    /* R11：1133 横屏的卡高只有 636-664；按容器高度回收非红线留白，
-       让 A 卡 chips 与底栏、底栏与卡片下缘都留有净距，不锁面板定高。 */
+    /* R13 §2.2：单调嵌套三档容器查询（取代带 min-height 下界的断层补丁）。
+       Tier 0 (>680) = 既有默认；所有档位只碰非红线间距/读数档，严格不触碰 html.cz-feed。 */
     '@container dash (max-height: 680px) {',
     '  html.cz-fill.cz-mod-a .dash .diag-card { margin-top: 4px !important; padding-top: 6px !important; }',
     '  html.cz-fill.cz-mod-a .dash .deck.transport { padding-top: 4px !important; }',
     '  html.cz-fill.cz-mod-a .dash .mid { margin-bottom: 4px !important; }',
     '  html.cz-fill.cz-mod-a .dash .panel-main { padding-top: 4px !important; }',
+    '  html.cz-land:not(.cz-feed) .panel { flex: 1 1 auto !important; min-height: 0 !important; padding-bottom: 56px !important; }',
+    '  html.cz-fill:not(.cz-land):not(.cz-feed) .panel { padding-bottom: calc(52px + var(--cz-panel-lift, 0px)) !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { margin-bottom: 0 !important; padding-bottom: 0 !important; justify-content: flex-start !important; }',
     '}',
     '@container dash (max-height: 630px) {',
     '  html.cz-fill.cz-mod-a .dash .diag-card { margin-top: 0 !important; padding-top: 4px !important; }',
@@ -23791,16 +24166,44 @@ window.addEventListener('message', function (ev) {
     '  html.cz-fill.cz-mod-a .dash .mid { margin-bottom: 0 !important; }',
     '  html.cz-fill.cz-mod-a .dash .panel-main { padding-top: 0 !important; }',
     '}',
-    /* R11：1133×744 默认 2 卡（宽卡）时 chips 底到 panel 底只有 38px，
-       44px 触控热区要 ≥44px 窗口：仅在 631–655px 容器高度回收 9px 居中留白。 */
-    '@container dash (min-height: 631px) and (max-height: 655px) {',
-    '  html.cz-fill.cz-mod-a .dash .panel-main { padding-bottom: 18px !important; }',
+    /* R13 裁决 B2/P1-1：层距 12→6 下移到 ≤580（panel.h≈349 才需要），Tier 2 保持 12px。 */
+    '@container dash (max-height: 580px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { row-gap: 6px !important; gap: 6px !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main > .dash-session-chips { margin-top: 0 !important; }',
     '}',
-    /* 同类的矮卡（585–630 内容高，如 1133 展开 3 卡 / 1133×720 2 卡 / 1024×768 多卡）同样回收留白，
-       让 chips 底到 panel 底留出 ≥46px 窗口（触控热区实测会被底缘裁掉约 2px）；cz-land 宽卡吃得更深。 */
-    '@container dash (min-height: 585px) and (max-height: 630px) {',
-    '  html.cz-fill.cz-mod-a .dash .panel-main { padding-bottom: 20px !important; }',
-    '  html.cz-fill.cz-land.cz-mod-a .dash .panel-main { padding-bottom: 24px !important; }',
+    /* R13 裁决 B3/P1-2：74px/36px 读数全场景保留；60px/30px 只挂未停靠分支（html:not(.cz-top-docked) 安全网）。 */
+    '@container dash (max-height: 575px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .dash .panel-main { row-gap: 6px !important; gap: 6px !important; }',
+    '  html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .readout-line { --readout-digits-h: 60px !important; }',
+    '  html:not(.cz-top-docked).cz-mod-a:not(.cz-feed) .dash .hollow-digits-svg, html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .readout-digits .hollow-digits-svg, html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .ac-root#metaDigits .hollow-digits-svg { height: 60px !important; }',
+    '  html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .ac-root#metaDigits { min-height: 60px !important; font-size: 30px !important; }',
+    '  html:not(.cz-top-docked).cz-mod-a.cz-fill:not(.cz-feed) .dash .readout-unit { font-size: 30px !important; }',
+    '}',
+    /* ══ R14 §2.2：Card A 面板减高与下方操作区松弛 ══
+       ① 空 .status 折叠（-30px 隐形死区）；② .panel-foot 隐藏后底距收紧 46/38（仍高出 28px 拱顶 18/10）；
+       ③ ≤760px 解除 min-height:280px 锁死（flex:0 0 auto）；④ #transport 均分剩余空间（排在 23773 之后覆盖）；
+       ⑤ 窄卡孔阵 66→58 与 ± 圆钮同宽（@container max-width:460px）。 */
+    'html.cz-fill.cz-mod-a .dash .panel > .status:empty { display: none !important; }',
+    'html.cz-fill.cz-mod-a .panel-foot { display: none !important; }',
+    'html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { padding-bottom: 46px !important; }',
+    '@container dash (max-height: 760px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { flex: 0 0 auto !important; min-height: 0 !important; padding-bottom: 46px !important; }',
+    /* R14 修复轮 P1-2：覆盖历史 .panel-main{margin:0 0 -28px}，避免 681..760 高度档 chips 被负 margin 顶进拱顶 */
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel-main { margin-bottom: 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .mid { margin-bottom: 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { margin-top: auto !important; margin-bottom: auto !important; padding: 6px 0 !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .diag-card { margin-top: 0 !important; padding-top: 6px !important; }',
+    '}',
+    '@container dash (max-height: 600px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { padding-bottom: 36px !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { padding: 4px 0 !important; }',
+    '}',
+    '@container dash (min-height: 761px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .panel { flex: 1 1 auto !important; max-height: 55% !important; }',
+    '  html.cz-fill.cz-mod-a:not(.cz-land):not(.cz-feed) .dash .deck.transport#transport { margin-top: auto !important; margin-bottom: auto !important; }',
+    '}',
+    '@container dash (max-width: 460px) {',
+    '  html.cz-fill.cz-mod-a:not(.cz-feed) .transport-main .grille-6x8 { width: 58px !important; height: 58px !important; }',
     '}'
   ].join('\n');
 
@@ -23851,7 +24254,13 @@ window.addEventListener('message', function (ev) {
     '   票卡只留源样式 min-height 地板，高度=内容自然高，不随 iframe、不随右栏模块涨。 */',
     'html, body { height: auto !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; scrollbar-gutter: stable; }',
     'body { padding: 6px 12px 0 !important; }',
-    '#pkTop { margin-bottom: 16px !important; }',
+    /* R12：顶栏胶囊透明热区下探到 PK 顶栏底缘以下 7px，露出条上沿原先只离顶栏 3px → 压掉 3px 命中。
+       16 → 20 把露出条推到热区之外（不抬 z-index，避免新层叠上下文）。 */
+    '#pkTop { margin-bottom: 20px !important; }',
+    /* R13 §4.3 + 裁决 P2-8：停靠态画布顶栏由侧栏控制台接管；顶距 36（卡冠上探 28 + 8 净空）。 */
+    'html.cz-top-docked #pkTop { display: none !important; }',
+    /* R15：停靠态画布左右 0 内边距；侧栏占位改由 .cz-combo padding-left (--cz-sidebar-w) 承接，卡片可滑到页面左缘。 */
+    'html.cz-top-docked body { padding: 36px 0 0 !important; }',
     '#practiceStage { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; }',
     '.pk-stage-wrap { align-items: flex-start !important; height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; overflow: visible !important; }',
     /* stage-bar 必须排除：窄条高度由 --cz-bar-h 写入，这里 height:auto 会把它压成 0
@@ -23942,7 +24351,7 @@ window.__CZ_TOKENS = '' +
 '--dash-vermilion-text:#A04217;--dash-vermilion-glow:rgba(255,87,34,0.35);--dash-panel-text:#FFF8F0;' +
 '--dash-muted:#666666;--dash-panel:#161A1E;--dash-battery:#7BC96F;--dash-delta-down:#10B981;--dash-coral:#FF6B6B;--dash-gold:#D4AF37;' +
 '--cz-card-radius:24px;--cz-card-border:#CFC9BE;' +
-'--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 12px 26px -12px rgba(44, 62, 80, 0.28);}' +
+'--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);}' +
 ':root[data-skin="ink"]{--dash-white:#FFFFFF;--dash-surface-soft:#232931;--dash-surface-2:#2C333C;--dash-surface-3:#363E48;' +
 '--dash-ink:#2C3E50;--dash-ink-a12:rgba(222, 215, 205, 0.20);--dash-ink-a16:rgba(222, 215, 205, 0.24);--dash-text:#DED7CD;' +
 '--dash-ink-a04:rgba(222, 215, 205, 0.05);--dash-text-soft:#A8A29A;--dash-shell-hi:#2E343B;--dash-shell-lo:#1E242B;' +
@@ -23952,7 +24361,7 @@ window.__CZ_TOKENS = '' +
 '--dash-vermilion-text:#FF9E7A;--dash-vermilion-glow:rgba(255, 87, 34, 0.35);--dash-panel-text:#DED7CD;' +
 '--dash-muted:#A8A29A;--dash-panel:#14181C;--dash-battery:#7BC96F;--dash-delta-down:#10B981;--dash-coral:#FF6B6B;--dash-gold:#D4AF37;' +
 '--cz-card-radius:24px;--cz-card-border:#4E5864;' +
-'--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 26px -12px rgba(0, 0, 0, 0.55);}';
+'--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.35), 0 7px 16px -6px rgba(0, 0, 0, 0.55);}';
 
 /* ══════ 261130 主题令牌：单一来源 → 每个文档的 CSS 变量 ══════
    宿主 / 画布 / 每个模块 iframe 都从这份表生成 --dash-* 与画布别名（--c-* / --surface-* / --text-*）。
@@ -24053,6 +24462,10 @@ window.__diziThemeCss = function (id) {
     css += 'html[data-skin]{--qc-paper:' + t.surfaceSoft + ';--qc-paper-hi:' + t.surface2 +
       ';--qc-edge:' + t.surface3 + ';--qc-edge-thick:' + t.surface3 +
       ';--qc-edge-hi:' + t.ink08 + ';--qc-frame-line:' + t.ink16 + ';}';
+    /* R15：暖纸/夜读各自卡影（Y7 blur16 spread-6，向下延展 17 < 单页 18 / 多页 30） */
+    css += id === 'warm'
+      ? 'html[data-skin="warm"]{--cz-card-shadow:0 1px 2px rgba(63, 42, 34, 0.10), 0 7px 16px -6px rgba(63, 42, 34, 0.20);}'
+      : 'html[data-skin="night"]{--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.34), 0 7px 16px -6px rgba(0, 0, 0, 0.48);}';
   }
   if (id === 'plop') {
     /* 手绘皮肤：几何取自 @plop-ui/tokens 的 radius-face / stroke / shadow（见 shared/plop-tokens.css）。
@@ -24101,7 +24514,10 @@ window.__diziTheme = {
 window.__CZ_CSS = [
   '/* ── 组合轨道 ── */',
   /* 底部 18px 给卡底落影留呼吸带；左右 4px 让 16px 间隙下的远影不被轨道横切 */
-  '.cz-combo { display: flex; flex-direction: row; align-items: flex-start; gap: 16px; width: 100%; min-width: 0; overflow-x: auto; overflow-y: visible; padding: 2px 4px 18px !important; margin-top: 0; scrollbar-width: none; -ms-overflow-style: none; }',
+  /* R13 §3.3 + 裁决 P2-7：单页底带 = max(18, safeBottom + 8)（iPad PWA 28）；多页由 has-dots 压到 14（+ dots 30 = 44）。 */
+  '.cz-combo { display: flex; flex-direction: row; align-items: flex-start; gap: 16px; width: 100%; min-width: 0; overflow-x: auto; overflow-y: visible; padding: 2px 4px max(18px, calc(var(--cz-safe-bottom, 0px) + 8px)) !important; margin-top: 0; scrollbar-width: none; -ms-overflow-style: none; }',
+  /* R15：多页底带内部挪位（30 卡底呼吸 + 14 圆点行 = 44 总高不变）；阴影 Y7+B16-6=17 < 30 不再被硬裁。 */
+  '#practiceStage.has-dots .cz-combo { padding-bottom: 30px !important; }',
   '.cz-combo::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }',
   /* 宽屏：分页单位提升到整个舞台（票夹 + 卡片组合），滑动时票夹一起走 */
   '@media (min-width: 820px) {',
@@ -24109,6 +24525,12 @@ window.__CZ_CSS = [
   '  .pk-stage-wrap { overflow-x: auto !important; overflow-y: visible !important; scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior-x: contain; }',
   '  .pk-stage-wrap::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }',
   '  .pk-stage-wrap.is-hscroll { justify-content: flex-start !important; }',
+  /* R15：侧栏浮层让位；combo 的左右 padding 属于可滚动内容（max-content），首卡停在 sidebarW+16，滑走后可到 x=0。 */
+  '  html.cz-top-docked .cz-combo { padding-left: calc(var(--cz-sidebar-w,0px) + 16px) !important; padding-right: 16px !important; }',
+  '  html.cz-top-docked .cz-pagedots { padding-left: calc(var(--cz-sidebar-w,0px) + 6px) !important; }',
+  /* R15 pixel R1：与侧栏 240ms 宽度动画同步（覆盖可能存在的 all 0s transition）。 */
+  '  html.cz-top-docked .cz-combo { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }',
+  '  html.cz-top-docked .cz-pagedots { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }',
   '  .pk-main-col { flex: 0 0 auto !important; width: auto !important; }',
   '  .cz-combo { overflow: visible !important; width: max-content !important; }',
   '}',
@@ -24116,15 +24538,16 @@ window.__CZ_CSS = [
   /* 吸附交给 JS（按屏边界），不用 scroll-snap：卡片宽不等于整屏，snap 会把页边界拉回卡片起点 */
   /* 分页圆点走文档流（#practiceStage 里的独立一行）：绝对定位会掉到画布内容底边之外，
      画布 iframe 高度=内容自然高，超出部分被裁掉，圆点就永远看不见。 */
-  /* 44px 行全部给触控；-18px 正好抵掉 .cz-combo 底部 18px 留白，热区从卡片下缘起算 */
+  /* 44px 行全部给触控；-14px 抵掉 has-dots 态 .cz-combo 底部 14px 留白，热区从卡片下缘起算（dotIntrudePx=0）。
+     R13 §3.3：圆点上移居中（top:13px）→ 距卡底 13px、距屏底 ≥22px；圆点行净占 30（14 + 30 = 44px 总底带）。 */
   /* z-index 41：高于 A 卡 cz-mod 的 40，圆点中心与视觉点不被卡片 iframe 盖住 */
-  '.cz-pagedots { position: relative; z-index: 41; display: none; align-items: center; justify-content: center; gap: 0; height: 44px; margin: -18px auto 0; padding: 0 6px; box-sizing: border-box; }',
+  '.cz-pagedots { position: relative; z-index: 41; display: none; align-items: center; justify-content: center; gap: 0; height: 44px; margin: -30px auto 0; padding: 0 6px; box-sizing: border-box; }',
   '.cz-pagedots.is-on { display: flex; }',
-  /* 圆点行净占 26：JS computeWideCardH 的 dotsH 与 --dots-h 保持同值，卡片缩 26px 后热区不再压卡片 */
+  /* R15：圆点行净占 14（30 在 combo 底带内 + 14 圆点行外 = 44）：JS computeWideCardH 的 dotsH 与 --dots-h 保持同值 */
   '#practiceStage { --dots-h: 0px; }',
-  '#practiceStage.has-dots { --dots-h: 26px; }',
+  '#practiceStage.has-dots { --dots-h: 14px; }',
   '.cz-pagedots > button { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }',
-  '.cz-pagedots > button::before { content: ""; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 999px; background: rgba(44,62,80,0.34); transition: width 0.22s ease, background 0.22s ease; }',
+  '.cz-pagedots > button::before { content: ""; position: absolute; left: 50%; top: 13px; bottom: auto; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 999px; background: rgba(44,62,80,0.55); transition: width 0.22s ease, background 0.22s ease; }',
   '.cz-pagedots > button.is-on::before { width: 20px; background: rgba(44,62,80,0.78); }',
   '.cz-pagedots > button:focus-visible { outline: 2px solid var(--dash-vermilion); outline-offset: 2px; }',
   ':root[data-skin="ink"] .cz-pagedots > button::before { background: rgba(222,215,205,0.30); }',
@@ -24284,8 +24707,10 @@ window.__CZ_CSS = [
   '.mini-divider { height: 1px; background: var(--dash-ink-a12, rgba(44,62,80,0.12)); margin: 2px 0; }',
   '.mini-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
   '.mini-sync-tip { font-size: 12px; color: var(--dash-text-soft, #666666); font-weight: 500; }',
-  '.pill-popout-btn { align-self: flex-start; min-height: 28px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,87,34,0.30); background: rgba(255,87,34,0.15); color: #FF8A5C; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }',
-  '.card-records-mini.is-compact .pill-popout-btn { min-height: 26px; padding: 3px 8px; font-size: 12px; }',
+  /* R12：记录小卡的「查看记录明细」是触控目标，普通/紧凑两态都不低于 44px。
+     注：该按钮只由 buildMiniCard 生成，当前 7 个组合都不含 mini 节点（历史遗留），改尺寸不影响现网布局。 */
+  '.pill-popout-btn { align-self: flex-start; min-height: 44px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,87,34,0.30); background: rgba(255,87,34,0.15); color: #FF8A5C; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }',
+  '.card-records-mini.is-compact .pill-popout-btn { min-height: 44px; padding: 3px 8px; font-size: 12px; }',
   '.pill-popout-btn:hover { border-color: var(--dash-vermilion); }',
   '.pill-popout-btn:focus-visible { outline: 2px solid var(--dash-vermilion); outline-offset: 2px; }',
   /* 外投影由宿主 .cz-mod 统一承担，这张卡只留机身内高光 */
@@ -24370,7 +24795,7 @@ window.__CZ_CSS = [
   '  .mini-hero-unit { font-size: 16px !important; }',
   '  .mini-sessions { font-size: 13px !important; }',
   '  .mini-sub-row, .mini-section-label, .mini-empty-hint, .mini-dist-row, .mini-sync-tip { font-size: 14px !important; }',
-  '  .pill-popout-btn { font-size: 15px !important; min-height: 36px !important; }',
+  '  .pill-popout-btn { font-size: 15px !important; min-height: 44px !important; }',
   '}',
   '/* ── v3.9（261027）：画布内 fixed 弹层锚到浏览器可视带 ──',
   '   画布 iframe 的高度 = 票卡带自然高（组合 3 可达 3000+px），而 iframe 内 position:fixed 的包含块',
@@ -25004,12 +25429,28 @@ window.__CZ_CSS = [
     var cardInset = holeInset + 8;
     var cardW = Math.max(140, slotW - cardInset * 2);
     var cardH = Math.round(cardW / 1.586);
+    /* R13 §2.3 宽×高解耦：矮卡按卡高 H 封顶卡冠留白（只在宽档且 H>0 生效；
+       高屏 czH>=680 与竖屏 feed 保持原值 96 / 34 / 16）。H 由 applyComboSizes 写入 data-cz-card-h。 */
+    var czH = parseFloat(cd.documentElement.dataset.czCardH) || 0;
+    var capByH = czH > 0 && cd.documentElement.clientWidth >= NARROW;
+    var exposedCap = 96, prepExtra = 34, panelPtGap = 16;
+    var minPrepExposedH = 0;
+    var shortTicket = false;
+    /* R14 §2.1.2-D：票卡头改双行票根后按 czH 三档定票卡高（bar = exposedPrepH + 26）：
+       >=680 → 103（保持）；601..679 → 95；<=600 → 90（挂 .is-short-ticket 用 6/8 紧凑内边距）。 */
+    if (capByH) {
+      if (czH >= 680) { exposedCap = 52; prepExtra = 24; minPrepExposedH = 77; panelPtGap = 12; }
+      else if (czH >= 601) { exposedCap = 48; prepExtra = 21; minPrepExposedH = 69; panelPtGap = 10; }
+      else { exposedCap = 48; prepExtra = 16; minPrepExposedH = 64; panelPtGap = 4; shortTicket = true; }
+    }
     /* 露出带 = 卡片全高的 1/5（下面 4/5 完全藏进黑区） */
-    var exposedH = Math.max(34, Math.min(96, Math.round(cardH * 0.20)));
+    var exposedH = Math.max(34, Math.min(exposedCap, Math.round(cardH * 0.20)));
     /* 准备态把卡片往上拔出（比计时态多露一截票面），计时态仍用 exposedH（只露 1/5）。
-       261201 R4 起卡面只留一行「科目 + 换一首」，这 34px 现在是票面留白，不是标签行。 */
-    var prepExtra = 34;
-    var exposedPrepH = exposedH + prepExtra;
+       261201 R4 起卡面只留一行「科目 + 换一首」，这 34px 现在是票面留白，不是标签行。
+       R14：窄卡 20% 卡高不足时由 minPrepExposedH 托底（保 95 / 90px 双行票卡不溢出）。 */
+    var exposedPrepH = Math.max(exposedH + prepExtra, minPrepExposedH || 0);
+    /* R14 修复轮 P1-3：运行态单行票卡需 >=46px 给 26px 速度胶囊 + 44px 命中（所有宽度含 440 手机都托底，不只 capByH）。 */
+    var exposedRunH = Math.max(46, exposedH);
     /* 卡顶高出黑区上沿。要能看见上圆角，再多留一条卡面在槽口外，才像插进去。
        舞台 overflow 会裁掉伸出 #stageWrap 的部分，所以实际高度在冠定位后再夹到可露范围。 */
     var cardRise = 20;
@@ -25024,6 +25465,8 @@ window.__CZ_CSS = [
     /* 槽体（冠）高度 = 卡片可见高度（露出带 + 插入深度）− 高出黑区上沿的那段：
        槽底 = 卡底 = 孔底，冠顶 = 黑区上沿。 */
     var slotFullH = exposedH + insertDepth - cardRise;
+    /* R14 修复轮 P1-3：运行态槽高/可见高改用 exposedRunH（窄屏 run bar>=46 后 stage 同步撑住不被裁） */
+    var slotFullRunH = exposedRunH + insertDepth - cardRise;
     var slotFullPrepH = exposedPrepH + insertDepth - cardRise;
     /* 卡槽是固定件：冠高永远按准备态算，仪表盘排版不随卡片插入/拔出变化。
        卡片自己在槽内上下移动（--pk-card-visible-h），槽体与面板让位都不动。 */
@@ -25031,13 +25474,13 @@ window.__CZ_CSS = [
     /* 准备态让卡顶高出槽口 28px：与 pk-top 底缘留 2px，不再压住顶栏；计时态仍只露 20px。 */
     var prepRise = 28;
     var cardVisiblePrepH = crownPx + prepRise;
-    var cardVisibleRunH = slotFullH + cardRise;
+    var cardVisibleRunH = slotFullRunH + cardRise;
     var slotSafeGap = 10;
 
     var root = cd.documentElement;
     root.style.setProperty('--cz-crown-h', crownPx + 'px');
     root.style.setProperty('--pk-slot-w', slotW.toFixed(1) + 'px');
-    root.style.setProperty('--pk-card-exposed-h-run', exposedH + 'px');
+    root.style.setProperty('--pk-card-exposed-h-run', exposedRunH + 'px');
     root.style.setProperty('--pk-card-visible-h', (running ? cardVisibleRunH : cardVisiblePrepH) + 'px');
     root.style.setProperty('--cz-card-rise', (-cardRise) + 'px');
     root.style.setProperty('--pk-card-total-h', cardTotalH + 'px');
@@ -25061,7 +25504,8 @@ window.__CZ_CSS = [
          gutter 必须 >= 准备态卡顶的上探量（prepRise 28），否则卡片会被裁在 top 下面。 */
       var stageEl = cd.querySelector('#stageWrap');
       if (stageEl) {
-        var gutter = 48;
+        /* R13 §4.3 + 裁决 P2-8：停靠态顶栏隐藏，gutter 36（prepRise 28 + 8px 净空）；非停靠沿用 48。 */
+        var gutter = cd.documentElement.classList.contains('cz-top-docked') ? 36 : 48;
         stageEl.style.setProperty('margin-top', (-gutter) + 'px', 'important');
         stageEl.style.setProperty('padding-top', gutter + 'px', 'important');
       }
@@ -25077,6 +25521,8 @@ window.__CZ_CSS = [
     var cardEl = cd.getElementById('czTicketStage');
     if (cardEl) {
       cardEl.style.setProperty('width', cardW + 'px', 'important');
+      /* R14 §2.1.2-D：极矮屏（czH<=600）给票卡挂 .is-short-ticket，紧凑内边距 6/12/8 让双行票根放进 90px。 */
+      cardEl.classList.toggle('is-short-ticket', shortTicket);
     }
     var ledNow = slot ? slot.querySelector(':scope > .cz-slot-led') : null;
     if (ledNow) {
@@ -25089,7 +25535,7 @@ window.__CZ_CSS = [
       try {
         var ddEarly = aFrameEarly.contentDocument;
         if (ddEarly && ddEarly.documentElement) {
-          ddEarly.documentElement.style.setProperty('--cz-panel-pt', (crownPx + 16) + 'px');
+          ddEarly.documentElement.style.setProperty('--cz-panel-pt', (crownPx + panelPtGap) + 'px');
           var panelEl = ddEarly.getElementById('panel');
           if (panelEl) {
             var pStyle = ddEarly.defaultView ? ddEarly.defaultView.getComputedStyle(panelEl) : null;
@@ -25104,7 +25550,7 @@ window.__CZ_CSS = [
         }
       } catch (e3) {}
       aFrameEarly.__czSlotFullH = slotFullH;
-      aFrameEarly.__czPanelPt = crownPx + 16;
+      aFrameEarly.__czPanelPt = crownPx + panelPtGap;
       if (!aFrameEarly.__czPadBound) {
         aFrameEarly.__czPadBound = 1;
         aFrameEarly.addEventListener('load', function () {
@@ -26152,6 +26598,7 @@ window.__CZ_CSS = [
     ['height', 'max-height', 'min-height', 'overflow', 'box-sizing'].forEach(function (k) { ticket.style.removeProperty(k); });
   }
   function applyComboSizesNarrow(cd, col, tb) {
+    if (cd && cd.documentElement) { cd.documentElement.dataset.czCardH = ''; }
     updateCardSlotGeometry(cd);
     var bands = narrowBands(cd);
     pinTicketBand(cd, bands.ticket);
@@ -26508,7 +26955,6 @@ window.__CZ_CSS = [
     return { on: dots.classList.contains('is-on'), pages: stagePageCount(st), over: st.scrollWidth - st.clientWidth };
   }
 
-  var CARD_H_MAX = 1120;
   function computeWideCardH(cd, col, reserveDots) {
     var tb = ticketBox(cd);
     var H = (tb && tb.h >= 40) ? tb.h : DESIGN_H;
@@ -26520,11 +26966,16 @@ window.__CZ_CSS = [
     if (!(cardTop > 20 && cardTop < 220)) { cardTop = 78; }
     var colCS = col ? getComputedStyle(col) : null;
     var bodyCS = getComputedStyle(cd.body);
-    var bottomGap = (colCS ? (parseFloat(colCS.paddingBottom) || 0) : 0) +
-      (parseFloat(bodyCS.paddingBottom) || 0);
     var probe = reserveDots && col ? fitWideCombo(col, H) : null;
-    var dotsH = probe && probe.pages > 1 ? 26 : 0;
-    return Math.min(CARD_H_MAX, Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH)));
+    /* R15：多页底带 = combo padding-bottom 30 + dotsH 14 = 44（总高与旧 14+30 相同，卡高不变）。 */
+    var multiPage = !!(probe && probe.pages > 1);
+    /* R15 agy P2-2：多页底带 30 之外仍要扣 body 下内边距 */
+    var bottomGap = multiPage ? 30 + (parseFloat(bodyCS.paddingBottom) || 0) : ((colCS ? (parseFloat(colCS.paddingBottom) || 0) : 0) +
+      (parseFloat(bodyCS.paddingBottom) || 0));
+    var dotsH = multiPage ? 14 : 0;
+    /* R12：取消 1120px 硬顶——1728×1500 / 1440×1300 这类超高视口原来卡底停在中途，
+       底部空出 120–320px。按可用高度铺满，只保留 420px 地板与底部 18px 呼吸带（.cz-combo padding）。 */
+    return Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH));
   }
 
   function applyComboSizes() {
@@ -26549,6 +27000,9 @@ window.__CZ_CSS = [
     if (wide) { H = computeWideCardH(cd, col, true); }
     fit = fitWideCombo(col, H);
     if (fit && fit.rowH) { H = fit.rowH; }
+    /* R13 §2.3：H 定稿后写回画布根，并重算卡冠让位（updateCardSlotGeometry 按 H 封顶）。 */
+    cd.documentElement.dataset.czCardH = String(Math.round(H));
+    updateCardSlotGeometry(cd);
     [].slice.call(col.querySelectorAll(':scope > .cz-mod')).forEach(function (n) {
       /* 首开若发生在隐藏的「练习助手」标签页里，stage 宽 0 → 卡内被标成 cz-feed（内容高）。
          宽档重排时必须把 layout 类刷回来，否则卡片外壳 744、卡面还是内容高（dad 261109 截图）。
@@ -27918,8 +28372,13 @@ window.__CZ_CSS = [
       e.preventDefault();
       stageGoPage(st, stagePageNow(st) + (dx > 0 ? 1 : -1), true);
     }, { passive: false });
+    /* 卡内自己吃横向拖动的控件（刻度尺、旋钮、胶囊横滑行）不再转发给舞台翻页，
+       否则「左右拖刻度尺改时长」会同时把整个舞台横滑（R12 触屏实测）。 */
+    var HTOUCH_OWN = '.ruler-wrap, #rulerInput, #knob, .knob, .dash-session-chips, .ps-row, input[type="range"]';
     w.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { tracking = false; return; }
+      var tgt = e.target;
+      if (tgt && tgt.closest && tgt.closest(HTOUCH_OWN)) { tracking = false; return; }
       lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
       tracking = true; horizontal = false;
     }, { passive: true });
@@ -28112,6 +28571,9 @@ window.__CZ_CSS = [
     /* 宽屏按票卡高填满。窄档（<1024 且不是 negctl=stack）改由内容撑高，类名只打在喂流卡上。 */
     d.documentElement.classList.add('cz-fill');
     d.documentElement.classList.toggle('cz-mod-a', f.dataset.mod === 'A');
+    /* R13 P1-2：停靠态下传 .cz-top-docked 到模块 iframe（含 Card A 的 srcdoc），
+       让 MODULE_SCOPE 的 60px 安全网只在未停靠时生效（停靠态含 1133×650 永远 74px）。 */
+    d.documentElement.classList.toggle('cz-top-docked', !!(typeof __r13Dock !== 'undefined' && __r13Dock && __r13Dock.docked));
     var wrap = f.closest ? f.closest('.cz-mod') : null;
     /* 竖排术语只给树里标了 tate 的窄条（ASR / AST）。AS 保持横排，和原先 2 卡仪表盘+竖条一致。 */
     if (f.dataset.mod === 'S' && wrap && wrap.dataset.tate === '1') { d.documentElement.classList.add('cz-tate'); }
@@ -28635,7 +29097,9 @@ window.__CZ_CSS = [
     try { window.__czForce = (window.__czForce || 0) + 1; } catch (e) {}
     syncSlotStat();
     syncSlotMode();
-    if (!NEGCTL_ONESIDED) { setCardAMode(stage); }
+    /* want 是布尔；setCardAMode 收 'run'|'prep'|'pause'，早先误传了画布全局 DOM 节点 stage，
+       三个分支全不匹配 → 兜底回准备态时卡 A 仍停在 run。 */
+    if (!NEGCTL_ONESIDED) { setCardAMode(want ? 'run' : 'prep'); }
     return { forced: want ? 'run' : 'prep', after: canvasStageClass(), ticketW: ticketW() };
   }
   /* 画布侧：进/出练习态。调画布自己的状态机（enterRun/exitRun）；内容未选先点第一个练习内容胶囊 */
@@ -29098,6 +29562,244 @@ window.__CZ_CSS = [
     if (forced && forced !== 'light' && forced !== 'ink') { return; }
     setSkin(m.skin, { fromParent: true });
   });
+  /* ══════ R13 §4.3：宿主侧栏控制台 ↔ 画布顶栏停靠桥（子侧）
+     父页 practice.html 发 dizical-top-dock / dizical-top-action，本页回 dizical-top-state。
+     全部强校验 ev.origin === location.origin 且 ev.source === window.parent。
+     无宿主（直接打开 /practice-dsh）或 <1100px 时永不进入停靠态，自动回落画布内 #pkTop。 ══════ */
+  var __r13Dock = { docked: false, expanded: false, safeBottom: 0, sidebarW: 0 };
+  var __r13Wanted = null;
+  var __r13SidebarTimer = 0;
+  var __r13StateSig = '';
+  function __r13ClosePops() {
+    var cd = canvasDoc();
+    if (!cd) { return; }
+    var pop = cd.getElementById('czPickerPop');
+    if (pop) { pop.hidden = true; }
+    try {
+      var els = buildBadgeEls();
+      if (els && els.pop && !els.pop.hidden) { setBuildBadgeOpen(false); }
+    } catch (e) {}
+  }
+  function __r13TopState() {
+    var cd = canvasDoc();
+    if (!cd) { return null; }
+    var running = canvasRunning();
+    var mode = running ? 'run' : 'prep';
+    var modeLabel = running ? '切回准备态' : '切到练习态';
+    try {
+      var tg = cd.getElementById('pkStateToggle');
+      if (tg && tg.textContent) { modeLabel = tg.textContent.trim(); }
+    } catch (e) {}
+    var skinId = state.skin || 'light';
+    var labels = window.__diziThemeLabels || {};
+    var recText = '', recCount = 0;
+    try {
+      var pill = cd.getElementById('pkRecords');
+      if (pill) {
+        var raw = (pill.textContent || '').replace(/\s+/g, ' ').trim();
+        var m = raw.match(/(\d+)\s*次/);
+        recCount = m ? parseInt(m[1], 10) : 0;
+        recText = raw.replace(/^练习记录/, '').replace(/[▾—]/g, '').replace(/^\s*·?\s*|\s*·?\s*$/g, '').trim();
+      }
+    } catch (e2) {}
+    var pickerOpen = false, recordsOpen = false, verOpen = false;
+    try { var pp = cd.getElementById('czPickerPop'); pickerOpen = !!(pp && !pp.hidden); } catch (e3) {}
+    try { var dr = cd.getElementById('pkRecordsDrawer'); recordsOpen = !!(dr && dr.classList.contains('open')); } catch (e4) {}
+    try { var vp = cd.getElementById('pkVerPop'); verOpen = !!(vp && !vp.hidden); } catch (e5) {}
+    var subjectName = '';
+    try { var midB = cd.querySelector('#pkMid b'); if (midB) { subjectName = (midB.textContent || '').trim(); } } catch (e6) {}
+    if (!subjectName) { try { var insNm = cd.getElementById('pkInsertedName'); if (insNm) { subjectName = (insNm.textContent || '').trim(); } } catch (e7) {} }
+    return {
+      type: 'dizical-top-state',
+      mode: mode, modeLabel: modeLabel, running: running, subjectName: subjectName,
+      themeId: skinId, themeLabel: labels[skinId] || skinId,
+      cardCount: (state.mods || []).length, comboId: String(state.combo || ''),
+      recordsText: recText, recordsCount: recCount,
+      version: DSH_VERSION,
+      pickerOpen: pickerOpen, recordsOpen: recordsOpen, verOpen: verOpen
+    };
+  }
+  function notifyTopState(force) {
+    if (window.parent === window) { return null; }
+    var st = __r13TopState();
+    if (!st) { return null; }
+    var sig = JSON.stringify(st);
+    if (!force && sig === __r13StateSig) { return st; }
+    __r13StateSig = sig;
+    try { window.parent.postMessage(st, location.origin); } catch (e) {}
+    return st;
+  }
+  function __r13ApplyDock(m) {
+    var cd = canvasDoc();
+    if (!cd) {
+      /* 画布还没建好：记住最后一次停靠要求，等画布就绪后由轮询补上（否则首屏丢 dock 消息）。 */
+      __r13Wanted = { docked: !!m.docked, safeBottom: Number(m.safeBottom) || 0, expanded: !!m.expanded, sidebarW: Number(m.sidebarW) || 0 };
+      return null;
+    }
+    __r13Wanted = null;
+    var safeBottom = Number(m.safeBottom) || 0;
+    var docked = !!m.docked;
+    var expanded = !!m.expanded;
+    var sidebarRaw = Number(m.sidebarW);
+    /* R15：停靠态侧栏占位（父页下发目标宽 64/240 + safe-left）；未停靠/独立页恒为 0 */
+    var sidebarW = docked ? (isFinite(sidebarRaw) && sidebarRaw >= 0 ? sidebarRaw : (expanded ? 240 : 64)) : 0;
+    if (cd) {
+      var root = cd.documentElement;
+      var changed = false;
+      var safePx = safeBottom + 'px';
+      if (root.style.getPropertyValue('--cz-safe-bottom') !== safePx) {
+        root.style.setProperty('--cz-safe-bottom', safePx);
+        changed = true;
+      }
+      var sidebarPx = sidebarW + 'px';
+      var sidebarChanged = (root.style.getPropertyValue('--cz-sidebar-w') !== sidebarPx) ||
+        (__r13Dock.sidebarW !== sidebarW) || (docked && expanded !== __r13Dock.expanded);
+      var stagePrevPage = null;
+      if (sidebarChanged) {
+        /* R15：重排前记当前页；重排后 stageGoPage(prev,false) 把第 2 页吸回原页（侧栏宽度变化不跳页） */
+        try { var stPre = stageEl(); if (stPre) { stagePrevPage = stagePageNow(stPre); } } catch (eSp) {}
+        if (root.style.getPropertyValue('--cz-sidebar-w') !== sidebarPx) {
+          root.style.setProperty('--cz-sidebar-w', sidebarPx);
+        }
+        changed = true;
+      }
+      if (root.classList.contains('cz-top-docked') !== docked) {
+        var wasDockedNow = root.classList.contains('cz-top-docked');
+        root.classList.toggle('cz-top-docked', docked);
+        changed = true;
+        /* bug2：docked true → false 时把临时挪到 body 的 #pkVerPop 放回 #pkVerWrap，清内联定位，恢复原角标锚定。 */
+        if (wasDockedNow && !docked) {
+          try {
+            var elsV = buildBadgeEls();
+            if (elsV && elsV.pop) {
+              if (!elsV.pop.hidden) { setBuildBadgeOpen(false); }
+              if (elsV.pop.parentNode !== elsV.wrap) { elsV.wrap.appendChild(elsV.pop); }
+              ['position', 'left', 'right', 'top', 'bottom'].forEach(function (k) { elsV.pop.style.removeProperty(k); });
+            }
+          } catch (eVer) {}
+        }
+      }
+      /* 切停靠 / 切侧栏展开收起 → 关掉悬空的 picker / ver 弹层 */
+      if (docked !== __r13Dock.docked || expanded !== __r13Dock.expanded) { __r13ClosePops(); }
+      __r13Dock.docked = docked;
+      __r13Dock.expanded = expanded;
+      __r13Dock.safeBottom = safeBottom;
+      __r13Dock.sidebarW = sidebarW;
+      if (changed) {
+        /* R13 P1-2：停靠类变化会切 Card A 数字 60↔74px，先把类同步给全部模块 iframe 再重排几何。 */
+        try {
+          var modFrames = cd.querySelectorAll('.cz-mod > iframe');
+          for (var mf = 0; mf < modFrames.length; mf++) { applyModuleState(modFrames[mf]); }
+        } catch (eM0) {}
+        try { updateCardSlotGeometry(cd); } catch (e1) {}
+        try { applyComboSizes(); } catch (e2) {}
+        if (sidebarChanged && stagePrevPage !== null) {
+          try { var stPost = stageEl(); if (stPost) { stageGoPage(stPost, stagePrevPage, false); } } catch (e2b) {}
+        }
+        try { syncComboPager(); } catch (e3) {}
+      }
+      if (sidebarChanged && docked) {
+        /* R15 pixel R1：.cz-combo padding-left 现在走 240ms transition，重排瞬间 getComputedStyle 读到的仍是过渡中间值；
+           待动画落定后再按终值重排一次并吸回原页（首卡 left 由 CSS padding 连续驱动，不受此二次重排影响）。 */
+        try { clearTimeout(__r13SidebarTimer); } catch (eT0) {}
+        __r13SidebarTimer = setTimeout(function () {
+          var cdx = canvasDoc();
+          if (!cdx) { return; }
+          try { updateCardSlotGeometry(cdx); } catch (eT1) {}
+          try { applyComboSizes(); } catch (eT2) {}
+          if (stagePrevPage !== null) {
+            try { var stT = stageEl(); if (stT) { stageGoPage(stT, stagePrevPage, false); } } catch (eT3) {}
+          }
+          try { syncComboPager(); } catch (eT4) {}
+        }, 280);
+      }
+    }
+    return notifyTopState(true);
+  }
+  function __r13Action(action, anchorY) {
+    var cd = canvasDoc();
+    if (!cd) { return; }
+    if (action === 'picker') {
+      var pop = pickerPop();
+      if (pop) {
+        if (!pop.hidden) { pop.hidden = true; }
+        else {
+          refreshPicker();
+          var view = cd.defaultView;
+          var vh = (view && view.innerHeight) || 800;
+          var safeB = parseFloat(cd.documentElement.style.getPropertyValue('--cz-safe-bottom')) || 0;
+          pop.hidden = false;
+          var h = pop.offsetHeight || 287;
+          var top = Math.max(12, Math.min((Number(anchorY) || 0) - h / 2, vh - h - 12 - safeB));
+          pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';
+          pop.style.right = 'auto';
+          pop.style.top = Math.round(top) + 'px';
+        }
+      }
+    } else if (action === 'ver') {
+      var els = buildBadgeEls();
+      if (els) {
+        if (!els.pop.hidden) { setBuildBadgeOpen(false); }
+        else {
+          setBuildBadgeOpen(true);
+          /* bug2：停靠态 #pkTop 是 display:none，挂在里面的 #pkVerPop 会 0×0 不可见 → 临时挪到画布 body。 */
+          if (cd.documentElement.classList.contains('cz-top-docked') && cd.body && els.pop.parentNode !== cd.body) {
+            cd.body.appendChild(els.pop);
+          }
+          els.pop.style.position = 'fixed';
+          els.pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';
+          els.pop.style.right = 'auto';
+          els.pop.style.top = 'auto';
+          els.pop.style.bottom = 'calc(16px + var(--cz-safe-bottom, 0px))';
+        }
+      }
+    } else if (action === 'records') {
+      /* 抽屉与 openRecordsDrawer 属于画布文档（cd.defaultView），不是本页顶层 window。 */
+      var drawer = cd.getElementById('pkRecordsDrawer');
+      var cw = cd.defaultView;
+      if (drawer && drawer.classList.contains('open')) {
+        if (cw && typeof cw.closeRecordsDrawer === 'function') { cw.closeRecordsDrawer(); }
+        else { var ov = cd.getElementById('pkDrawerOverlay'); if (ov) { ov.click(); } }
+      } else if (cw && typeof cw.openRecordsDrawer === 'function') {
+        cw.openRecordsDrawer();
+      } else {
+        var rb = cd.getElementById('pkRecords');
+        if (rb) { rb.click(); }
+      }
+    } else if (action === 'theme') {
+      /* R14 §5 选项 B：侧栏 #sdkThemeBtn 只循环「浅银 / 深墨」两档；
+         暖纸/夜读/手绘仍是画布 5 套主题能力（window.__diziThemeIds 保留 5 个，配置页/画布可切）。
+         当前停在 warm/night/plop 时点击跳到合理档：浅色系(light/warm/plop)→ink，深色系(ink/night)→light。 */
+      var curSkin = state.skin || 'light';
+      var nextSkin = (curSkin === 'ink' || curSkin === 'night') ? 'light' : 'ink';
+      setSkin(nextSkin);
+    } else if (action === 'state') {
+      togglePractice();
+    } else if (action === 'relayout') {
+      try { relayoutAll(); } catch (e) {}
+    }
+    notifyTopState(true);
+  }
+  window.addEventListener('message', function (ev) {
+    if (window.parent === window) { return; }
+    if (ev.origin !== location.origin || ev.source !== window.parent) { return; }
+    var m = ev.data;
+    if (!m || typeof m !== 'object') { return; }
+    if (m.type === 'dizical-top-dock') { __r13ApplyDock(m); }
+    else if (m.type === 'dizical-top-action') { __r13Action(String(m.action || ''), m.anchorY); }
+  });
+  /* 记录/阶段/弹层开关等异步状态变化：400ms 签名去重轮询（仅宿主存在时，零请求）。 */
+  setInterval(function () {
+    if (window.parent === window) { return; }
+    if (__r13Wanted && canvasDoc()) {
+      var mWanted = __r13Wanted;
+      __r13Wanted = null;
+      __r13ApplyDock(mWanted);
+      return;
+    }
+    if (document.visibilityState === 'hidden') { return; }
+    notifyTopState(false);
+  }, 400);
   function applyStateToUi() {
     [].slice.call(checks.querySelectorAll('input[type="checkbox"]')).forEach(function (cb) { cb.checked = state.mods.indexOf(cb.value) >= 0; });
     [].slice.call(document.querySelectorAll('#czVp .cz-btn')).forEach(function (b) { b.classList.toggle('is-on', b.dataset.vp === state.vp); });
@@ -29248,12 +29950,79 @@ window.__CZ_CSS = [
       els.rows.appendChild(dd);
     });
   }
+  /* R13 bug3：停靠态版本弹层挂在 cd.body、卡片是独立 module iframe，旧的在 canvasDoc 上挂 click/keydown
+     收不到卡片与父页侧栏点击。改为打开期间跨文档（parent / 本页 / canvas / 各 module iframe）在 capture
+     阶段挂 pointerdown/mousedown/touchstart + keydown，关闭时全部移除。 */
+  var __verPopGuards = [];
+  var __verPopGuardDocs = [];
+  function __verPopClearGuards() {
+    for (var i = 0; i < __verPopGuards.length; i++) {
+      var g = __verPopGuards[i];
+      try { g.t.removeEventListener(g.type, g.fn, g.opts); } catch (e) {}
+    }
+    __verPopGuards = [];
+    __verPopGuardDocs = [];
+  }
+  function __verPopCloseOnOutside(ev) {
+    var els = buildBadgeEls();
+    if (!els || els.pop.hidden) { return; }
+    var t = ev && ev.target;
+    if (!t) { return; }
+    /* 点弹层内部（选/复制构建信息）不关（P1-3） */
+    try {
+      if (els.pop.contains(t) || els.wrap.contains(t)) { return; }
+    } catch (e1) {}
+    /* 版本触发入口（侧栏 #sdkVerBtn / 画布 #pkVer/#pkVerWrap）交给原 toggle 逻辑，避免「先关又开」 */
+    try {
+      if (t.closest && t.closest('#sdkVerBtn')) { return; }
+      if (els.btn && (t === els.btn || (t.closest && t.closest('#pkVer')))) { return; }
+    } catch (e2) {}
+    setBuildBadgeOpen(false);
+  }
+  function __verPopOnKey(ev) {
+    if (!ev) { return; }
+    if (ev.key === 'Escape' || ev.key === 'Esc') { setBuildBadgeOpen(false); }
+  }
+  function __verPopBindDoc(doc) {
+    if (!doc || !doc.addEventListener) { return; }
+    for (var i = 0; i < __verPopGuardDocs.length; i++) { if (__verPopGuardDocs[i] === doc) { return; } }
+    __verPopGuardDocs.push(doc);
+    var ptrOpts = { capture: true, passive: true };
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (type) {
+      try {
+        doc.addEventListener(type, __verPopCloseOnOutside, ptrOpts);
+        __verPopGuards.push({ t: doc, type: type, fn: __verPopCloseOnOutside, opts: ptrOpts });
+      } catch (e) {}
+    });
+    try {
+      doc.addEventListener('keydown', __verPopOnKey, { capture: true });
+      __verPopGuards.push({ t: doc, type: 'keydown', fn: __verPopOnKey, opts: { capture: true } });
+    } catch (e2) {}
+  }
+  function __verPopBindGuards() {
+    __verPopClearGuards();
+    __verPopBindDoc(document);
+    var cd = canvasDoc();
+    if (cd) { __verPopBindDoc(cd); }
+    try {
+      if (window.parent && window.parent !== window && window.parent.document) { __verPopBindDoc(window.parent.document); }
+    } catch (eP) {}
+    if (cd) {
+      try {
+        var mfs = cd.querySelectorAll('.cz-mod > iframe');
+        for (var mi = 0; mi < mfs.length; mi++) {
+          try { __verPopBindDoc(mfs[mi].contentDocument); } catch (eM) {}
+        }
+      } catch (eMf) {}
+    }
+  }
   function setBuildBadgeOpen(open) {
     var els = buildBadgeEls();
     if (!els) { return; }
     els.pop.hidden = !open;
     if (els.btn) { els.btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
-    if (open) { positionBuildBadge(); }
+    if (open) { positionBuildBadge(); __verPopBindGuards(); }
+    else { __verPopClearGuards(); }
   }
   /* 弹层跟着角标走，但必须留在画布可视范围内：窄屏顶栏换行后角标不在右缘，
      直接 right:0 会把弹层推到屏幕左边外面，这里按画布宽度夹一次。 */
@@ -29301,12 +30070,8 @@ window.__CZ_CSS = [
       if (openedByHover) { return; }
       setBuildBadgeOpen(els.pop.hidden);
     });
-    canvasDoc().addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { setBuildBadgeOpen(false); }
-    });
-    canvasDoc().addEventListener('click', function (ev) {
-      if (!els.wrap.contains(ev.target)) { setBuildBadgeOpen(false); }
-    });
+    /* bug3：外部关闭/Escape 由 setBuildBadgeOpen(true) 期间跨文档挂载的 capture 守卫负责（见 __verPopBindGuards），
+       不再只在 canvasDoc 挂 click/keydown（卡片 iframe / 父页侧栏点击收不到）。 */
     renderBuildBadge();
   }
   /* 部署时写的构建信息；本地开发没有这个文件 → 只显示版本 + 「本地开发」 */

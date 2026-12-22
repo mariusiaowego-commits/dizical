@@ -598,6 +598,79 @@
     {# Sprint 26081004 (8-14 dad 拍板): 删除 /admin/whitelist UI (mp 审核员审批). 改为 JSON API (命令行 / 脚本查 pending + approve/deny), 见 routes/minip_api.py api_admin_whitelist_* 4 端点. #}
   </nav>
 
+  {% if active_nav == 'practice' %}
+  {# R13 §4.2 + pixel 裁决（B1/P1-5/P1-6/P1-7）：横屏（>=1100）练习助手控制台槽位。
+     状态与弹层仍归 practice-dsh.html 唯一拥有；这里只是无状态 UI 代理（practice.html 的桥接脚本更新文本与 aria）。
+     收起态 4 枚 36×36 圆钮 + 44×44 版本钮；展开态 模块头 + 记录条 + 2×2（刷新布局只在展开态）。 #}
+  <section class="sidebar-dsh-deck" id="dshSidebarDeck" aria-label="练习助手控制台">
+    <div class="sdk-head">
+      <span class="sdk-title" id="sdkDeckTitle">练习助手</span>
+      <button type="button" class="sdk-ver" id="sdkVerBtn" aria-label="查看构建版本" aria-haspopup="dialog" aria-expanded="false">v3.73</button>
+    </div>
+    <div class="sdk-row">
+      <button type="button" class="sdk-btn sdk-cards" id="sdkCardsBtn" aria-label="卡片组合" aria-haspopup="true" aria-expanded="false" title="卡片 4">
+        <span class="sdk-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>
+          </svg>
+        </span>
+        <span class="sdk-badge" id="sdkCardBadge" aria-hidden="true">4</span>
+        <span class="sdk-lbl">卡片 <span class="sdk-card-count">4</span> ▾</span>
+      </button>
+
+      <button type="button" class="sdk-btn sdk-records" id="sdkRecordsBtn" aria-label="练习记录" aria-haspopup="dialog" aria-expanded="false" title="练习记录">
+        <span class="sdk-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <circle cx="12" cy="12" r="8"></circle>
+            <polyline points="12 7.5 12 12.5 15.5 14.2"></polyline>
+          </svg>
+        </span>
+        <span class="sdk-dot" id="sdkRecDot" aria-hidden="true" hidden></span>
+        <span class="sdk-rec-label">练习记录</span>
+        <span class="sdk-rec-sum" id="sdkRecordsText"></span>
+        <span class="sdk-rec-caret" aria-hidden="true">▾</span>
+      </button>
+
+      <button type="button" class="sdk-btn sdk-theme" id="sdkThemeBtn" aria-label="主题 · 浅银" title="主题 · 浅银">
+        <span class="sdk-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <circle cx="12" cy="12" r="8"></circle>
+            <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </span>
+        <span class="sdk-lbl" id="sdkThemeLabel">主题·浅银</span>
+      </button>
+
+      <button type="button" class="sdk-btn sdk-state" id="sdkStateBtn" aria-label="切到练习态" aria-pressed="false" title="切到练习态">
+        <span class="sdk-ic sdk-ic-play" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <polygon points="8.5 5.5 19 12 8.5 18.5 8.5 5.5"></polygon>
+          </svg>
+        </span>
+        <span class="sdk-ic sdk-ic-stop" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <rect x="6.5" y="6.5" width="11" height="11" rx="1.5"></rect>
+          </svg>
+        </span>
+        <span class="sdk-lbl" id="sdkStateLabel">切到练习态</span>
+      </button>
+
+      <button type="button" class="sdk-btn sdk-relayout" id="sdkRelayoutBtn" aria-label="刷新布局" title="刷新布局">
+        <span class="sdk-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66"></path>
+            <polyline points="20 4.5 20 9.5 15 9.5"></polyline>
+          </svg>
+        </span>
+        <span class="sdk-lbl">刷新布局</span>
+      </button>
+    </div>
+  </section>
+  {% endif %}
+
   <!-- footer: 呦呦成就殿堂 (展开态) -->
   <div class="sidebar-footer">
     <a href="/badges">
