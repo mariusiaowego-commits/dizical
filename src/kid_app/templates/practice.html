@@ -1386,12 +1386,12 @@
     /* R11 铺满：DSH 只看侧栏让位与系统安全区；旧顶栏（仅时钟）不占位 */
     @media (min-width: 1100px) {
       body.has-sidebar.practice-dsh-on {
-        /* R13 §3.3：安全区底部由画布底带直接吸收（--cz-safe-bottom），外层不再重复扣 env(bottom)。 */
-        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-          0 calc(64px + env(safe-area-inset-left, 0px));
+        /* R15：侧栏只是浮层——宿主 iframe 从 x=0 起（卡片可穿过侧栏到页面左缘）；
+           侧栏占位改由画布 --cz-sidebar-w 承接（父页 pushTopDock 下发目标宽）。 */
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 0;
       }
       body.has-sidebar.expanded.practice-dsh-on {
-        padding-left: calc(240px + env(safe-area-inset-left, 0px));
+        padding-left: 0;
       }
     }
     @media (max-width: 1099px) {
@@ -1543,9 +1543,20 @@
       /* 裁决 P2-4：侧栏安全区/防溢出只作用在 practice-dsh-on，不改全站 */
       body.practice-dsh-on .sidebar {
         height: 100dvh;
+        /* R15 agy P2-1：刘海屏左侧 safe-area 计入侧栏占位（iPad mini env=0 零变化） */
+        width: calc(64px + env(safe-area-inset-left, 0px));
+        padding-left: env(safe-area-inset-left, 0px);
         padding-top: env(safe-area-inset-top, 0px);
         padding-bottom: env(safe-area-inset-bottom, 0px);
         box-sizing: border-box;
+        /* R15：轻右缘分隔（不是实线色带） */
+        box-shadow: 1px 0 0 rgba(44, 62, 80, 0.08), 8px 0 24px -12px rgba(44, 62, 80, 0.18);
+      }
+      body.practice-dsh-on .sidebar.expanded {
+        width: calc(240px + env(safe-area-inset-left, 0px));
+      }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar {
+        box-shadow: 1px 0 0 rgba(255, 255, 255, 0.14), 8px 0 24px -12px rgba(0, 0, 0, 0.70);
       }
       body.practice-dsh-on .sidebar-nav { min-height: 0; overflow-y: auto; scrollbar-width: none; }
       body.practice-dsh-on .sidebar-nav::-webkit-scrollbar { display: none; }
@@ -4560,18 +4571,25 @@ function settleSecToZero(){
     var probe = document.createElement('div');
     probe.id = 'dshSafeProbe';
     probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom, 0px);pointer-events:none;visibility:hidden;';
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom, 0px);padding-left:env(safe-area-inset-left, 0px);pointer-events:none;visibility:hidden;';
     document.body.appendChild(probe);
   }
   function safeBottom() {
     var p = document.getElementById('dshSafeProbe');
     return p ? Math.round(parseFloat(getComputedStyle(p).paddingBottom) || 0) : 0;
   }
+  function safeLeft() {
+    var p = document.getElementById('dshSafeProbe');
+    return p ? Math.round(parseFloat(getComputedStyle(p).paddingLeft) || 0) : 0;
+  }
 
   function pushTopDock(force) {
     var w = frameWin();
     if (!w) { return; }
-    var msg = { type: 'dizical-top-dock', docked: dockedNow(), safeBottom: safeBottom(), expanded: expandedNow() };
+    var docked = dockedNow(), expanded = expandedNow();
+    /* R15：侧栏占位用目标宽（64/240 + safe-left），不读过渡中的 getBoundingClientRect */
+    var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;
+    var msg = { type: 'dizical-top-dock', docked: docked, safeBottom: safeBottom(), expanded: expanded, sidebarW: sidebarW };
     var sig = JSON.stringify(msg);
     if (!force && sig === lastSent) { return; }
     lastSent = sig;

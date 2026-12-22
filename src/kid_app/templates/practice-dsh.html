@@ -24259,7 +24259,8 @@ window.addEventListener('message', function (ev) {
     '#pkTop { margin-bottom: 20px !important; }',
     /* R13 §4.3 + 裁决 P2-8：停靠态画布顶栏由侧栏控制台接管；顶距 36（卡冠上探 28 + 8 净空）。 */
     'html.cz-top-docked #pkTop { display: none !important; }',
-    'html.cz-top-docked body { padding: 36px 12px 0 !important; }',
+    /* R15：停靠态画布左右 0 内边距；侧栏占位改由 .cz-combo padding-left (--cz-sidebar-w) 承接，卡片可滑到页面左缘。 */
+    'html.cz-top-docked body { padding: 36px 0 0 !important; }',
     '#practiceStage { height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; }',
     '.pk-stage-wrap { align-items: flex-start !important; height: auto !important; min-height: 0 !important; max-height: none !important; flex: 0 0 auto !important; overflow: visible !important; }',
     /* stage-bar 必须排除：窄条高度由 --cz-bar-h 写入，这里 height:auto 会把它压成 0
@@ -24350,7 +24351,7 @@ window.__CZ_TOKENS = '' +
 '--dash-vermilion-text:#A04217;--dash-vermilion-glow:rgba(255,87,34,0.35);--dash-panel-text:#FFF8F0;' +
 '--dash-muted:#666666;--dash-panel:#161A1E;--dash-battery:#7BC96F;--dash-delta-down:#10B981;--dash-coral:#FF6B6B;--dash-gold:#D4AF37;' +
 '--cz-card-radius:24px;--cz-card-border:#CFC9BE;' +
-'--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 12px 26px -12px rgba(44, 62, 80, 0.28);}' +
+'--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);}' +
 ':root[data-skin="ink"]{--dash-white:#FFFFFF;--dash-surface-soft:#232931;--dash-surface-2:#2C333C;--dash-surface-3:#363E48;' +
 '--dash-ink:#2C3E50;--dash-ink-a12:rgba(222, 215, 205, 0.20);--dash-ink-a16:rgba(222, 215, 205, 0.24);--dash-text:#DED7CD;' +
 '--dash-ink-a04:rgba(222, 215, 205, 0.05);--dash-text-soft:#A8A29A;--dash-shell-hi:#2E343B;--dash-shell-lo:#1E242B;' +
@@ -24360,7 +24361,7 @@ window.__CZ_TOKENS = '' +
 '--dash-vermilion-text:#FF9E7A;--dash-vermilion-glow:rgba(255, 87, 34, 0.35);--dash-panel-text:#DED7CD;' +
 '--dash-muted:#A8A29A;--dash-panel:#14181C;--dash-battery:#7BC96F;--dash-delta-down:#10B981;--dash-coral:#FF6B6B;--dash-gold:#D4AF37;' +
 '--cz-card-radius:24px;--cz-card-border:#4E5864;' +
-'--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 26px -12px rgba(0, 0, 0, 0.55);}';
+'--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.35), 0 7px 16px -6px rgba(0, 0, 0, 0.55);}';
 
 /* ══════ 261130 主题令牌：单一来源 → 每个文档的 CSS 变量 ══════
    宿主 / 画布 / 每个模块 iframe 都从这份表生成 --dash-* 与画布别名（--c-* / --surface-* / --text-*）。
@@ -24461,6 +24462,10 @@ window.__diziThemeCss = function (id) {
     css += 'html[data-skin]{--qc-paper:' + t.surfaceSoft + ';--qc-paper-hi:' + t.surface2 +
       ';--qc-edge:' + t.surface3 + ';--qc-edge-thick:' + t.surface3 +
       ';--qc-edge-hi:' + t.ink08 + ';--qc-frame-line:' + t.ink16 + ';}';
+    /* R15：暖纸/夜读各自卡影（Y7 blur16 spread-6，向下延展 17 < 单页 18 / 多页 30） */
+    css += id === 'warm'
+      ? 'html[data-skin="warm"]{--cz-card-shadow:0 1px 2px rgba(63, 42, 34, 0.10), 0 7px 16px -6px rgba(63, 42, 34, 0.20);}'
+      : 'html[data-skin="night"]{--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.34), 0 7px 16px -6px rgba(0, 0, 0, 0.48);}';
   }
   if (id === 'plop') {
     /* 手绘皮肤：几何取自 @plop-ui/tokens 的 radius-face / stroke / shadow（见 shared/plop-tokens.css）。
@@ -24511,7 +24516,8 @@ window.__CZ_CSS = [
   /* 底部 18px 给卡底落影留呼吸带；左右 4px 让 16px 间隙下的远影不被轨道横切 */
   /* R13 §3.3 + 裁决 P2-7：单页底带 = max(18, safeBottom + 8)（iPad PWA 28）；多页由 has-dots 压到 14（+ dots 30 = 44）。 */
   '.cz-combo { display: flex; flex-direction: row; align-items: flex-start; gap: 16px; width: 100%; min-width: 0; overflow-x: auto; overflow-y: visible; padding: 2px 4px max(18px, calc(var(--cz-safe-bottom, 0px) + 8px)) !important; margin-top: 0; scrollbar-width: none; -ms-overflow-style: none; }',
-  '#practiceStage.has-dots .cz-combo { padding-bottom: 14px !important; }',
+  /* R15：多页底带内部挪位（30 卡底呼吸 + 14 圆点行 = 44 总高不变）；阴影 Y7+B16-6=17 < 30 不再被硬裁。 */
+  '#practiceStage.has-dots .cz-combo { padding-bottom: 30px !important; }',
   '.cz-combo::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }',
   /* 宽屏：分页单位提升到整个舞台（票夹 + 卡片组合），滑动时票夹一起走 */
   '@media (min-width: 820px) {',
@@ -24519,6 +24525,12 @@ window.__CZ_CSS = [
   '  .pk-stage-wrap { overflow-x: auto !important; overflow-y: visible !important; scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior-x: contain; }',
   '  .pk-stage-wrap::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }',
   '  .pk-stage-wrap.is-hscroll { justify-content: flex-start !important; }',
+  /* R15：侧栏浮层让位；combo 的左右 padding 属于可滚动内容（max-content），首卡停在 sidebarW+16，滑走后可到 x=0。 */
+  '  html.cz-top-docked .cz-combo { padding-left: calc(var(--cz-sidebar-w,0px) + 16px) !important; padding-right: 16px !important; }',
+  '  html.cz-top-docked .cz-pagedots { padding-left: calc(var(--cz-sidebar-w,0px) + 6px) !important; }',
+  /* R15 pixel R1：与侧栏 240ms 宽度动画同步（覆盖可能存在的 all 0s transition）。 */
+  '  html.cz-top-docked .cz-combo { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }',
+  '  html.cz-top-docked .cz-pagedots { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }',
   '  .pk-main-col { flex: 0 0 auto !important; width: auto !important; }',
   '  .cz-combo { overflow: visible !important; width: max-content !important; }',
   '}',
@@ -24529,11 +24541,11 @@ window.__CZ_CSS = [
   /* 44px 行全部给触控；-14px 抵掉 has-dots 态 .cz-combo 底部 14px 留白，热区从卡片下缘起算（dotIntrudePx=0）。
      R13 §3.3：圆点上移居中（top:13px）→ 距卡底 13px、距屏底 ≥22px；圆点行净占 30（14 + 30 = 44px 总底带）。 */
   /* z-index 41：高于 A 卡 cz-mod 的 40，圆点中心与视觉点不被卡片 iframe 盖住 */
-  '.cz-pagedots { position: relative; z-index: 41; display: none; align-items: center; justify-content: center; gap: 0; height: 44px; margin: -14px auto 0; padding: 0 6px; box-sizing: border-box; }',
+  '.cz-pagedots { position: relative; z-index: 41; display: none; align-items: center; justify-content: center; gap: 0; height: 44px; margin: -30px auto 0; padding: 0 6px; box-sizing: border-box; }',
   '.cz-pagedots.is-on { display: flex; }',
-  /* 圆点行净占 30：JS computeWideCardH 的 dotsH 与 --dots-h 保持同值 */
+  /* R15：圆点行净占 14（30 在 combo 底带内 + 14 圆点行外 = 44）：JS computeWideCardH 的 dotsH 与 --dots-h 保持同值 */
   '#practiceStage { --dots-h: 0px; }',
-  '#practiceStage.has-dots { --dots-h: 30px; }',
+  '#practiceStage.has-dots { --dots-h: 14px; }',
   '.cz-pagedots > button { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }',
   '.cz-pagedots > button::before { content: ""; position: absolute; left: 50%; top: 13px; bottom: auto; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 999px; background: rgba(44,62,80,0.55); transition: width 0.22s ease, background 0.22s ease; }',
   '.cz-pagedots > button.is-on::before { width: 20px; background: rgba(44,62,80,0.78); }',
@@ -26954,10 +26966,13 @@ window.__CZ_CSS = [
     if (!(cardTop > 20 && cardTop < 220)) { cardTop = 78; }
     var colCS = col ? getComputedStyle(col) : null;
     var bodyCS = getComputedStyle(cd.body);
-    var bottomGap = (colCS ? (parseFloat(colCS.paddingBottom) || 0) : 0) +
-      (parseFloat(bodyCS.paddingBottom) || 0);
     var probe = reserveDots && col ? fitWideCombo(col, H) : null;
-    var dotsH = probe && probe.pages > 1 ? 30 : 0;
+    /* R15：多页底带 = combo padding-bottom 30 + dotsH 14 = 44（总高与旧 14+30 相同，卡高不变）。 */
+    var multiPage = !!(probe && probe.pages > 1);
+    /* R15 agy P2-2：多页底带 30 之外仍要扣 body 下内边距 */
+    var bottomGap = multiPage ? 30 + (parseFloat(bodyCS.paddingBottom) || 0) : ((colCS ? (parseFloat(colCS.paddingBottom) || 0) : 0) +
+      (parseFloat(bodyCS.paddingBottom) || 0));
+    var dotsH = multiPage ? 14 : 0;
     /* R12：取消 1120px 硬顶——1728×1500 / 1440×1300 这类超高视口原来卡底停在中途，
        底部空出 120–320px。按可用高度铺满，只保留 420px 地板与底部 18px 呼吸带（.cz-combo padding）。 */
     return Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH));
@@ -29551,8 +29566,9 @@ window.__CZ_CSS = [
      父页 practice.html 发 dizical-top-dock / dizical-top-action，本页回 dizical-top-state。
      全部强校验 ev.origin === location.origin 且 ev.source === window.parent。
      无宿主（直接打开 /practice-dsh）或 <1100px 时永不进入停靠态，自动回落画布内 #pkTop。 ══════ */
-  var __r13Dock = { docked: false, expanded: false, safeBottom: 0 };
+  var __r13Dock = { docked: false, expanded: false, safeBottom: 0, sidebarW: 0 };
   var __r13Wanted = null;
+  var __r13SidebarTimer = 0;
   var __r13StateSig = '';
   function __r13ClosePops() {
     var cd = canvasDoc();
@@ -29617,19 +29633,34 @@ window.__CZ_CSS = [
     var cd = canvasDoc();
     if (!cd) {
       /* 画布还没建好：记住最后一次停靠要求，等画布就绪后由轮询补上（否则首屏丢 dock 消息）。 */
-      __r13Wanted = { docked: !!m.docked, safeBottom: Number(m.safeBottom) || 0, expanded: !!m.expanded };
+      __r13Wanted = { docked: !!m.docked, safeBottom: Number(m.safeBottom) || 0, expanded: !!m.expanded, sidebarW: Number(m.sidebarW) || 0 };
       return null;
     }
     __r13Wanted = null;
     var safeBottom = Number(m.safeBottom) || 0;
     var docked = !!m.docked;
     var expanded = !!m.expanded;
+    var sidebarRaw = Number(m.sidebarW);
+    /* R15：停靠态侧栏占位（父页下发目标宽 64/240 + safe-left）；未停靠/独立页恒为 0 */
+    var sidebarW = docked ? (isFinite(sidebarRaw) && sidebarRaw >= 0 ? sidebarRaw : (expanded ? 240 : 64)) : 0;
     if (cd) {
       var root = cd.documentElement;
       var changed = false;
       var safePx = safeBottom + 'px';
       if (root.style.getPropertyValue('--cz-safe-bottom') !== safePx) {
         root.style.setProperty('--cz-safe-bottom', safePx);
+        changed = true;
+      }
+      var sidebarPx = sidebarW + 'px';
+      var sidebarChanged = (root.style.getPropertyValue('--cz-sidebar-w') !== sidebarPx) ||
+        (__r13Dock.sidebarW !== sidebarW) || (docked && expanded !== __r13Dock.expanded);
+      var stagePrevPage = null;
+      if (sidebarChanged) {
+        /* R15：重排前记当前页；重排后 stageGoPage(prev,false) 把第 2 页吸回原页（侧栏宽度变化不跳页） */
+        try { var stPre = stageEl(); if (stPre) { stagePrevPage = stagePageNow(stPre); } } catch (eSp) {}
+        if (root.style.getPropertyValue('--cz-sidebar-w') !== sidebarPx) {
+          root.style.setProperty('--cz-sidebar-w', sidebarPx);
+        }
         changed = true;
       }
       if (root.classList.contains('cz-top-docked') !== docked) {
@@ -29653,6 +29684,7 @@ window.__CZ_CSS = [
       __r13Dock.docked = docked;
       __r13Dock.expanded = expanded;
       __r13Dock.safeBottom = safeBottom;
+      __r13Dock.sidebarW = sidebarW;
       if (changed) {
         /* R13 P1-2：停靠类变化会切 Card A 数字 60↔74px，先把类同步给全部模块 iframe 再重排几何。 */
         try {
@@ -29661,7 +29693,25 @@ window.__CZ_CSS = [
         } catch (eM0) {}
         try { updateCardSlotGeometry(cd); } catch (e1) {}
         try { applyComboSizes(); } catch (e2) {}
+        if (sidebarChanged && stagePrevPage !== null) {
+          try { var stPost = stageEl(); if (stPost) { stageGoPage(stPost, stagePrevPage, false); } } catch (e2b) {}
+        }
         try { syncComboPager(); } catch (e3) {}
+      }
+      if (sidebarChanged && docked) {
+        /* R15 pixel R1：.cz-combo padding-left 现在走 240ms transition，重排瞬间 getComputedStyle 读到的仍是过渡中间值；
+           待动画落定后再按终值重排一次并吸回原页（首卡 left 由 CSS padding 连续驱动，不受此二次重排影响）。 */
+        try { clearTimeout(__r13SidebarTimer); } catch (eT0) {}
+        __r13SidebarTimer = setTimeout(function () {
+          var cdx = canvasDoc();
+          if (!cdx) { return; }
+          try { updateCardSlotGeometry(cdx); } catch (eT1) {}
+          try { applyComboSizes(); } catch (eT2) {}
+          if (stagePrevPage !== null) {
+            try { var stT = stageEl(); if (stT) { stageGoPage(stT, stagePrevPage, false); } } catch (eT3) {}
+          }
+          try { syncComboPager(); } catch (eT4) {}
+        }, 280);
       }
     }
     return notifyTopState(true);
@@ -29681,7 +29731,7 @@ window.__CZ_CSS = [
           pop.hidden = false;
           var h = pop.offsetHeight || 287;
           var top = Math.max(12, Math.min((Number(anchorY) || 0) - h / 2, vh - h - 12 - safeB));
-          pop.style.left = '12px';
+          pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';
           pop.style.right = 'auto';
           pop.style.top = Math.round(top) + 'px';
         }
@@ -29697,7 +29747,7 @@ window.__CZ_CSS = [
             cd.body.appendChild(els.pop);
           }
           els.pop.style.position = 'fixed';
-          els.pop.style.left = '12px';
+          els.pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';
           els.pop.style.right = 'auto';
           els.pop.style.top = 'auto';
           els.pop.style.bottom = 'calc(16px + var(--cz-safe-bottom, 0px))';

@@ -115,27 +115,35 @@ def test_wide_card_h_decoupled_from_width_by_card_height():
 
 
 def test_safe_bottom_var_deduplicated_in_practice_outer_padding():
-    # 外层 >=1100 下 padding-bottom = 0（保留 top/right/left 的 env()）
+    # R15：>=1100 外层 padding-left=0（侧栏浮层穿透）；padding-bottom=0（画布底带吸收 safe-bottom）
     seg = _block(PRAC, "@media (min-width: 1100px) {\n      body.has-sidebar.practice-dsh-on {", "}")
-    assert "padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)\n          0 calc(64px + env(safe-area-inset-left, 0px));" in seg
-    # 隐藏探针 → dizical-top-dock.safeBottom
+    assert "padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 0;" in seg
+    assert "body.has-sidebar.expanded.practice-dsh-on {\n        padding-left: 0;" in PRAC
+    assert "calc(64px" not in seg and "calc(240px" not in seg
+    # 隐藏探针 → dizical-top-dock.safeBottom / safeLeft / sidebarW
     assert "padding-bottom:env(safe-area-inset-bottom, 0px)" in PRAC
-    assert "type: 'dizical-top-dock', docked: dockedNow(), safeBottom: safeBottom()" in PRAC
+    assert "padding-left:env(safe-area-inset-left, 0px)" in PRAC
+    assert "function safeLeft()" in PRAC
+    assert "docked: docked, safeBottom: safeBottom(), expanded: expanded, sidebarW: sidebarW" in PRAC
+    assert "var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
 
 
 def test_inner_canvas_absorbs_safe_bottom_and_dots_geometry():
     assert "padding: 2px 4px max(18px, calc(var(--cz-safe-bottom, 0px) + 8px)) !important;" in DSH
-    assert "'#practiceStage.has-dots .cz-combo { padding-bottom: 14px !important; }'" in DSH
-    assert "'#practiceStage.has-dots { --dots-h: 30px; }'" in DSH
+    # R15：多页底带内部挪位 30 + 14 = 44（总高不变）
+    assert "'#practiceStage.has-dots .cz-combo { padding-bottom: 30px !important; }'" in DSH
+    assert "'#practiceStage.has-dots { --dots-h: 14px; }'" in DSH
     dots = _block(DSH, "'.cz-pagedots { position: relative;", "'")
-    assert "height: 44px;" in dots and "margin: -14px auto 0;" in dots
+    assert "height: 44px;" in dots and "margin: -30px auto 0;" in dots
     before = [l for l in DSH.splitlines() if ".cz-pagedots > button::before {" in l][0]
     assert "top: 13px;" in before and "bottom: auto;" in before
     assert "width: 8px; height: 8px;" in before
     assert "rgba(44,62,80,0.55)" in before
     on = [l for l in DSH.splitlines() if ".cz-pagedots > button.is-on::before" in l][0]
     assert "width: 20px;" in on
-    assert "var dotsH = probe && probe.pages > 1 ? 30 : 0;" in DSH
+    assert "var multiPage = !!(probe && probe.pages > 1);" in DSH
+    assert "var bottomGap = multiPage ? 30 + (parseFloat(bodyCS.paddingBottom) || 0) :" in DSH
+    assert "var dotsH = multiPage ? 14 : 0;" in DSH
     # 子页接收后写 :root --cz-safe-bottom
     assert "root.style.setProperty('--cz-safe-bottom', safePx)" in DSH
 
@@ -209,7 +217,7 @@ def test_expanded_ink_variant_and_night_mapping():
 
 def test_cross_document_protocol_and_origin_source_checks():
     # 父 → 子：dock / action 带 anchorY
-    assert "type: 'dizical-top-dock'" in PRAC and "docked: dockedNow()" in PRAC
+    assert "type: 'dizical-top-dock'" in PRAC and "docked: docked, safeBottom: safeBottom(), expanded: expanded, sidebarW: sidebarW" in PRAC
     assert "type: 'dizical-top-action', action: action, anchorY: anchorY" in PRAC
     assert "var anchorY = Math.round(br.top + br.height / 2 - fr.top);" in PRAC
     # 子 → 父：state 字段齐全（含 B5 running/subjectName；裁决后不再带 runStatText）
@@ -231,12 +239,12 @@ def test_cross_document_protocol_and_origin_source_checks():
         assert trig in PRAC, trig
     # 停靠 CSS 与回落（无宿主不写 cz-top-docked）
     assert "'html.cz-top-docked #pkTop { display: none !important; }'" in DSH
-    assert "'html.cz-top-docked body { padding: 36px 12px 0 !important; }'" in DSH
+    assert "'html.cz-top-docked body { padding: 36px 0 0 !important; }'" in DSH
     assert "cd.documentElement.classList.contains('cz-top-docked') ? 36 : 48" in DSH
     assert "if (window.parent === window) { return; }" in DSH
     # 弹层左锚 + 不抬 z-index（不带 z-index 声明）
-    assert "pop.style.left = '12px';" in DSH
-    assert "els.pop.style.left = '12px';" in DSH
+    assert "pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';" in DSH
+    assert "els.pop.style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)';" in DSH
     assert "vh - h - 12 - safeB" in DSH
     assert "calc(16px + var(--cz-safe-bottom, 0px))" in DSH
     # 切停靠/切侧栏展开收起关闭 picker/ver
@@ -471,6 +479,61 @@ def test_r14_sidebar_theme_button_is_two_state_but_canvas_keeps_five_themes():
     assert "var nextSkin = (curSkin === 'ink' || curSkin === 'night') ? 'light' : 'ink';" in act
     assert "setSkin(nextSkin);" in act
     assert "window.__diziThemeIds ||" not in act and "ids[" not in act
+
+
+
+def test_r15_sidebar_float_passthrough_and_card_shadow():
+    # A. 宿主 >=1100：侧栏浮层，不再用 calc(64/240) 缩 iframe；轻右缘阴影（light + ink）
+    seg = _block(PRAC, "@media (min-width: 1100px) {\n      body.has-sidebar.practice-dsh-on {", "}")
+    assert "calc(64px" not in seg and "calc(240px" not in seg
+    assert "box-shadow: 1px 0 0 rgba(44, 62, 80, 0.08), 8px 0 24px -12px rgba(44, 62, 80, 0.18);" in PRAC
+    assert 'html[data-skin="ink"] body.practice-dsh-on .sidebar {' in PRAC
+    assert "box-shadow: 1px 0 0 rgba(255, 255, 255, 0.14), 8px 0 24px -12px rgba(0, 0, 0, 0.70);" in PRAC
+    # agy P2-1：>=1100 的 practice-dsh-on 侧栏本体吃 safe-area-left（基础规则/窄屏不动）
+    assert "width: calc(64px + env(safe-area-inset-left, 0px));" in PRAC
+    assert "padding-left: env(safe-area-inset-left, 0px);" in PRAC
+    assert "body.practice-dsh-on .sidebar.expanded {\n        width: calc(240px + env(safe-area-inset-left, 0px));" in PRAC
+    assert "width: calc(64px" not in SIDE and "width: calc(240px" not in SIDE
+    # 父页 pushTopDock 下发 sidebarW（目标宽，非过渡期 rect）
+    assert "var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
+    assert "sidebarW: sidebarW" in PRAC
+    # 子页 __r13ApplyDock：写 --cz-sidebar-w；变化算 changed；重排前记页、重排后 stageGoPage(prev,false)
+    dock = _block(DSH, "function __r13ApplyDock(m) {", "function __r13Action(action, anchorY) {")
+    assert "var __r13Dock = { docked: false, expanded: false, safeBottom: 0, sidebarW: 0 };" in DSH
+    assert "root.style.setProperty('--cz-sidebar-w', sidebarPx);" in dock
+    assert "(__r13Dock.sidebarW !== sidebarW) || (docked && expanded !== __r13Dock.expanded)" in dock
+    assert "stagePrevPage = stagePageNow(stPre);" in dock
+    assert "stageGoPage(stPost, stagePrevPage, false);" in dock
+    assert "__r13Dock.sidebarW = sidebarW;" in dock
+    # B. 停靠画布：body 左右 0；combo padding-left 吃 --cz-sidebar-w + 16；dots padding-left +6
+    assert "'html.cz-top-docked body { padding: 36px 0 0 !important; }'" in DSH
+    assert "'  html.cz-top-docked .cz-combo { padding-left: calc(var(--cz-sidebar-w,0px) + 16px) !important; padding-right: 16px !important; }'" in DSH
+    assert "'  html.cz-top-docked .cz-pagedots { padding-left: calc(var(--cz-sidebar-w,0px) + 6px) !important; }'" in DSH
+    # pixel R1：与侧栏 240ms 动画同步的 padding-left transition（!important 覆盖 all 0s）
+    assert "'  html.cz-top-docked .cz-combo { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }'" in DSH
+    assert "'  html.cz-top-docked .cz-pagedots { transition: padding-left 240ms cubic-bezier(0.16, 1, 0.3, 1) !important; }'" in DSH
+    assert "margin-left: calc(-1 * var(--cz-sidebar-w" not in DSH
+    # comboAvailWidth 保持原公式（docW 仍取 body.clientWidth）
+    assert "var docW = (cd.body && cd.body.clientWidth)" in DSH
+    # picker / version 弹层避开侧栏
+    assert DSH.count("style.left = 'calc(var(--cz-sidebar-w,0px) + 12px)'") >= 2
+    # C. 阴影不用 mask；底带重排 30 + 14；computeWideCardH 多页 bottomGap=30/dotsH=14
+    cz = _block(DSH, "window.__CZ_CSS = [", "];")
+    assert "mask-image" not in cz and "overflow-y: clip" not in cz
+    assert "#practiceStage.has-dots .cz-combo { padding-bottom: 30px !important; }" in DSH
+    assert "#practiceStage.has-dots { --dots-h: 14px; }" in DSH
+    assert "margin: -30px auto 0;" in DSH
+    assert "var bottomGap = multiPage ? 30 + (parseFloat(bodyCS.paddingBottom) || 0) :" in DSH and "var dotsH = multiPage ? 14 : 0;" in DSH
+    # 阴影 Y7 blur16 spread-6（向下延展 17 < 单页 18 / 多页 30）；warm/night 自有颜色；plop 保留
+    # 四个主题各自带 1px 接触阴影层 + Y7/B16/S-6 远影层
+    assert "--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);" in DSH
+    assert "--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.35), 0 7px 16px -6px rgba(0, 0, 0, 0.55);" in DSH
+    assert "--cz-card-shadow:0 1px 2px rgba(63, 42, 34, 0.10), 0 7px 16px -6px rgba(63, 42, 34, 0.20);" in DSH
+    assert "--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.34), 0 7px 16px -6px rgba(0, 0, 0, 0.48);" in DSH
+    assert "--cz-card-shadow:4px 5px 0 -1px rgba(18,36,120,0.22), 0 0 0 1px rgba(18,36,120,0.10);" in DSH
+    assert "--cz-card-shadow:0 12px 26px" not in DSH
+    # 版本保持 v3.73
+    assert "var DSH_VERSION = 'v3.73';" in DSH
 
 
 def test_r12_contracts_preserved():
