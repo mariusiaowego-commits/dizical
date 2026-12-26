@@ -125,7 +125,7 @@ def test_safe_bottom_var_deduplicated_in_practice_outer_padding():
     assert "padding-left:env(safe-area-inset-left, 0px)" in PRAC
     assert "function safeLeft()" in PRAC
     assert "docked: docked, safeBottom: safeBottom(), expanded: expanded, sidebarW: sidebarW" in PRAC
-    assert "var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
+    assert "var sidebarW = (docked && mqWide.matches) ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
 
 
 def test_inner_canvas_absorbs_safe_bottom_and_dots_geometry():
@@ -495,7 +495,7 @@ def test_r15_sidebar_float_passthrough_and_card_shadow():
     assert "body.practice-dsh-on .sidebar.expanded {\n        width: calc(240px + env(safe-area-inset-left, 0px));" in PRAC
     assert "width: calc(64px" not in SIDE and "width: calc(240px" not in SIDE
     # 父页 pushTopDock 下发 sidebarW（目标宽，非过渡期 rect）
-    assert "var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
+    assert "var sidebarW = (docked && mqWide.matches) ? ((expanded ? 240 : 64) + safeLeft()) : 0;" in PRAC
     assert "sidebarW: sidebarW" in PRAC
     # 子页 __r13ApplyDock：写 --cz-sidebar-w；变化算 changed；重排前记页、重排后 stageGoPage(prev,false)
     dock = _block(DSH, "function __r13ApplyDock(m) {", "function __r13Action(action, anchorY) {")
@@ -532,8 +532,8 @@ def test_r15_sidebar_float_passthrough_and_card_shadow():
     assert "--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.34), 0 7px 16px -6px rgba(0, 0, 0, 0.48);" in DSH
     assert "--cz-card-shadow:4px 5px 0 -1px rgba(18,36,120,0.22), 0 0 0 1px rgba(18,36,120,0.10);" in DSH
     assert "--cz-card-shadow:0 12px 26px" not in DSH
-    # 版本保持 v3.73
-    assert "var DSH_VERSION = 'v3.73';" in DSH
+    # 版本随 A 卡光盘层抬到 v3.74
+    assert "var DSH_VERSION = 'v3.74';" in DSH
 
 
 def test_r12_contracts_preserved():

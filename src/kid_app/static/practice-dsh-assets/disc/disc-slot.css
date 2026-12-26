@@ -1,0 +1,454 @@
+/* A 卡附加层：金框、光盘、卡槽缝、龙爪、火星、顶部信息条、三套 slot（殿堂/烟玻/细缝）。
+   不改旋钮、刻度、步进、节拍、音色、胶囊、抽屉、圆点、卡影。
+   层序（根内）：金框 5 < 槽后 8 < 后爪 10 < 光盘 20 < 缝 35 < 前爪 60 < 火星 65 < 停止光环 70。
+   根挂在 .cz-mod[data-mod="A"] 上，z-index 60，盖过顶冠 45，票卡先留着，爪和盘画在它前面。 */
+
+.cz-mod.has-disc-slot {
+  overflow: visible !important;
+  z-index: 40;
+}
+.dsh-disc-root {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 60;
+  overflow: visible;
+  --hall-rim: 8px;
+  --paw-clip-x: var(--hall-rim);
+  --paw-kind: dragon;
+  --paw-aspect: 0.8203;
+  --d: 240px;
+  --hall-seam: 12px;
+}
+.dsh-gold-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--hall-rim);
+  background: linear-gradient(180deg, #C9923A 0%, #E8C56A 14%, #D4A24E 34%, #B4843A 56%, #8A5E2C 78%, #5A3E1E 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 5;
+}
+:root[data-skin="ink"] .dsh-gold-rim { filter: brightness(0.55) saturate(0.75); }
+.dsh-disc-bay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--hall-seam) - var(--d) * 0.5);
+  height: calc(var(--d) * 0.5);
+  overflow: hidden;
+  z-index: 20;
+  pointer-events: none;
+}
+.dsh-disc-move {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--d);
+  height: var(--d);
+  margin-left: calc(var(--d) * -0.5);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+.dsh-disc-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 10px 22px rgba(44, 62, 80, 0.28),
+    0 2px 6px rgba(44, 62, 80, 0.16),
+    inset 0 0 0 2px rgba(212, 175, 55, 0.55);
+  z-index: 0;
+  background: radial-gradient(circle at 42% 38%, #FFFDF8 0%, #F6EFE2 68%, #E7DEC9 100%);
+}
+.dsh-disc-spin {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.dsh-disc-spin svg,
+.dsh-disc-spec svg { display: block; width: 100%; height: 100%; }
+.dsh-disc-spec {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* 命中区挂在 .dsh-disc-bay 直接子级：盒模型 = 露出弧（准备态 0.50D，运行/暂停 0.30D），
+   中心点 100% 落在可见盘面上（getBoundingClientRect 实测断言）。 */
+.dsh-disc-hit {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--d);
+  height: calc(var(--d) * 0.50);
+  transform: translateX(-50%);
+  border: 0;
+  padding: 0;
+  border-radius: 999px 999px 0 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 4;
+}
+.dsh-disc-root[data-mode="run"] .dsh-disc-hit,
+.dsh-disc-root[data-mode="pause"] .dsh-disc-hit { height: calc(var(--d) * 0.30); }
+.dsh-disc-hit:focus-visible { outline: 2px solid #C45A4A; outline-offset: 2px; }
+.dsh-slot-seam {
+  position: absolute;
+  left: 50%;
+  top: var(--hall-seam);
+  width: calc(var(--d) + 16px);
+  height: 5px;
+  transform: translateX(-50%);
+  background: #14181e;
+  border-radius: 0 0 3px 3px;
+  z-index: 35;
+  pointer-events: none;
+}
+/* 龙爪裁切：左右沿金框内缘（x = 8px / W-8px）齐根切平；顶边按盘径放开（-0.70·D，绝不切爪尖）。
+   后爪底边不超过咬合线（视觉等价 demo 的后爪 < 银屏）；前爪显式声明自己的 clip-path，底边放开。 */
+.dsh-paw-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) 0px var(--paw-clip-x));
+  overflow: visible;
+  pointer-events: none;
+}
+.dsh-paw-back {
+  z-index: 10;
+  clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) calc(100% - var(--hall-seam)) var(--paw-clip-x));
+}
+.dsh-paw-front {
+  z-index: 60;
+  clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) 0px var(--paw-clip-x));
+}
+.dsh-paw {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.dsh-paw img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.dsh-spark {
+  position: absolute;
+  left: 0;
+  top: calc(var(--d) * -0.60);
+  width: 100%;
+  height: calc(100% + var(--d) * 0.60);
+  z-index: 65;
+  pointer-events: none;
+}
+.dsh-stop-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 70;
+}
+.dsh-disc-root.is-stopping .dsh-stop-rim { animation: dshStopGlow 900ms ease-out 1; }
+@keyframes dshStopGlow {
+  0% { box-shadow: inset 0 0 0 0 rgba(212, 162, 78, 0); }
+  35% { box-shadow: inset 0 0 0 3px rgba(212, 162, 78, 0.55), inset 0 0 18px rgba(232, 197, 106, 0.35); }
+  100% { box-shadow: inset 0 0 0 0 rgba(212, 162, 78, 0); }
+}
+
+/* ══ 顶部信息条（#panel 第一个子元素）：状态胶囊 / 当前科目 / 选一首·换一首 ══ */
+.dsh-static-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 22px 4px;
+  border-bottom: 1px solid var(--dash-ink-a12, rgba(44, 62, 80, 0.12));
+  min-width: 0;
+  position: relative;
+  z-index: 6;
+}
+.dsh-status-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--dash-ink-a16, rgba(44, 62, 80, 0.16));
+  background: var(--dash-surface-soft, #FFFDFB);
+  color: var(--dash-text-soft, #666666);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.dsh-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8A95A2;
+  box-shadow: none;
+}
+.dsh-static-bar[data-mode="run"] .dsh-status-dot {
+  background: #27B26B;
+  box-shadow: 0 0 6px rgba(39, 178, 107, 0.55);
+}
+.dsh-static-bar[data-mode="prep"] .dsh-status-dot,
+.dsh-static-bar[data-mode="pause"] .dsh-status-dot {
+  background: #D6922F;
+  box-shadow: 0 0 5px rgba(214, 146, 47, 0.5);
+}
+.dsh-static-bar[data-state="no-cur"] .dsh-status-dot {
+  background: #8A95A2;
+  box-shadow: none;
+}
+.dsh-subject-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--dash-text, #2C3E50);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  padding: 5px 4px;
+  min-height: 32px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.dsh-subject-btn:hover { background: var(--dash-ink-a04, rgba(44, 62, 80, 0.04)); }
+.dsh-subject-btn:focus-visible { outline: 2px solid var(--dash-coral, #FF6B6B); outline-offset: 1px; }
+.dsh-subject-name {
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.dsh-subject-name.is-empty { color: var(--dash-text-soft, #666666); font-weight: 700; }
+.dsh-subject-chev {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg) translateY(-1px);
+  opacity: 0.45;
+  margin-left: 1px;
+}
+.dsh-swap-btn {
+  position: relative;
+  margin-left: auto;
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--dash-ink-a16, rgba(44, 62, 80, 0.16));
+  background: linear-gradient(180deg, var(--dash-surface-soft, #FFFDFB), var(--dash-ink-a04, rgba(44, 62, 80, 0.04)));
+  color: var(--dash-text, #2C3E50);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dsh-swap-btn:hover { background: var(--dash-ink-a04, rgba(44, 62, 80, 0.04)); }
+.dsh-swap-btn:active { transform: translateY(1px); }
+.dsh-swap-btn:focus-visible { outline: 2px solid var(--dash-coral, #FF6B6B); outline-offset: 2px; }
+.dsh-swap-btn.is-hidden { visibility: hidden; opacity: 0; pointer-events: none; }
+.dsh-swap-btn:disabled { cursor: default; }
+.dsh-swap-btn.is-empty {
+  border-color: var(--dash-coral-solid, #CC3B3B);
+  color: var(--dash-coral-text, #C93B3B);
+  background: var(--dash-coral-a25, rgba(255, 107, 107, 0.25));
+}
+
+/* ══ 三套 slot：默认 hall-parts；visor-glass / blade-slot 移植自已确认 demo（SVG+CSS） ══ */
+.dsh-disc-root {
+  --slot-h: 44px;
+  --cut-y: 100%;
+  --slot-deep: #10151B;
+  --slot-deep-2: #2A323B;
+  --deck-hi: #FFFFFF;
+  --deck-mid: #E8ECF1;
+  --deck-lo: #BAC3CE;
+  --deck-edge-hi: rgba(255, 255, 255, 0.96);
+  --glass-a: rgba(62, 90, 120, 0.30);
+  --glass-b: rgba(235, 244, 252, 0.08);
+  --glass-c: rgba(24, 38, 53, 0.26);
+  --glass-sheen: rgba(255, 255, 255, 0.65);
+}
+.dsh-slot-back,
+.dsh-slot-front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  display: none;
+}
+.dsh-slot-back {
+  top: calc(var(--hall-seam) - var(--slot-h));
+  height: var(--slot-h);
+  z-index: 8;
+}
+.dsh-slot-front {
+  top: var(--hall-seam);
+  height: 24px;
+  z-index: 55;
+}
+.dsh-slot-back--visor, .dsh-slot-back--blade,
+.dsh-sf { display: none; position: absolute; inset: 0; }
+.dsh-disc-root[data-slot="visor-glass"] .dsh-slot-back,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-slot-back,
+.dsh-disc-root[data-slot="visor-glass"] .dsh-slot-front,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-slot-front { display: block; }
+.dsh-disc-root[data-slot="visor-glass"] .dsh-slot-back--visor { display: block; }
+.dsh-disc-root[data-slot="visor-glass"] .dsh-sf--visor { display: block; }
+.dsh-disc-root[data-slot="blade-slot"] .dsh-slot-back--blade { display: block; }
+.dsh-disc-root[data-slot="blade-slot"] .dsh-sf--blade { display: block; }
+/* 非殿堂槽位：不显示金框 / 龙爪 / 火星 / 殿堂黑缝 */
+.dsh-disc-root[data-slot="visor-glass"] .dsh-gold-rim,
+.dsh-disc-root[data-slot="visor-glass"] .dsh-paw-clip,
+.dsh-disc-root[data-slot="visor-glass"] .dsh-spark,
+.dsh-disc-root[data-slot="visor-glass"] .dsh-slot-seam,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-gold-rim,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-paw-clip,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-spark,
+.dsh-disc-root[data-slot="blade-slot"] .dsh-slot-seam { display: none !important; }
+
+.dsh-deck-stop-a { stop-color: var(--deck-hi); }
+.dsh-deck-stop-b { stop-color: var(--deck-mid); }
+.dsh-deck-stop-c { stop-color: var(--deck-lo); }
+/* 终版对齐 Demo app.css:1760-1772,1886-1909：跟盘居中、金色前唇、金色圆铰链 */
+.dsh-vb-cavity, .dsh-bb-slit {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  width: var(--d);
+  transform: translateX(-50%);
+  top: auto;
+  bottom: 0;
+  height: 14px;
+  background: #14181e;
+  border-radius: 8px 8px 0 0;
+}
+.dsh-vb-cavity {
+  bottom: 0;
+  height: 14px;
+  box-shadow: inset 0 7px 12px rgba(0, 0, 0, 0.60);
+}
+.dsh-bb-edge {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  width: var(--d);
+  transform: translateX(-50%);
+  top: auto;
+  bottom: 7px;
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .46) 16%, rgba(255, 255, 255, .46) 84%, rgba(255, 255, 255, 0) 100%);
+}
+.dsh-bb-slit { height: 7px; }
+.dsh-vf-hood {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  width: calc(var(--d) + 18px);
+  transform: translateX(-50%);
+  bottom: 100%;
+  height: calc(var(--slot-h) * 1.30);
+  z-index: 1;
+  overflow: visible;
+}
+.dsh-vf-lip, .dsh-bf-lip {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  width: calc(var(--d) + 28px);
+  transform: translateX(-50%);
+  top: -2px;
+  height: 18px;
+  border-radius: 0 0 10px 10px;
+  background: linear-gradient(180deg, #F7E7B4 0%, #E2C06A 28%, #B8883C 70%, #7A5424 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.9), inset 0 -2px 0 rgba(90, 58, 20, 0.35), 0 4px 8px rgba(40, 28, 12, 0.18);
+}
+.dsh-vf-lip::before, .dsh-bf-lip::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 6%, #3A2A14 18%, #3A2A14 82%, transparent 94%);
+}
+.dsh-disc-root[data-slot="blade-slot"] .dsh-bf-lip::after {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%;
+  top: 8px;
+  height: 1px;
+  opacity: 0.55;
+  background: linear-gradient(90deg, transparent, #ffffff 20%, #ffffff 80%, transparent);
+  pointer-events: none;
+}
+.dsh-visor-glass-a { stop-color: var(--glass-a); }
+.dsh-visor-glass-b { stop-color: var(--glass-b); }
+.dsh-visor-glass-c { stop-color: var(--glass-c); }
+.dsh-visor-glass-fill { stroke: none; }
+.dsh-visor-glass-sheen { fill: var(--glass-sheen); opacity: 0.62; filter: blur(1.4px); }
+.dsh-visor-frame-shadow { fill: none; stroke: rgba(0, 0, 0, 0.45); stroke-width: 5px; vector-effect: non-scaling-stroke; }
+.dsh-visor-frame { fill: none; stroke: url(#dshVisorFrameGrad); stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.dsh-visor-frame-hi { fill: none; stroke: var(--deck-edge-hi); stroke-width: 1px; opacity: 0.9; vector-effect: non-scaling-stroke; }
+.dsh-vf-hinge {
+  position: absolute;
+  z-index: 3;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #FFF6D4, #C9A24A 45%, #6E4A1E 78%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), inset 0 1px 0 #fff;
+  top: auto;
+  bottom: 2px;
+}
+.dsh-vf-hinge--l { left: calc(50% - (var(--d) + 18px) / 2 - 8px); }
+.dsh-vf-hinge--r { right: calc(50% - (var(--d) + 18px) / 2 - 8px); left: auto; }
+.dsh-vf-grip {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  top: auto;
+  bottom: 22px;
+  background: linear-gradient(180deg, #fff, #D9C48A);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .34);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsh-disc-root.is-stopping .dsh-stop-rim { animation: none !important; }
+}
