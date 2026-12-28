@@ -461,7 +461,9 @@
   font-size: 12.5px;
 }
 .dsh-static-bar .metro-sound-toggle::before { content: none; }
-.dsh-static-bar .metro-sound-toggle::after { inset: -8px 0; }
+/* ::after inset 上下不等：bpm 按钮 border-box 高 28、padding-box 26，
+   -10px 上 + -8px 下 才得到真实 44px 命中高（ElementFromPoint 实测旧 -8/-8 仅 42.5px） */
+.dsh-static-bar .metro-sound-toggle::after { inset: -10px 0 -8px; }
 .dsh-static-bar .metro-sound-toggle #bpmRead { font-size: 12.5px !important; }
 .dsh-static-bar .dsh-swap-btn { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) {

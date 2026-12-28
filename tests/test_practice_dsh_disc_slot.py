@@ -282,7 +282,15 @@ def test_bpm_moved_into_static_bar_and_rim_stroke_tokens():
     assert "margin-left: auto;" in CSS
     assert "min-height: 28px;" in CSS and "max-height: 30px;" in CSS
     assert ".dsh-static-bar .metro-sound-toggle::before { content: none; }" in CSS
-    assert ".dsh-static-bar .metro-sound-toggle::after { inset: -8px 0; }" in CSS
+    assert ".dsh-static-bar .metro-sound-toggle::after { inset: -10px 0 -8px; }" in CSS
+    # audit 热区必须读 ::after 的 computed height（bpmAfter.height），不能再拿 border-box 高 + inset 相加
+    assert "parseFloat(bpmAfter.height)" in DSH
+    assert "bpmHitH = aH" in DSH
+    assert "bpmHitH = bRectAudit.height;" in DSH
+    assert "bpmHitH += -aTop" in DSH
+    i_h = DSH.index("parseFloat(bpmAfter.height)")
+    i_sum = DSH.index("bpmHitH += -aTop")
+    assert i_h < i_sum, "::after height 必须先作为主算法，inset 相加只作回落"
     assert ".dsh-static-bar .metro-sound-toggle #bpmRead { font-size: 12.5px !important; }" in CSS
     assert ".dsh-static-bar #bpmRead" not in CSS
     assert ".dsh-static-bar .dsh-swap-btn { margin-left: 0; }" in CSS

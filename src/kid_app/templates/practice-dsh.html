@@ -13591,16 +13591,27 @@ window.addEventListener('message', function (ev) {
         if (swapGap < 8.0) fails.push('A1-4 fail: bpm-swap gap got ' + swapGap.toFixed(1) + 'px (< 8px)');
       }
       if (bRectAudit.width > 58.5) fails.push('A1-4 fail: bpm width got ' + bRectAudit.width.toFixed(1) + 'px (> 58px)');
-      var bpmHitH = bRectAudit.height;
+      /* 真实热区高取 ::after 的 computed height（padding-box 26 + 外扩 -10/-8 = 44px）；
+         不能再拿 border-box height(28) 直接加 inset，那样会假绿 */
+      var bpmHitH = NaN;
       try {
         var bpmAfter = getComputedStyle(bpmBtnEl, '::after');
         if (bpmAfter && bpmAfter.content !== 'none') {
-          var aTop = parseFloat(bpmAfter.top), aBot = parseFloat(bpmAfter.bottom);
-          if (isFinite(aTop) && aTop < 0) bpmHitH += -aTop;
-          if (isFinite(aBot) && aBot < 0) bpmHitH += -aBot;
+          var aH = parseFloat(bpmAfter.height);
+          if (isFinite(aH) && aH > 0) bpmHitH = aH;
         }
-      } catch (eBpmAfter) {}
-      if (bpmHitH < 44.0) fails.push('A1-4 fail: bpm hit height got ' + bpmHitH.toFixed(1) + 'px (< 44px)');
+        if (!(bpmHitH > 0)) {
+          bpmHitH = bRectAudit.height;
+          if (bpmAfter && bpmAfter.content !== 'none') {
+            var aTop = parseFloat(bpmAfter.top), aBot = parseFloat(bpmAfter.bottom);
+            if (isFinite(aTop) && aTop < 0) bpmHitH += -aTop;
+            if (isFinite(aBot) && aBot < 0) bpmHitH += -aBot;
+          }
+        }
+      } catch (eBpmAfter) {
+        bpmHitH = (bpmBtnEl.clientHeight || bRectAudit.height) + 16;
+      }
+      if (!(bpmHitH >= 44.0)) fails.push('A1-4 fail: bpm hit height got ' + (isFinite(bpmHitH) ? bpmHitH.toFixed(1) : String(bpmHitH)) + 'px (< 44px)');
     }
 
     var leftInkMargin = leftInk.left - pRect.left;
