@@ -1538,6 +1538,13 @@
 
     /* ══════ R13 §4.2：横屏练习助手侧栏控制台（仅 >=1100px 且 body.practice-dsh-on 生效；其它页面/窄屏零变化） ══════ */
     .sidebar-dsh-deck { display: none; }
+    @media (max-width: 1099px) {
+      body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck {
+        display: flex; flex-direction: column; flex: 0 0 auto;
+        padding: 12px 14px 10px;
+      }
+    }
+
 
     @media (min-width: 1100px) {
       /* 裁决 P2-4：侧栏安全区/防溢出只作用在 practice-dsh-on，不改全站 */
@@ -4563,7 +4570,7 @@ function settleSecToZero(){
   function frame() { return document.querySelector('#tabDsh iframe'); }
   function frameWin() { var f = frame(); return f ? f.contentWindow : null; }
   function sidebarEl() { return document.getElementById('dizicalSidebar'); }
-  function dockedNow() { return document.body.classList.contains('practice-dsh-on') && mqWide.matches; }
+  function dockedNow() { return document.body.classList.contains('practice-dsh-on'); }
   function expandedNow() { var s = sidebarEl(); return !!(s && s.classList.contains('expanded')); }
 
   /* 隐藏探针：实测 env(safe-area-inset-bottom) 的像素值（visibility:hidden 不影响布局） */
@@ -4588,7 +4595,7 @@ function settleSecToZero(){
     if (!w) { return; }
     var docked = dockedNow(), expanded = expandedNow();
     /* R15：侧栏占位用目标宽（64/240 + safe-left），不读过渡中的 getBoundingClientRect */
-    var sidebarW = docked ? ((expanded ? 240 : 64) + safeLeft()) : 0;
+    var sidebarW = (docked && mqWide.matches) ? ((expanded ? 240 : 64) + safeLeft()) : 0;
     var msg = { type: 'dizical-top-dock', docked: docked, safeBottom: safeBottom(), expanded: expanded, sidebarW: sidebarW };
     var sig = JSON.stringify(msg);
     if (!force && sig === lastSent) { return; }
@@ -4679,6 +4686,21 @@ function settleSecToZero(){
         e.preventDefault();
         e.stopPropagation();
         postTopAction(pair[1], b);
+        /* <1100px 窄屏抽屉：点了控制台动作后自动收起（等价 _sidebar.html 的 closeMobileNav()），
+           避免抽屉盖住画布弹层。 */
+        if (window.matchMedia('(max-width: 1099px)').matches) {
+          try {
+            var sb = document.getElementById('dizicalSidebar');
+            if (sb && sb.classList.contains('mobile-open')) {
+              sb.classList.remove('mobile-open', 'expanded');
+              var bd = document.getElementById('sidebarBackdrop');
+              if (bd) { bd.style.display = 'none'; }
+              document.body.classList.remove('mobile-nav-open');
+              var mb = document.getElementById('mobileMenuBtn');
+              if (mb) { mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', '打开导航'); }
+            }
+          } catch (e2) {}
+        }
       });
     });
   }

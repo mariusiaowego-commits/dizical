@@ -10166,6 +10166,7 @@ window.addEventListener('message', function (ev) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>D1 仪表盘卡片 · v3</title>
 <link rel="stylesheet" href="/static/practice-dsh-assets/shared/ruler-production.css?v={{ dsh_v }}">
+<link rel="stylesheet" href="/static/practice-dsh-assets/disc/disc-slot.css?v={{ dsh_v }}">
 <style>
   :root {
     /* 261201 R4：深色圆钮 / 刻度尺未来刻度的质感 token。
@@ -13569,8 +13570,49 @@ window.addEventListener('message', function (ev) {
 
     var leftCenterDiff = Math.abs((leftInk.left + leftInk.width / 2) - (cLRect.left + cLRect.width / 2));
     var rightCenterDiff = Math.abs((rightInk.left + rightInk.width / 2) - (cRRect.left + cRRect.width / 2));
-    if (leftCenterDiff > 3.0) fails.push('A1-4 fail: left text center diff got ' + leftCenterDiff.toFixed(1) + 'px (> 3px)');
-    if (rightCenterDiff > 3.0) fails.push('A1-4 fail: right text center diff got ' + rightCenterDiff.toFixed(1) + 'px (> 3px)');
+    var bpmInBar = !!(bpmBtnEl && bpmBtnEl.closest && bpmBtnEl.closest('.dsh-static-bar'));
+    if (!bpmInBar) {
+      if (rightCenterDiff > 3.0) fails.push('A1-4 fail: right text center diff got ' + rightCenterDiff.toFixed(1) + 'px (> 3px)');
+    } else {
+      /* BPM 搬进顶部静态条：改断言「在条内 / 与 subject·swap 间隙 >= 8px / 宽 <= 58px / 热区 >= 44px」 */
+      var barEl = bpmBtnEl.closest('.dsh-static-bar');
+      var barRect = barEl.getBoundingClientRect();
+      var subjEl = barEl.querySelector('#dshSubjectBtn');
+      var swapEl = barEl.querySelector('#dshSwapBtn');
+      if (!(bRectAudit.left >= barRect.left - 0.5 && bRectAudit.right <= barRect.right + 0.5)) {
+        fails.push('A1-4 fail: bpm outside static bar');
+      }
+      if (subjEl) {
+        var subjGap = bRectAudit.left - subjEl.getBoundingClientRect().right;
+        if (subjGap < 8.0) fails.push('A1-4 fail: subject-bpm gap got ' + subjGap.toFixed(1) + 'px (< 8px)');
+      }
+      if (swapEl) {
+        var swapGap = swapEl.getBoundingClientRect().left - bRectAudit.right;
+        if (swapGap < 8.0) fails.push('A1-4 fail: bpm-swap gap got ' + swapGap.toFixed(1) + 'px (< 8px)');
+      }
+      if (bRectAudit.width > 58.5) fails.push('A1-4 fail: bpm width got ' + bRectAudit.width.toFixed(1) + 'px (> 58px)');
+      /* 真实热区高取 ::after 的 computed height（padding-box 26 + 外扩 -10/-8 = 44px）；
+         不能再拿 border-box height(28) 直接加 inset，那样会假绿 */
+      var bpmHitH = NaN;
+      try {
+        var bpmAfter = getComputedStyle(bpmBtnEl, '::after');
+        if (bpmAfter && bpmAfter.content !== 'none') {
+          var aH = parseFloat(bpmAfter.height);
+          if (isFinite(aH) && aH > 0) bpmHitH = aH;
+        }
+        if (!(bpmHitH > 0)) {
+          bpmHitH = bRectAudit.height;
+          if (bpmAfter && bpmAfter.content !== 'none') {
+            var aTop = parseFloat(bpmAfter.top), aBot = parseFloat(bpmAfter.bottom);
+            if (isFinite(aTop) && aTop < 0) bpmHitH += -aTop;
+            if (isFinite(aBot) && aBot < 0) bpmHitH += -aBot;
+          }
+        }
+      } catch (eBpmAfter) {
+        bpmHitH = (bpmBtnEl.clientHeight || bRectAudit.height) + 16;
+      }
+      if (!(bpmHitH >= 44.0)) fails.push('A1-4 fail: bpm hit height got ' + (isFinite(bpmHitH) ? bpmHitH.toFixed(1) : String(bpmHitH)) + 'px (< 44px)');
+    }
 
     var leftInkMargin = leftInk.left - pRect.left;
     var rightInkMargin = pRect.right - rightInk.right;
@@ -13581,7 +13623,7 @@ window.addEventListener('message', function (ev) {
     var noRightCellOverflow = (rightInk.left >= cRRect.left - 0.5) && (rightInk.right <= cRRect.right + 0.5);
     var noRightBtnOverflow = (rightInk.left >= bRectAudit.left - 0.5) && (rightInk.right <= bRectAudit.right + 0.5);
     if (!noLeftCellOverflow) fails.push('A1-3 fail: left ink overflows c-left cell');
-    if (!noRightCellOverflow) fails.push('A1-3 fail: right ink overflows c-right cell');
+    if (!bpmInBar && !noRightCellOverflow) fails.push('A1-3 fail: right ink overflows c-right cell');
     if (!noRightBtnOverflow) fails.push('A1-3 fail: right ink overflows button box');
 
     // D1-4 断言：收音逐点驱动，base 在下面，由底部行向上
@@ -14340,7 +14382,7 @@ window.addEventListener('message', function (ev) {
         noLeftOverflow: noLeftCellOverflow,
         noRightOverflow: noRightCellOverflow,
         noRightBtnOverflow: noRightBtnOverflow,
-        ok: leftCenterDiff <= 3.0 && rightCenterDiff <= 3.0 && leftInkMargin >= 16.0 && rightInkMargin >= 16.0 && noLeftCellOverflow && noRightCellOverflow && noRightBtnOverflow
+        ok: leftCenterDiff <= 3.0 && (bpmInBar ? true : rightCenterDiff <= 3.0) && leftInkMargin >= 16.0 && rightInkMargin >= 16.0 && noLeftCellOverflow && (bpmInBar ? true : noRightCellOverflow) && noRightBtnOverflow
       },
       assertion_A1_3_dotAngularMatch: {
         dotStartDeg: dot0Deg,
@@ -14637,6 +14679,8 @@ window.addEventListener('message', function (ev) {
   });
 })();
 </script>
+<script>window.__DSH_ASSET_V = "{{ dsh_v }}";</script>
+<script src="/static/practice-dsh-assets/disc/disc-slot.js?v={{ dsh_v }}"></script>
 </body>
 </html>
 </template>
@@ -23633,7 +23677,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.73';
+  var DSH_VERSION = 'v3.74';
   var DSH_BUILD = null;
   var NARROW = 820;                                     /* 画布/轨的分档断点：iPad 横屏展开仍保持横排 */
 
@@ -25504,10 +25548,21 @@ window.__CZ_CSS = [
          gutter 必须 >= 准备态卡顶的上探量（prepRise 28），否则卡片会被裁在 top 下面。 */
       var stageEl = cd.querySelector('#stageWrap');
       if (stageEl) {
-        /* R13 §4.3 + 裁决 P2-8：停靠态顶栏隐藏，gutter 36（prepRise 28 + 8px 净空）；非停靠沿用 48。 */
-        var gutter = cd.documentElement.classList.contains('cz-top-docked') ? 36 : 48;
-        stageEl.style.setProperty('margin-top', (-gutter) + 'px', 'important');
-        stageEl.style.setProperty('padding-top', gutter + 'px', 'important');
+        /* P1-3：disc 模式（存在 .cz-mod.has-disc-slot）且舞台非横向分页（.is-hscroll）时，
+           margin-top / padding-top 交由光盘脚本的 liftStage() 单点控制，这里只写 --dsh-over-top，
+           避免两处互写造成 prep→run 时 stage 跳动。 */
+        var hasDiscSlot = !!cd.querySelector('.cz-mod.has-disc-slot');
+        if (hasDiscSlot && !stageEl.classList.contains('is-hscroll')) {
+          var overTopDisc = parseFloat(cd.documentElement.style.getPropertyValue('--dsh-over-top')) || 0;
+          if (overTopDisc < 0) cd.documentElement.style.setProperty('--dsh-over-top', '0px');
+        } else {
+          /* R13 §4.3 + 裁决 P2-8：停靠态顶栏隐藏，gutter 36（prepRise 28 + 8px 净空）；非停靠沿用 48。 */
+          var gutter = cd.documentElement.classList.contains('cz-top-docked') ? 36 : 48;
+          var overTop = parseFloat(cd.documentElement.style.getPropertyValue('--dsh-over-top')) || 0;
+          if (overTop > gutter) gutter = overTop;
+          stageEl.style.setProperty('margin-top', (-gutter) + 'px', 'important');
+          stageEl.style.setProperty('padding-top', gutter + 'px', 'important');
+        }
       }
     }
     var slot = cd.getElementById('pkPunchSlotWrap');
@@ -26607,15 +26662,29 @@ window.__CZ_CSS = [
       el.style.marginRight = '';
     });
     [].slice.call(col.querySelectorAll('.cz-astack, .cz-comp, .cz-brow, .cz-tcard')).forEach(clearSize);
+    /* 方案 D P0-3：feed 窄档下平板竖屏（744/834 等 canvas 宽 > 480）给 A 卡列限宽 460 居中，
+       避免 A 全宽时 D 随 panelW 膨胀成巨盘、龙爪盖死选歌按钮；440（<=480）保持全宽零变化。 */
+    var feedCapA = !!(dshPlanD() && cd.documentElement.clientWidth > 480);
     var heights = {};
     [].slice.call(col.querySelectorAll('.cz-mod')).forEach(function (n) {
       clearSize(n);
       n.style.width = '100%';
       n.style.maxWidth = '100%';
+      n.style.removeProperty('margin-left');
+      n.style.removeProperty('margin-right');
+      if (n.dataset && n.dataset.mod === 'A') { n.style.removeProperty('margin-top'); }
       var f = n.querySelector(':scope > iframe');
       if (f) { applyModuleState(f); }
       heights[n.dataset.mod || ''] = sizeFeedCard(n);
+      if (n.dataset && n.dataset.mod === 'A' && feedCapA) {
+        /* sizeFeedCard 会把 maxWidth 写回 100%，必须在它之后用 important 压住 */
+        n.style.setProperty('max-width', '460px', 'important');
+        n.style.setProperty('margin-left', 'auto', 'important');
+        n.style.setProperty('margin-right', 'auto', 'important');
+      }
     });
+    /* 方案 D：440 这类窄档 feed 保持 A 全宽，只加 margin-top 把盘顶/爪顶调进视口 */
+    try { applyPlanD(null); } catch (eD) {}
     mountSlot();
     syncSlotMode();
     /* MRD 3.2.5 票夹已删除：ticketBox() 返回 null，这里必须回落设计高。
@@ -26698,6 +26767,76 @@ window.__CZ_CSS = [
   }
   var FIT_READABLE_MIN = { A: 400, B: 360, S: 140, R: 360, Q: 360, T: 320, D: 320 };
   var FIT_COMFORT_MAX = { A: 520, B: 500, S: 168, R: 520, Q: 520, T: 514, D: 420 };
+  /* ── 方案 D-All（v05 用户拍板）：全组合（combo 1–7）A 卡舒适宽上限 + 沉顶等底 ──
+     - 宽档（>=NARROW）A 卡宽上限 420，矮屏（视口高 < 700，如 1133x650）400；
+     - 440 这类窄档 feed 保持 A 全宽，只加 margin-top 把盘顶/爪顶调进视口；
+     - 仅排除无 A 卡的组合（off/自定义）；D 仍是 0.80 × panelW 原公式（不写死）。 */
+  var DSH_A_MAX_W = 420;
+  var DSH_A_MAX_W_SHORT = 400;
+  var DSH_A_MAX_W_CAP_VH = 700;
+  function dshPlanD() {
+    var cd = canvasDoc();
+    if (!cd || !cd.documentElement) { return null; }
+    var c = String(state.combo);
+    if (c === 'off' || c === '0') { return null; }
+    var colP = comboEl();
+    if (colP && !colP.querySelector('.cz-mod[data-mod="A"]')) { return null; }
+    var vw = cd.documentElement.clientWidth || 0;
+    var vh = cd.documentElement.clientHeight || (cd.body ? cd.body.clientHeight : 0) || 0;
+    if (!(vw > 0)) { return null; }
+    var wide = vw >= NARROW;
+    return {
+      combo: c, wide: wide, vw: vw, vh: vh,
+      maxW: wide ? (vh < DSH_A_MAX_W_CAP_VH ? DSH_A_MAX_W_SHORT : DSH_A_MAX_W) : 0
+    };
+  }
+  /* 方案 D-All 行宽布局：含 A 的页 A 封顶（≤420/400）后，B/Q/R/T 吸掉余宽（零留白）；
+     仅 [A,S] 页：单页居中（combo1/2 现状），多页（combo3/4 第 1 页）子项 L 左对齐（余宽放 S 右，保首卡 x=80/256）。
+     无 A 的页走原 fillRowWidths。返回整数 widths + margins（Page 1 槽宽之和严格 == budget）。 */
+  function layoutRowCappedA(page, budget, planD, isMultiPage) {
+    var margins = page.map(function () { return [0, 0]; });
+    var iA = -1;
+    page.forEach(function (it, i) { if (fitKey(it.el) === 'A') { iA = i; } });
+    if (iA < 0) {
+      return { widths: fillRowWidths(page, budget), margins: margins };
+    }
+    var widths = growRowWidths(page, budget);
+    var ints = widths.map(function (w) { return Math.max(96, Math.floor(w)); });
+    var diff = Math.round(budget) - ints.reduce(function (a, b) { return a + b; }, 0);
+    if (diff < 0) {
+      for (var k = ints.length - 1; diff < 0 && k >= -ints.length * 4; k--) {
+        var j = ((k % ints.length) + ints.length) % ints.length;
+        if (j === iA) { continue; }
+        if (ints[j] > 96) { ints[j] -= 1; diff += 1; }
+      }
+      return { widths: ints, margins: margins };
+    }
+    if (diff > 0) {
+      var hasNonS = page.some(function (it, i) { return i !== iA && fitKey(it.el) !== 'S'; });
+      if (hasNonS) {
+        var base = page.reduce(function (a, it, i) { return a + (i === iA ? 0 : ints[i]); }, 0) || 1;
+        var left = diff;
+        page.forEach(function (it, i) {
+          if (i === iA) { return; }
+          var add = Math.round(diff * ints[i] / base);
+          ints[i] += add;
+          left -= add;
+        });
+        if (left !== 0) {
+          var bi = -1;
+          page.forEach(function (it, i) { if (i !== iA && (bi < 0 || ints[i] > ints[bi])) { bi = i; } });
+          if (bi >= 0) { ints[bi] += left; }
+        }
+      } else if (isMultiPage) {
+        /* 子项 L：左对齐，余宽放最后一个兄弟（S）右侧 —— 首卡 x 不动 */
+        margins[page.length - 1] = [0, diff];
+      } else {
+        margins[0][0] = Math.floor(diff / 2);
+        margins[page.length - 1][1] = diff - Math.floor(diff / 2);
+      }
+    }
+    return { widths: ints, margins: margins };
+  }
   function fitReadable(it) {
     var k = fitKey(it.el);
     return FIT_READABLE_MIN[k] || fitMin(it.el);
@@ -26796,16 +26935,51 @@ window.__CZ_CSS = [
       it.max = fitComfort(it);
       return it;
     });
+    var planD = dshPlanD();
+    if (planD && planD.wide) {
+      items.forEach(function (it) {
+        if (fitKey(it.el) !== 'A') { return; }
+        it.max = Math.max(it.min, Math.min(it.max, planD.maxW));
+      });
+    }
     var minSum = items.reduce(function (a, it) { return a + it.min; }, 0) + gap * (items.length - 1);
     col.style.flexWrap = 'nowrap';
     col.style.alignContent = '';
     if (minSum <= avail + 1) {
       var contentW = avail - gap * (items.length - 1);
-      var widths = fillRowWidths(items, contentW);
-      applyFitWidths(kids, widths);
+      var widths;
+      var marginsRow = null;
+      if (planD && planD.wide && items.length === 2) {
+        /* 方案 D：不再把行拉满去顶破 A 卡上限。兄弟卡先长（不超自身 comfort max），
+           A 再长到上限，剩余宽度作居中留白（由左右 margin 吸收）。 */
+        var ws = items.map(function (it) { return it.min; });
+        var order = items.map(function (it, i) { return { i: i, a: fitKey(it.el) === 'A' ? 1 : 0 }; })
+          .sort(function (x, y) { return x.a - y.a; });
+        order.forEach(function (o) {
+          var usedNow = ws.reduce(function (a, b) { return a + b; }, 0);
+          var room = Math.max(0, contentW - usedNow);
+          ws[o.i] += Math.min(Math.max(0, items[o.i].max - ws[o.i]), room);
+        });
+        widths = ws.map(function (w) { return Math.max(96, Math.floor(w)); });
+        var usedInt = widths.reduce(function (a, b) { return a + b; }, 0);
+        var spare = Math.max(0, Math.round(contentW) - usedInt);
+        marginsRow = items.map(function () { return [0, 0]; });
+        marginsRow[0][0] = Math.floor(spare / 2);
+        marginsRow[marginsRow.length - 1][1] = spare - Math.floor(spare / 2);
+      } else if (planD && planD.wide && items.some(function (it) { return fitKey(it.el) === 'A'; })) {
+        /* D-All 单页（>=3 卡且含 A）：A 封顶，余宽给 B/Q/R/T（零留白） */
+        var rowCapped = layoutRowCappedA(items, contentW, planD, false);
+        widths = rowCapped.widths;
+        marginsRow = rowCapped.margins;
+      } else {
+        widths = fillRowWidths(items, contentW);
+      }
+      applyFitWidths(kids, widths, marginsRow);
       col.dataset.czPageCount = '1';
       col.dataset.czPageStep = String(avail);
-      return { wrapped: false, overflowX: false, rowH: ticketH, rows: 1, pages: 1, contentW: widths.reduce(function (a, b) { return a + b; }, 0) + gap * (items.length - 1) };
+      var rowW = widths.reduce(function (a, b) { return a + b; }, 0) + gap * (items.length - 1);
+      if (marginsRow) { rowW += marginsRow.reduce(function (a, m) { return a + m[0] + m[1]; }, 0); }
+      return { wrapped: false, overflowX: false, rowH: ticketH, rows: 1, pages: 1, contentW: rowW };
     }
     var pages = planWidePages(items, avail, gap);
     var flatWidths = [];
@@ -26820,10 +26994,18 @@ window.__CZ_CSS = [
         return;
       }
       var budget = avail - gap * (page.length - 1);
-      fillRowWidths(page, budget).forEach(function (px) {
-        flatWidths.push(px);
-        margins.push([0, 0]);
-      });
+      if (planD && planD.wide) {
+        var pageRes = layoutRowCappedA(page, budget, planD, true);
+        pageRes.widths.forEach(function (px, i) {
+          flatWidths.push(px);
+          margins.push(pageRes.margins[i]);
+        });
+      } else {
+        fillRowWidths(page, budget).forEach(function (px) {
+          flatWidths.push(px);
+          margins.push([0, 0]);
+        });
+      }
     });
     applyFitWidths(kids, flatWidths, margins);
     col.dataset.czPageCount = String(pages.length);
@@ -26978,6 +27160,42 @@ window.__CZ_CSS = [
     return Math.max(420, Math.floor(hostH - cardTop - bottomGap - dotsH));
   }
 
+  /* 方案 D 第二部分：A 卡「沉顶等底」。仅 combo=1/2 生效。
+     宽档：A 卡 margin-top=ΔH、高=H−ΔH（底边与兄弟卡齐平），ΔH 按 D=0.8×panelW 反推盘顶落点；
+     feed 档：A 保持全宽自然高，只加 margin-top 把盘顶/爪顶调进视口。 */
+  function applyPlanD(H) {
+    var cd = canvasDoc();
+    if (!cd) { return null; }
+    var col = comboEl();
+    var astack = col ? col.querySelector(':scope > .cz-astack') : null;
+    var dash = astack ? astack.querySelector(':scope > .cz-mod[data-mod="A"]') : null;
+    if (!dash) { return null; }
+    dash.style.removeProperty('margin-top');
+    cd.documentElement.style.removeProperty('--dsh-a-drop');
+    var plan = dshPlanD();
+    if (!plan) { return null; }
+    var modW = astack.getBoundingClientRect().width || dash.getBoundingClientRect().width || 0;
+    if (!(modW > 100)) { return null; }
+    var panelW = Math.max(0, modW - 26);   /* A 卡外壳左右边距 13px×2 */
+    var D = 0.8 * panelW;                   /* 保持 D = 0.80 × panelW 原公式，不写死 */
+    var seam = 13;
+    var yTarget = plan.wide ? (plan.vh < DSH_A_MAX_W_CAP_VH ? 9.4 : 17.4) : 19.4;
+    var targetTop = Math.round(0.5 * D - seam + yTarget);
+    var baseTop = Math.round(dash.getBoundingClientRect().top);
+    var drop = Math.max(0, targetTop - baseTop);
+    var aH = null;
+    if (plan.wide && H > 0) {
+      var minH = 360;
+      if (H - drop < minH) { drop = Math.max(0, H - minH); }
+      aH = Math.round(H - drop);
+      dash.style.setProperty('height', aH + 'px', 'important');
+      dash.style.setProperty('max-height', aH + 'px', 'important');
+    }
+    dash.style.setProperty('margin-top', Math.round(drop) + 'px', 'important');
+    cd.documentElement.style.setProperty('--dsh-a-drop', Math.round(drop) + 'px');
+    return { modW: Math.round(modW), panelW: Math.round(panelW), D: +D.toFixed(1), baseTop: baseTop, drop: Math.round(drop), aH: aH, feed: !plan.wide };
+  }
+
   function applyComboSizes() {
     var cd = canvasDoc();
     var col = comboEl();
@@ -27043,6 +27261,8 @@ window.__CZ_CSS = [
       }
       if (astack) { lockCol(astack, H); }
     }
+    /* 方案 D：2 卡组合 A 卡沉顶等底（宽档减高，底边仍与兄弟卡齐平） */
+    try { applyPlanD(Math.round(H)); } catch (eD) {}
     var split3 = null;
     [].slice.call(col.querySelectorAll(':scope > .cz-tcard')).forEach(function (tcard) {
       /* 原生时间轴单卡：整卡锁到 H；刻度轨按锁定后的真实高度重排块位置。 */
@@ -27185,7 +27405,7 @@ window.__CZ_CSS = [
         step: 0, title: '先选今天练的曲目',
         body: '点开曲目册挑一首，速度和练习要求会自动带出来。',
         cta: '去选科目 →',
-        targets: ['#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap'],
+        targets: ['#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap', '.cz-mod.has-disc-slot[data-mod="A"]'],
         act: function () {
           if (typeof win.openFolio === 'function') { win.openFolio(); return; }
           var b = doc.getElementById('pkExposedHint');
@@ -27196,10 +27416,16 @@ window.__CZ_CSS = [
         step: 1, title: '挑一下这次练哪一段',
         body: '点曲目册里的段落标签，或者自己写一句这次要练的内容。',
         cta: '去选练习段落 →',
-        targets: ['#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap'],
+        targets: ['#pkExposedHint', '#czTicketStage', '#pkPunchSlotWrap', '.cz-mod.has-disc-slot[data-mod="A"]'],
         act: function () {
           var hint = doc.getElementById('pkExposedHint');
-          if (hint) { hint.click(); }
+          var vis = false;
+          if (hint) {
+            var r = hint.getBoundingClientRect();
+            vis = !hint.hidden && r.width >= 1 && r.height >= 1;
+          }
+          if (vis) { hint.click(); return; }
+          if (typeof win.openFolio === 'function') { win.openFolio(); return; }
         }
       }
     };
@@ -28591,7 +28817,8 @@ window.__CZ_CSS = [
       d.documentElement.classList.add('cz-qcard');
     }
     var cdFeed = canvasDoc();
-    var land = state.combo === '2' && f.dataset.mod === 'A' && !feed && f.id !== 'czPopFrame';
+    /* 方案 D-All v05：全部含 A 组合（combo 1–7）的 A 卡统一走 cz-land 紧凑旋钮（104px），确保低至 460px 的 A 卡不压字。 */
+    var land = !!dshPlanD() && f.dataset.mod === 'A' && !feed && f.id !== 'czPopFrame';
     d.documentElement.classList.toggle('cz-land', land);
     /* T 卡里的时长段：去掉 D 卡自己的圆角和描边，外壳只留一道。模板本身不改。 */
     var inT = !!(wrap && wrap.parentElement && wrap.parentElement.classList.contains('cz-tcard'));
