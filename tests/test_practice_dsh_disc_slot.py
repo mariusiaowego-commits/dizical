@@ -24,7 +24,7 @@ def test_disc_layer_is_linked_from_a_card_only():
 
 
 def test_version_bumped_and_host_geometry_untouched():
-    assert "var DSH_VERSION = 'v3.75';" in DSH
+    assert "var DSH_VERSION = 'v3.76';" in DSH
     assert "html.cz-top-docked body { padding: 36px 0 0 !important; }" in DSH
     assert "--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);" in DSH
 
@@ -297,3 +297,34 @@ def test_bpm_moved_into_static_bar_and_rim_stroke_tokens():
     # evaluateAudit 新分支
     assert "bpmBtnEl.closest('.dsh-static-bar')" in DSH
     assert "A1-4 fail: bpm outside static bar" in DSH
+
+
+def test_paw_clip_follows_rounded_rim_arc():
+    # EGM 方案 B：动态圆角-aware clip-path（枚举 DOM 实测半径成对读取 + 金框厚度 + 短斜收口 + fallback）
+    src = JS
+    assert "function parseRadiusPair(str)" in src
+    assert "borderTopLeftRadius" in src and "borderTopRightRadius" in src
+    assert "getPropertyValue('--hall-stroke')" in src
+    assert "getPropertyValue('--paw-clip-x')" in src
+    assert "function buildPawClipPath(r, bottomY, W, H)" in src
+    assert "var Y_CUT = -6;" in src
+    assert "var seal = Math.max(qx, s + 6);" in src
+    assert "return 'polygon(' + out.join(',') + ')'" in src
+    assert "applyPawClip()" in src
+    # 内弧半径 (rx - s, ry - s)，左右镜像
+    assert "var riRx = Math.max(0, rxR - s), riRy = Math.max(0, ryR - s);" in src
+    assert "var riLx = Math.max(0, rxL - s), riLy = Math.max(0, ryL - s);" in src
+    # front 底到 H / back 底到咬合线 seam；圆角 token 拿不到时移除 inline 回落 CSS inset
+    assert "var pFront = buildPawClipPath(r, H, W, H);" in src
+    assert "var pBack = buildPawClipPath(r, metrics.seam, W, H);" in src
+    assert "pawBack.style.removeProperty('clip-path');" in src
+    assert "pawFront.style.removeProperty('clip-path');" in src
+    # 皮肤/圆角切换观察 data-skin / style，重算不残留旧路径
+    assert "function watchPawSkin()" in src
+    assert "'data-skin'" in src and "applyPawClip();" in src
+    # CSS inset fallback 必须还在
+    assert "clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) 0px var(--paw-clip-x));" in CSS
+    assert "clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) calc(100% - var(--hall-seam)) var(--paw-clip-x));" in CSS
+    # 不改刚体解算 / 资产 / 锚点
+    assert "var pivot = { x: flip ? modW : 0, y: seam + Math.round(d * 0.12) };" in src
+    assert "root: { x: 0.100, y: 0.790 }" in src

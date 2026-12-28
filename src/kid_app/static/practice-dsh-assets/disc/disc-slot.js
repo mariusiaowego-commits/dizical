@@ -430,6 +430,125 @@
     if (!isFinite(y) || y < 0) y = 12;
     return y;
   }
+  /* EGM 方案 B：龙爪裁切跟随金框圆角内弧。
+     从宿主实测四角 border-radius（水平/垂直成对；plop 是非对称椭圆圆角），按金框厚度 --hall-stroke
+     取内弧 (rx-s, ry-s)，竖边在 y=ry 处接回，沿内弧向上到顶边内侧 y=s，再用 --paw-clip-x 的短斜 45° 收口
+     到 y=-6 去掉外角悬空残片。front 底到 H、back 底到咬合线 seam；左右镜像。
+     CSS 的 inset 规则保留作 fallback（inline clip-path 拿不到圆角 token 时移除，回落 CSS）。 */
+  function parseRadiusPair(str) {
+    var parts = String(str || '').trim().split(/\s+/);
+    var rx = parseFloat(parts[0]);
+    var ry = parts.length > 1 ? parseFloat(parts[1]) : rx;
+    if (!isFinite(rx) || rx < 0) rx = 0;
+    if (!isFinite(ry) || ry < 0) ry = rx;
+    return { x: rx, y: ry };
+  }
+  function pawRadii() {
+    var cs = null;
+    try { cs = getComputedStyle(host); } catch (e) { return null; }
+    if (!cs) return null;
+    var tl = parseRadiusPair(cs.borderTopLeftRadius);
+    var tr = parseRadiusPair(cs.borderTopRightRadius);
+    if (!(tl.x > 0 || tl.y > 0 || tr.x > 0 || tr.y > 0)) return null;
+    var rootCs = null;
+    try { rootCs = getComputedStyle(root); } catch (e2) {}
+    var sRaw = rootCs ? parseFloat(rootCs.getPropertyValue('--hall-stroke')) : NaN;
+    var s = isFinite(sRaw) && sRaw > 0 ? sRaw : 2;
+    var qRaw = rootCs ? parseFloat(rootCs.getPropertyValue('--paw-clip-x')) : NaN;
+    var qx = isFinite(qRaw) && qRaw > 0 ? qRaw : 8;
+    return { tl: tl, tr: tr, s: s, qx: qx };
+  }
+  function buildPawClipPath(r, bottomY, W, H) {
+    if (!r || !(W > 20) || !(H > 20)) return '';
+    var s = r.s, qx = r.qx;
+    var Y_CUT = -6;
+    if (!(bottomY > s + 1)) return '';
+    var rxL = Math.min(r.tl.x, W / 2), ryL = Math.min(r.tl.y, H / 2);
+    var rxR = Math.min(r.tr.x, W / 2), ryR = Math.min(r.tr.y, H / 2);
+    var M = 520;
+    /* 45° 收口：从内弧起点 (rx, s) 斜到 (rx - seal, -6)，seal = max(--paw-clip-x, s+6)（标准 r=24,s=2 → 8px） */
+    var seal = Math.max(qx, s + 6);
+    var pts = [];
+    function push(x, y) { pts.push([x, y]); }
+    /* 右顶角：竖直边 x=W-s，在 y=ryR 处接入内弧 */
+    var cxR = W - rxR;
+    var riRx = Math.max(0, rxR - s), riRy = Math.max(0, ryR - s);
+    var dxR = Math.min(seal, Math.max(0, rxR - s));
+    var tEndR = Math.PI / 2;
+    if (bottomY < ryR && riRy > 0) {
+      var cR = (ryR - bottomY) / riRy;
+      if (cR < -1) cR = -1; if (cR > 1) cR = 1;
+      tEndR = Math.acos(cR);
+    }
+    push(s, -M);
+    push(W - s, -M);
+    push(W - s, Y_CUT);
+    push(cxR + dxR, Y_CUT);
+    var N = 12;
+    for (var i = 0; i <= N; i++) {
+      var t = tEndR * i / N;
+      push(cxR + riRx * Math.sin(t), ryR - riRy * Math.cos(t));
+    }
+    var endYR = bottomY < ryR ? Math.max(bottomY, ryR - riRy * Math.cos(tEndR)) : ryR;
+    if (endYR < bottomY) push(W - s, bottomY);
+    /* 底边（back=seam，front=H） */
+    push(s, bottomY);
+    /* 左顶角（反向：从底边向上沿内弧到 y=s，再斜向收口到 y=-6） */
+    var cxL = rxL;
+    var riLx = Math.max(0, rxL - s), riLy = Math.max(0, ryL - s);
+    var dxL = Math.min(seal, Math.max(0, rxL - s));
+    var tStartL = Math.PI / 2;
+    if (bottomY < ryL && riLy > 0) {
+      var cL = (ryL - bottomY) / riLy;
+      if (cL < -1) cL = -1; if (cL > 1) cL = 1;
+      tStartL = Math.acos(cL);
+    }
+    var startYL = bottomY < ryL ? Math.max(bottomY, ryL - riLy * Math.cos(tStartL)) : ryL;
+    if (startYL < bottomY) push(s, startYL);
+    for (var j = 0; j <= N; j++) {
+      var tL = tStartL * (1 - j / N);
+      push(cxL - riLx * Math.sin(tL), ryL - riLy * Math.cos(tL));
+    }
+    push(cxL - dxL, Y_CUT);
+    push(s, Y_CUT);
+    var out = [];
+    for (var k = 0; k < pts.length; k++) {
+      out.push(pts[k][0].toFixed(2) + 'px ' + pts[k][1].toFixed(2) + 'px');
+    }
+    return 'polygon(' + out.join(',') + ')';
+  }
+  var pawClipKey = '';
+  function applyPawClip(force) {
+    if (!pawBack || !pawFront) return;
+    var W = 0, H = 0;
+    try { W = host.clientWidth || 0; H = host.clientHeight || 0; } catch (e) {}
+    if (!(W > 20)) W = metrics.w || 0;
+    if (!(H > 20)) { try { H = Math.round(host.getBoundingClientRect().height) || 0; } catch (e2) {} }
+    var r = pawRadii();
+    var key = r ? [W, H, r.s, r.qx, r.tl.x, r.tl.y, r.tr.x, r.tr.y, metrics.seam.toFixed(2)].join(',') : 'fallback';
+    if (!force && key === pawClipKey) return;
+    pawClipKey = key;
+    if (!r) {
+      pawBack.style.removeProperty('clip-path');
+      pawFront.style.removeProperty('clip-path');
+      return;
+    }
+    var pFront = buildPawClipPath(r, H, W, H);
+    var pBack = buildPawClipPath(r, metrics.seam, W, H);
+    if (pFront) pawFront.style.setProperty('clip-path', pFront);
+    else pawFront.style.removeProperty('clip-path');
+    if (pBack) pawBack.style.setProperty('clip-path', pBack);
+    else pawBack.style.removeProperty('clip-path');
+  }
+  /* 皮肤/圆角切换（data-skin / --cz-card-radius 变更）时重算爪裁切，不残留旧路径 */
+  function watchPawSkin() {
+    if (!window.MutationObserver) return;
+    try {
+      var moSkin = new MutationObserver(function () { applyPawClip(); });
+      if (doc.documentElement) moSkin.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-skin', 'class', 'style'] });
+      if (host && host !== doc.documentElement) moSkin.observe(host, { attributes: true, attributeFilter: ['style', 'class', 'data-skin'] });
+    } catch (e) {}
+  }
   function setVars() {
     root.style.setProperty('--d', metrics.d.toFixed(2) + 'px');
     root.style.setProperty('--hall-seam', metrics.seam.toFixed(2) + 'px');
@@ -517,6 +636,7 @@
     metrics.seam = panelTopLine(hr, scale);
     metrics.w = localW;
     setVars();
+    applyPawClip();
     if (insertTl || ejectTl) applyClaws();
     else if (mode === 'run' || mode === 'pause') lockY(runY());
     else lockY(prepY());
@@ -948,6 +1068,7 @@
   }
 
   measure();
+  watchPawSkin();
   if (inserted && mode === 'run') {
     spinStart(reduced ? 0.01 : 0.2);
     startSparks();
