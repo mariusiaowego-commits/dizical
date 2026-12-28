@@ -13570,8 +13570,38 @@ window.addEventListener('message', function (ev) {
 
     var leftCenterDiff = Math.abs((leftInk.left + leftInk.width / 2) - (cLRect.left + cLRect.width / 2));
     var rightCenterDiff = Math.abs((rightInk.left + rightInk.width / 2) - (cRRect.left + cRRect.width / 2));
-    if (leftCenterDiff > 3.0) fails.push('A1-4 fail: left text center diff got ' + leftCenterDiff.toFixed(1) + 'px (> 3px)');
-    if (rightCenterDiff > 3.0) fails.push('A1-4 fail: right text center diff got ' + rightCenterDiff.toFixed(1) + 'px (> 3px)');
+    var bpmInBar = !!(bpmBtnEl && bpmBtnEl.closest && bpmBtnEl.closest('.dsh-static-bar'));
+    if (!bpmInBar) {
+      if (rightCenterDiff > 3.0) fails.push('A1-4 fail: right text center diff got ' + rightCenterDiff.toFixed(1) + 'px (> 3px)');
+    } else {
+      /* BPM 搬进顶部静态条：改断言「在条内 / 与 subject·swap 间隙 >= 8px / 宽 <= 58px / 热区 >= 44px」 */
+      var barEl = bpmBtnEl.closest('.dsh-static-bar');
+      var barRect = barEl.getBoundingClientRect();
+      var subjEl = barEl.querySelector('#dshSubjectBtn');
+      var swapEl = barEl.querySelector('#dshSwapBtn');
+      if (!(bRectAudit.left >= barRect.left - 0.5 && bRectAudit.right <= barRect.right + 0.5)) {
+        fails.push('A1-4 fail: bpm outside static bar');
+      }
+      if (subjEl) {
+        var subjGap = bRectAudit.left - subjEl.getBoundingClientRect().right;
+        if (subjGap < 8.0) fails.push('A1-4 fail: subject-bpm gap got ' + subjGap.toFixed(1) + 'px (< 8px)');
+      }
+      if (swapEl) {
+        var swapGap = swapEl.getBoundingClientRect().left - bRectAudit.right;
+        if (swapGap < 8.0) fails.push('A1-4 fail: bpm-swap gap got ' + swapGap.toFixed(1) + 'px (< 8px)');
+      }
+      if (bRectAudit.width > 58.5) fails.push('A1-4 fail: bpm width got ' + bRectAudit.width.toFixed(1) + 'px (> 58px)');
+      var bpmHitH = bRectAudit.height;
+      try {
+        var bpmAfter = getComputedStyle(bpmBtnEl, '::after');
+        if (bpmAfter && bpmAfter.content !== 'none') {
+          var aTop = parseFloat(bpmAfter.top), aBot = parseFloat(bpmAfter.bottom);
+          if (isFinite(aTop) && aTop < 0) bpmHitH += -aTop;
+          if (isFinite(aBot) && aBot < 0) bpmHitH += -aBot;
+        }
+      } catch (eBpmAfter) {}
+      if (bpmHitH < 44.0) fails.push('A1-4 fail: bpm hit height got ' + bpmHitH.toFixed(1) + 'px (< 44px)');
+    }
 
     var leftInkMargin = leftInk.left - pRect.left;
     var rightInkMargin = pRect.right - rightInk.right;
@@ -13582,7 +13612,7 @@ window.addEventListener('message', function (ev) {
     var noRightCellOverflow = (rightInk.left >= cRRect.left - 0.5) && (rightInk.right <= cRRect.right + 0.5);
     var noRightBtnOverflow = (rightInk.left >= bRectAudit.left - 0.5) && (rightInk.right <= bRectAudit.right + 0.5);
     if (!noLeftCellOverflow) fails.push('A1-3 fail: left ink overflows c-left cell');
-    if (!noRightCellOverflow) fails.push('A1-3 fail: right ink overflows c-right cell');
+    if (!bpmInBar && !noRightCellOverflow) fails.push('A1-3 fail: right ink overflows c-right cell');
     if (!noRightBtnOverflow) fails.push('A1-3 fail: right ink overflows button box');
 
     // D1-4 断言：收音逐点驱动，base 在下面，由底部行向上
@@ -14341,7 +14371,7 @@ window.addEventListener('message', function (ev) {
         noLeftOverflow: noLeftCellOverflow,
         noRightOverflow: noRightCellOverflow,
         noRightBtnOverflow: noRightBtnOverflow,
-        ok: leftCenterDiff <= 3.0 && rightCenterDiff <= 3.0 && leftInkMargin >= 16.0 && rightInkMargin >= 16.0 && noLeftCellOverflow && noRightCellOverflow && noRightBtnOverflow
+        ok: leftCenterDiff <= 3.0 && (bpmInBar ? true : rightCenterDiff <= 3.0) && leftInkMargin >= 16.0 && rightInkMargin >= 16.0 && noLeftCellOverflow && (bpmInBar ? true : noRightCellOverflow) && noRightBtnOverflow
       },
       assertion_A1_3_dotAngularMatch: {
         dotStartDeg: dot0Deg,

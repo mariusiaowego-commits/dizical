@@ -63,7 +63,11 @@ def test_disc_contract_tokens():
 
 def test_paw_clip_restored_and_root_anchor_matches_demo():
     # CSS：左右沿金框内缘竖直切平；顶边按盘径放开（-0.70·D）；后爪底边不超咬合线；前爪显式声明
-    assert "--paw-clip-x: var(--hall-rim);" in CSS
+    assert "--hall-stroke: 2px;" in CSS
+    assert "--hall-rim: var(--hall-stroke);" in CSS
+    assert "--paw-clip-x: 8px;" in CSS
+    assert "--paw-clip-x: var(--hall-rim);" not in CSS
+    assert "padding: var(--hall-stroke);" in CSS
     top = "clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) 0px var(--paw-clip-x));"
     assert top in CSS
     assert "clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) calc(100% - var(--hall-seam)) var(--paw-clip-x));" in CSS
@@ -258,3 +262,30 @@ def test_plan_d_v04_fixes():
     assert "var G = Math.min(need, stageRoom);" in JS
     # feed 窄档限宽 460 仍只对 >480 生效
     assert "cd.documentElement.clientWidth > 480" in DSH
+
+
+def test_bpm_moved_into_static_bar_and_rim_stroke_tokens():
+    # 金框 2px：token 拆分 + 三条 clip-path 公式不动 + 渐变/filter 不改
+    assert "--hall-stroke: 2px;" in CSS
+    assert "--hall-rim: var(--hall-stroke);" in CSS
+    assert "--paw-clip-x: 8px;" in CSS
+    assert "padding: var(--hall-stroke);" in CSS
+    assert "#C9923A 0%, #E8C56A 14%, #D4A24E 34%, #B4843A 56%, #8A5E2C 78%, #5A3E1E 100%" in CSS
+    assert 'brightness(0.55) saturate(0.75)' in CSS
+    assert "box-shadow" not in CSS.split(".dsh-gold-rim {")[1].split("}")[0]
+    # buildStaticBar 把现有 #bpmToggleBtn 直接搬进静态条（insertBefore swap，不克隆）
+    assert "var bpmBtn = document.getElementById('bpmToggleBtn');" in JS
+    assert "bar.insertBefore(bpmBtn, swap)" in JS
+    assert "cloneNode" not in JS.split("var bpmBtn = document.getElementById('bpmToggleBtn');")[1][:260]
+    # CSS 规则 + #bpmRead 覆盖规则必须 (1,2,0) 特异性压住宿主 html.cz-feed/#bpmRead
+    assert ".dsh-static-bar .metro-sound-toggle {" in CSS
+    assert "margin-left: auto;" in CSS
+    assert "min-height: 28px;" in CSS and "max-height: 30px;" in CSS
+    assert ".dsh-static-bar .metro-sound-toggle::before { content: none; }" in CSS
+    assert ".dsh-static-bar .metro-sound-toggle::after { inset: -8px 0; }" in CSS
+    assert ".dsh-static-bar .metro-sound-toggle #bpmRead { font-size: 12.5px !important; }" in CSS
+    assert ".dsh-static-bar #bpmRead" not in CSS
+    assert ".dsh-static-bar .dsh-swap-btn { margin-left: 0; }" in CSS
+    # evaluateAudit 新分支
+    assert "bpmBtnEl.closest('.dsh-static-bar')" in DSH
+    assert "A1-4 fail: bpm outside static bar" in DSH

@@ -338,6 +338,11 @@
       if (mode === 'run' || mode === 'pause') return;
       openFolioEntry();
     });
+    /* BPM 从 .panel-foot .c-right 搬入静态条：#dshSubjectBtn 与 #dshSwapBtn 之间（原节点直接搬，不克隆） */
+    var bpmBtn = document.getElementById('bpmToggleBtn');
+    if (bpmBtn && !bar.contains(bpmBtn)) {
+      if (swap) bar.insertBefore(bpmBtn, swap); else bar.appendChild(bpmBtn);
+    }
     return bar;
   }
   var staticBar = buildStaticBar();
