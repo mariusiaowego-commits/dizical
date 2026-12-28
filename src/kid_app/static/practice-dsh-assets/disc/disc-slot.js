@@ -492,7 +492,6 @@
     var endYR = bottomY < ryR ? Math.max(bottomY, ryR - riRy * Math.cos(tEndR)) : ryR;
     if (endYR < bottomY) push(W - s, bottomY);
     /* 底边（back=seam，front=H） */
-    push(s, bottomY);
     /* 左顶角（反向：从底边向上沿内弧到 y=s，再斜向收口到 y=-6） */
     var cxL = rxL;
     var riLx = Math.max(0, rxL - s), riLy = Math.max(0, ryL - s);
@@ -504,7 +503,9 @@
       tStartL = Math.acos(cL);
     }
     var startYL = bottomY < ryL ? Math.max(bottomY, ryL - riLy * Math.cos(tStartL)) : ryL;
-    if (startYL < bottomY) push(s, startYL);
+    /* 仅当左竖边存在（bottomY > ryL）时才补左底角 (s, bottomY)；
+       back 的 seam < ry 时底边直接水平连到左弧交点，不折返 x=s；左弧 j=0 自然落位，不额外 push 避免重复顶点。 */
+    if (startYL < bottomY) push(s, bottomY);
     for (var j = 0; j <= N; j++) {
       var tL = tStartL * (1 - j / N);
       push(cxL - riLx * Math.sin(tL), ryL - riLy * Math.cos(tL));

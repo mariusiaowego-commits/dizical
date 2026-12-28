@@ -317,6 +317,10 @@ def test_paw_clip_follows_rounded_rim_arc():
     # front 底到 H / back 底到咬合线 seam；圆角 token 拿不到时移除 inline 回落 CSS inset
     assert "var pFront = buildPawClipPath(r, H, W, H);" in src
     assert "var pBack = buildPawClipPath(r, metrics.seam, W, H);" in src
+    # back bottomY=seam<ry 时不得折返到 x=s；只当左竖边存在时补左底角；不重复 push 弧起点
+    assert "if (startYL < bottomY) push(s, bottomY);" in src
+    assert "push(s, startYL)" not in src
+    assert "/* 底边（back=seam，front=H） */\n    push(s, bottomY);" not in src
     assert "pawBack.style.removeProperty('clip-path');" in src
     assert "pawFront.style.removeProperty('clip-path');" in src
     # 皮肤/圆角切换观察 data-skin / style，重算不残留旧路径
