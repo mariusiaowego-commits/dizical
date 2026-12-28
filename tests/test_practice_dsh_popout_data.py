@@ -30,4 +30,4 @@ def test_apply_day_pushes_popout_frame_outside_canvas():
 
 def test_version_is_v373():
     src = _html()
-    assert "var DSH_VERSION = 'v3.74';" in src
+    assert "var DSH_VERSION = 'v3.75';" in src

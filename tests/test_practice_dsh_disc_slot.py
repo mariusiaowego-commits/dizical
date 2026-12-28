@@ -24,7 +24,7 @@ def test_disc_layer_is_linked_from_a_card_only():
 
 
 def test_version_bumped_and_host_geometry_untouched():
-    assert "var DSH_VERSION = 'v3.74';" in DSH
+    assert "var DSH_VERSION = 'v3.75';" in DSH
     assert "html.cz-top-docked body { padding: 36px 0 0 !important; }" in DSH
     assert "--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);" in DSH
 
@@ -62,11 +62,11 @@ def test_disc_contract_tokens():
 
 
 def test_paw_clip_restored_and_root_anchor_matches_demo():
-    # CSS：左右沿金框内缘竖直切平；顶边按盘径放开（-0.70·D）；后爪底边不超咬合线；前爪显式声明
+    # CSS：左右沿金框内缘竖直切平（与金框厚度联动）；顶边按盘径放开（-0.70·D）；后爪底边不超咬合线；前爪显式声明
     assert "--hall-stroke: 2px;" in CSS
     assert "--hall-rim: var(--hall-stroke);" in CSS
-    assert "--paw-clip-x: 8px;" in CSS
-    assert "--paw-clip-x: var(--hall-rim);" not in CSS
+    assert "--paw-clip-x: var(--hall-rim);" in CSS
+    assert "--paw-clip-x: 8px;" not in CSS
     assert "padding: var(--hall-stroke);" in CSS
     top = "clip-path: inset(calc(var(--d) * -0.70) var(--paw-clip-x) 0px var(--paw-clip-x));"
     assert top in CSS
@@ -265,10 +265,10 @@ def test_plan_d_v04_fixes():
 
 
 def test_bpm_moved_into_static_bar_and_rim_stroke_tokens():
-    # 金框 2px：token 拆分 + 三条 clip-path 公式不动 + 渐变/filter 不改
+    # 金框 2px：token 拆分 + 爪根裁切跟随金框厚度 + 三条 clip-path 公式不动 + 渐变/filter 不改
     assert "--hall-stroke: 2px;" in CSS
     assert "--hall-rim: var(--hall-stroke);" in CSS
-    assert "--paw-clip-x: 8px;" in CSS
+    assert "--paw-clip-x: var(--hall-rim);" in CSS
     assert "padding: var(--hall-stroke);" in CSS
     assert "#C9923A 0%, #E8C56A 14%, #D4A24E 34%, #B4843A 56%, #8A5E2C 78%, #5A3E1E 100%" in CSS
     assert 'brightness(0.55) saturate(0.75)' in CSS
