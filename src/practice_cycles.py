@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+from contextlib import closing
 import datetime as dt
 import json
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -45,25 +46,33 @@ def _normalize_row(row: Dict[str, Any]) -> Dict[str, Any]:
     return row
 
 
-def _exec(conn, is_mysql: bool, sql: str, params: Sequence[Any] = ()):
-    cur = conn.cursor()
-    if is_mysql:
-        cur.execute(sql.replace("?", "%s"), params)
-    else:
-        cur.execute(sql, params)
-    return cur
+def _exec_write(
+    conn, is_mysql: bool, sql: str, params: Sequence[Any] = ()
+) -> Tuple[int, Optional[int]]:
+    with closing(conn.cursor()) as cur:
+        if is_mysql:
+            cur.execute(sql.replace("?", "%s"), params)
+        else:
+            cur.execute(sql, params)
+        rowcount = int(cur.rowcount or 0)
+        lastrowid = getattr(cur, "lastrowid", None)
+        return rowcount, (int(lastrowid) if lastrowid is not None else None)
 
 
 def _query_dicts(conn, is_mysql: bool, sql: str, params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
-    cur = _exec(conn, is_mysql, sql, params)
-    rows = cur.fetchall()
-    if not rows:
-        return []
-    first = rows[0]
-    if isinstance(first, dict):
-        return [_normalize_row(dict(r)) for r in rows]
-    cols = [d[0] for d in cur.description]
-    return [_normalize_row(dict(zip(cols, r))) for r in rows]
+    with closing(conn.cursor()) as cur:
+        if is_mysql:
+            cur.execute(sql.replace("?", "%s"), params)
+        else:
+            cur.execute(sql, params)
+        rows = cur.fetchall()
+        if not rows:
+            return []
+        first = rows[0]
+        if isinstance(first, dict):
+            return [_normalize_row(dict(r)) for r in rows]
+        cols = [d[0] for d in cur.description]
+        return [_normalize_row(dict(zip(cols, r))) for r in rows]
 
 
 def _query_one(conn, is_mysql: bool, sql: str, params: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
@@ -93,10 +102,37 @@ def _cycle_sort_key(cycle: Dict[str, Any]) -> Tuple[float, str, int]:
     return (order_val, date_val, int(cycle.get("id") or 0))
 
 
+_ENSURED_MYSQL_TARGETS: set = set()
+
+
+def reset_ensure_cache() -> None:
+    """清空 MySQL 建表缓存（主要用于测试或切库）。"""
+    _ENSURED_MYSQL_TARGETS.clear()
+
+
+def _ensure_tables_if_needed(conn, is_mysql: bool = False) -> None:
+    """仅在必要时建表：MySQL 按 (host, port, db) 缓存，避免热路径重复 DDL 与隐式提交。"""
+    if is_mysql:
+        key = (
+            getattr(conn, "host", None),
+            getattr(conn, "port", None),
+            getattr(conn, "db", None),
+        )
+        if key == (None, None, None):
+            ensure_tables(conn, True)
+            return
+        if key in _ENSURED_MYSQL_TARGETS:
+            return
+        ensure_tables(conn, True)
+        _ENSURED_MYSQL_TARGETS.add(key)
+    else:
+        ensure_tables(conn, False)
+
+
 def ensure_tables(conn, is_mysql: bool = False) -> None:
     """幂等建表：practice_cycles 与 practice_item_cycle_sessions。"""
     if is_mysql:
-        _exec(
+        _exec_write(
             conn,
             True,
             """
@@ -115,7 +151,7 @@ def ensure_tables(conn, is_mysql: bool = False) -> None:
             )
             """,
         )
-        _exec(
+        _exec_write(
             conn,
             True,
             """
@@ -134,7 +170,7 @@ def ensure_tables(conn, is_mysql: bool = False) -> None:
             """,
         )
     else:
-        _exec(
+        _exec_write(
             conn,
             False,
             """
@@ -151,12 +187,12 @@ def ensure_tables(conn, is_mysql: bool = False) -> None:
             )
             """,
         )
-        _exec(
+        _exec_write(
             conn,
             False,
             "CREATE INDEX IF NOT EXISTS idx_practice_cycles_order ON practice_cycles(stage_order, lesson_date)",
         )
-        _exec(
+        _exec_write(
             conn,
             False,
             """
@@ -172,12 +208,12 @@ def ensure_tables(conn, is_mysql: bool = False) -> None:
             )
             """,
         )
-        _exec(
+        _exec_write(
             conn,
             False,
             "CREATE INDEX IF NOT EXISTS idx_pics_item ON practice_item_cycle_sessions(item_id)",
         )
-        _exec(
+        _exec_write(
             conn,
             False,
             "CREATE INDEX IF NOT EXISTS idx_pics_cycle ON practice_item_cycle_sessions(cycle_id)",
@@ -211,7 +247,7 @@ def _upsert_snapshot(
     now = _now_str()
     sessions_json = json.dumps(sessions, ensure_ascii=False)
     if is_mysql:
-        _exec(
+        _exec_write(
             conn,
             True,
             """
@@ -226,7 +262,7 @@ def _upsert_snapshot(
             (cycle_id, item_id, sessions_json, source, now, now),
         )
     else:
-        _exec(
+        _exec_write(
             conn,
             False,
             """
@@ -252,7 +288,7 @@ def _insert_snapshot_if_missing(
 ) -> int:
     now = _now_str()
     if is_mysql:
-        cur = _exec(
+        rowcount, _ = _exec_write(
             conn,
             True,
             """
@@ -263,7 +299,7 @@ def _insert_snapshot_if_missing(
             (cycle_id, item_id, sessions_json, source, now, now),
         )
     else:
-        cur = _exec(
+        rowcount, _ = _exec_write(
             conn,
             False,
             """
@@ -273,11 +309,11 @@ def _insert_snapshot_if_missing(
             """,
             (cycle_id, item_id, sessions_json, source, now, now),
         )
-    return int(cur.rowcount or 0)
+    return rowcount
 
 
 def _update_item_content_options_in_conn(conn, is_mysql: bool, item_id: int, content_options: str) -> None:
-    _exec(
+    _exec_write(
         conn,
         is_mysql,
         "UPDATE practice_items SET content_options = ? WHERE item_id = ?",
@@ -291,9 +327,7 @@ def _get_all_cycles_raw(conn, is_mysql: bool) -> List[Dict[str, Any]]:
     return rows
 
 
-def list_cycles(conn, is_mysql: bool = False) -> List[Dict[str, Any]]:
-    """按最新优先返回所有练习周期，附带 is_current 与 item_count。"""
-    ensure_tables(conn, is_mysql)
+def _list_cycles_no_ensure(conn, is_mysql: bool = False) -> List[Dict[str, Any]]:
     cycles = _get_all_cycles_raw(conn, is_mysql)
     if not cycles:
         return []
@@ -312,17 +346,28 @@ def list_cycles(conn, is_mysql: bool = False) -> List[Dict[str, Any]]:
     return cycles
 
 
-def get_cycle_by_id(conn, is_mysql: bool, cycle_id: int) -> Optional[Dict[str, Any]]:
-    ensure_tables(conn, is_mysql)
-    cycles = list_cycles(conn, is_mysql)
+def list_cycles(conn, is_mysql: bool = False) -> List[Dict[str, Any]]:
+    """按最新优先返回所有练习周期，附带 is_current 与 item_count。"""
+    _ensure_tables_if_needed(conn, is_mysql)
+    return _list_cycles_no_ensure(conn, is_mysql)
+
+
+def _get_cycle_by_id_no_ensure(conn, is_mysql: bool, cycle_id: int) -> Optional[Dict[str, Any]]:
+    cycles = _list_cycles_no_ensure(conn, is_mysql)
     for c in cycles:
         if c["id"] == int(cycle_id):
             return c
     return None
 
 
+def get_cycle_by_id(conn, is_mysql: bool, cycle_id: int) -> Optional[Dict[str, Any]]:
+    _ensure_tables_if_needed(conn, is_mysql)
+    return _get_cycle_by_id_no_ensure(conn, is_mysql, cycle_id)
+
+
 def get_current_cycle(conn, is_mysql: bool = False) -> Optional[Dict[str, Any]]:
-    cycles = list_cycles(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
+    cycles = _list_cycles_no_ensure(conn, is_mysql)
     return cycles[0] if cycles else None
 
 
@@ -346,7 +391,7 @@ def _bootstrap_initial_cycle_if_needed(conn, is_mysql: bool) -> Optional[Dict[st
         return None
 
     now = _now_str()
-    cur = _exec(
+    _, lastrowid = _exec_write(
         conn,
         is_mysql,
         """
@@ -355,7 +400,7 @@ def _bootstrap_initial_cycle_if_needed(conn, is_mysql: bool) -> Optional[Dict[st
         """,
         ("初始周期", 0, None, None, None, "migration", now, now),
     )
-    cycle_id = int(cur.lastrowid)
+    cycle_id = int(lastrowid)
     for item_id, sessions in parsed_items:
         _upsert_snapshot(conn, is_mysql, cycle_id, item_id, sessions, source="migration")
     return _query_one(conn, is_mysql, "SELECT * FROM practice_cycles WHERE id = ?", (cycle_id,))
@@ -430,7 +475,7 @@ def create_cycle(
     copy_from_cycle_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """手动或程序开启一个新练习周期，默认复制上一个周期的全部 item session 组合。"""
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     lesson_date_s = _to_date_str(lesson_date)
     start_date_s = _to_date_str(start_date) or dt.date.today().isoformat()
     end_date_s = _to_date_str(end_date)
@@ -460,7 +505,7 @@ def create_cycle(
 
     cycle_name = (name or "").strip() or _default_cycle_name(stage_order_val, lesson_date_s, start_date_s)
     now = _now_str()
-    cur = _exec(
+    _, lastrowid = _exec_write(
         conn,
         is_mysql,
         """
@@ -469,7 +514,7 @@ def create_cycle(
         """,
         (cycle_name, stage_order_val, lesson_date_s, start_date_s, end_date_s, source, now, now),
     )
-    new_id = int(cur.lastrowid)
+    new_id = int(lastrowid)
 
     all_cycles = _get_all_cycles_raw(conn, is_mysql)
     new_cycle = next(c for c in all_cycles if int(c["id"]) == new_id)
@@ -500,7 +545,7 @@ def create_cycle(
                 conn, is_mysql, int(r["item_id"]), serialize_practice_sessions(sessions)
             )
 
-    refreshed = get_cycle_by_id(conn, is_mysql, new_id)
+    refreshed = _get_cycle_by_id_no_ensure(conn, is_mysql, new_id)
     return {"cycle": refreshed, "copied_items": copied}
 
 
@@ -513,6 +558,7 @@ def sync_assignment_cycle_sessions(
     stage_end: Optional[str],
     item_sessions: List[Tuple[int, List[Dict[str, Any]]]],
     clear_item_ids: Optional[Sequence[int]] = None,
+    stage_order_explicit: bool = False,
 ) -> Dict[str, Any]:
     """老师要求保存/更新时同步对应周期和各科目的练习环节。
 
@@ -522,7 +568,7 @@ def sync_assignment_cycle_sessions(
     - 若该周期为最新（当前）周期，同时同步到 practice_items.content_options；
       若修改的是历史周期，仅更新该历史周期快照，不覆盖当前周期或更新的周期。
     """
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     ld_str = _to_date_str(lesson_date)
     if not ld_str:
         return {"cycle_id": None, "is_current": False, "synced_item_ids": []}
@@ -538,23 +584,26 @@ def sync_assignment_cycle_sessions(
     if existing is None:
         _bootstrap_initial_cycle_if_needed(conn, is_mysql)
         existing_cycles = _get_all_cycles_raw(conn, is_mysql)
+        latest_lesson_date = max(
+            (str(c.get("lesson_date") or "")[:10] for c in existing_cycles if c.get("lesson_date")),
+            default="",
+        )
+        is_newest_lesson = (not latest_lesson_date) or (ld_str >= latest_lesson_date)
+        max_order = max(
+            (int(c["stage_order"]) for c in existing_cycles if c.get("stage_order") is not None),
+            default=0,
+        )
         if stage_order is not None:
             resolved_stage_order: Optional[int] = int(stage_order)
+            if (not stage_order_explicit) and is_newest_lesson:
+                resolved_stage_order = max(resolved_stage_order, max(max_order, 0) + 1)
         else:
-            latest_date = max(
-                (str(c.get("lesson_date") or c.get("start_date") or "")[:10] for c in existing_cycles),
-                default="",
-            )
-            if not existing_cycles or not latest_date or ld_str >= latest_date:
-                max_order = max(
-                    (int(c["stage_order"]) for c in existing_cycles if c.get("stage_order") is not None),
-                    default=0,
-                )
+            if not existing_cycles or is_newest_lesson:
                 resolved_stage_order = max(max_order, 0) + 1
             else:
                 resolved_stage_order = None
         cycle_name = _default_cycle_name(resolved_stage_order, ld_str, s_start)
-        cur = _exec(
+        _, lastrowid = _exec_write(
             conn,
             is_mysql,
             """
@@ -564,7 +613,7 @@ def sync_assignment_cycle_sessions(
             """,
             (cycle_name, resolved_stage_order, ld_str, s_start, s_end, "assignment", now, now),
         )
-        cycle_id = int(cur.lastrowid)
+        cycle_id = int(lastrowid)
         created_new = True
     else:
         cycle_id = int(existing["id"])
@@ -583,7 +632,7 @@ def sync_assignment_cycle_sessions(
             )
             if existing.get("name") in ("", old_default):
                 new_name = _default_cycle_name(resolved_stage_order, ld_str, s_start)
-        _exec(
+        _exec_write(
             conn,
             is_mysql,
             """
@@ -667,7 +716,7 @@ def save_item_sessions_for_cycle(
       若尚无任何周期，自动创建「初始周期」并保底其它已有配置的科目。
     - cycle_id 指定：只写入该周期快照；仅当该周期是当前最新周期时同步 practice_items.content_options。
     """
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     sessions = parse_practice_sessions(content_options)
     iid = int(item_id)
 
@@ -682,7 +731,7 @@ def save_item_sessions_for_cycle(
         if not all_cycles:
             # 尚无任何周期 → 创建初始周期，先把其它已有预置的科目也记下来
             now = _now_str()
-            cur = _exec(
+            _, lastrowid = _exec_write(
                 conn,
                 is_mysql,
                 """
@@ -692,7 +741,7 @@ def save_item_sessions_for_cycle(
                 """,
                 ("初始周期", 0, None, dt.date.today().isoformat(), None, "manual", now, now),
             )
-            target_id = int(cur.lastrowid)
+            target_id = int(lastrowid)
             if _table_has_column(conn, is_mysql, "practice_items", "content_options"):
                 others = _query_dicts(
                     conn,
@@ -727,9 +776,7 @@ def save_item_sessions_for_cycle(
     }
 
 
-def get_cycle_sessions_map(conn, is_mysql: bool, cycle_id: int) -> Dict[int, Dict[str, Any]]:
-    """返回 {item_id: {sessions: [...], source: str, updated_at: str}}。"""
-    ensure_tables(conn, is_mysql)
+def _get_cycle_sessions_map_no_ensure(conn, is_mysql: bool, cycle_id: int) -> Dict[int, Dict[str, Any]]:
     rows = _query_dicts(
         conn,
         is_mysql,
@@ -746,9 +793,15 @@ def get_cycle_sessions_map(conn, is_mysql: bool, cycle_id: int) -> Dict[int, Dic
     return out
 
 
+def get_cycle_sessions_map(conn, is_mysql: bool, cycle_id: int) -> Dict[int, Dict[str, Any]]:
+    """返回 {item_id: {sessions: [...], source: str, updated_at: str}}。"""
+    _ensure_tables_if_needed(conn, is_mysql)
+    return _get_cycle_sessions_map_no_ensure(conn, is_mysql, cycle_id)
+
+
 def get_item_history_counts(conn, is_mysql: bool) -> Dict[int, int]:
     """返回 {item_id: 有记录的周期数}。"""
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     rows = _query_dicts(
         conn,
         is_mysql,
@@ -759,11 +812,10 @@ def get_item_history_counts(conn, is_mysql: bool) -> Dict[int, int]:
 
 def get_item_session_history(conn, is_mysql: bool, item_id: int) -> List[Dict[str, Any]]:
     """返回单个小科目在所有周期的 session 组合历史（最新周期在前）。"""
-    ensure_tables(conn, is_mysql)
-    cycles = list_cycles(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
+    cycles = _list_cycles_no_ensure(conn, is_mysql)
     if not cycles:
         return []
-    cycle_by_id = {c["id"]: c for c in cycles}
     rows = _query_dicts(
         conn,
         is_mysql,
@@ -797,7 +849,7 @@ def get_item_session_history(conn, is_mysql: bool, item_id: int) -> List[Dict[st
 
 def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -> None:
     """删除老师要求时，如果对应周期完全是 assignment 自动创建且无人工编辑，一并清理避免脏周期残留。"""
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     ld_str = _to_date_str(lesson_date)
     if not ld_str:
         return
@@ -826,12 +878,12 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
             (cid,),
         )
     ]
-    _exec(conn, is_mysql, "DELETE FROM practice_item_cycle_sessions WHERE cycle_id = ?", (cid,))
-    _exec(conn, is_mysql, "DELETE FROM practice_cycles WHERE id = ?", (cid,))
+    _exec_write(conn, is_mysql, "DELETE FROM practice_item_cycle_sessions WHERE cycle_id = ?", (cid,))
+    _exec_write(conn, is_mysql, "DELETE FROM practice_cycles WHERE id = ?", (cid,))
     if was_current and affected_ids:
         remaining = _get_all_cycles_raw(conn, is_mysql)
         prev_map = (
-            get_cycle_sessions_map(conn, is_mysql, int(remaining[0]["id"]))
+            _get_cycle_sessions_map_no_ensure(conn, is_mysql, int(remaining[0]["id"]))
             if remaining
             else {}
         )
@@ -843,8 +895,8 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
 
 
 def cleanup_item_history(conn, is_mysql: bool, item_id: int) -> None:
-    ensure_tables(conn, is_mysql)
-    _exec(
+    _ensure_tables_if_needed(conn, is_mysql)
+    _exec_write(
         conn,
         is_mysql,
         "DELETE FROM practice_item_cycle_sessions WHERE item_id = ?",
@@ -854,7 +906,7 @@ def cleanup_item_history(conn, is_mysql: bool, item_id: int) -> None:
 
 def merge_item_history(conn, is_mysql: bool, from_id: int, to_id: int) -> None:
     """合并小科目时迁移历史快照：目标科目已有同周期快照则保留目标，否则迁移。"""
-    ensure_tables(conn, is_mysql)
+    _ensure_tables_if_needed(conn, is_mysql)
     rows = _query_dicts(
         conn,
         is_mysql,
@@ -870,7 +922,12 @@ def merge_item_history(conn, is_mysql: bool, from_id: int, to_id: int) -> None:
             str(r.get("sessions_json") or "[]"),
             str(r.get("source") or "manual"),
         )
-    cleanup_item_history(conn, is_mysql, from_id)
+    _exec_write(
+        conn,
+        is_mysql,
+        "DELETE FROM practice_item_cycle_sessions WHERE item_id = ?",
+        (int(from_id),),
+    )
 
 
 def migrate_existing_data(conn, is_mysql: bool = False) -> Dict[str, Any]:
@@ -916,7 +973,7 @@ def migrate_existing_data(conn, is_mysql: bool = False) -> Dict[str, Any]:
             cycle_id = existing_lessons[ld_str]
         else:
             name = _default_cycle_name(stage_order, ld_str, s_start)
-            cur = _exec(
+            _, lastrowid = _exec_write(
                 conn,
                 is_mysql,
                 """
@@ -926,7 +983,7 @@ def migrate_existing_data(conn, is_mysql: bool = False) -> Dict[str, Any]:
                 """,
                 (name, stage_order, ld_str, s_start, s_end, "assignment", now, now),
             )
-            cycle_id = int(cur.lastrowid)
+            cycle_id = int(lastrowid)
             existing_lessons[ld_str] = cycle_id
             stats["cycles_created"] += 1
 
@@ -982,7 +1039,7 @@ def migrate_existing_data(conn, is_mysql: bool = False) -> Dict[str, Any]:
             if all_cycles:
                 latest_id = int(all_cycles[0]["id"])
             else:
-                cur = _exec(
+                _, lastrowid = _exec_write(
                     conn,
                     is_mysql,
                     """
@@ -992,7 +1049,7 @@ def migrate_existing_data(conn, is_mysql: bool = False) -> Dict[str, Any]:
                     """,
                     ("初始周期", 0, None, None, None, "migration", now, now),
                 )
-                latest_id = int(cur.lastrowid)
+                latest_id = int(lastrowid)
                 stats["cycles_created"] += 1
 
             for iid, sessions in parsed_items:

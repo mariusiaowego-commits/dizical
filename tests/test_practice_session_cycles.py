@@ -345,10 +345,13 @@ def test_templates_wire_cycle_ui_and_refresh():
     assert "/config/api/practice/cycles" in cp_html
     assert "/session-history" in cp_html
     assert "cycle_id" in cp_html
+    assert "allowEmpty: true" in cp_html
 
     log_html = (ROOT / "src/kid_app/templates/config-practice-log.html").read_text(encoding="utf-8")
     assert "synced_items" in log_html
     assert "await loadItems()" in log_html
+    assert "is_current === false" in log_html
+    assert "editItems[idx].sessions = []" in log_html
 
 
 def test_assignment_sync_with_none_stage_order_becomes_current_and_syncs(client, auth_as, monkeypatch):
@@ -597,3 +600,299 @@ def test_delete_current_assignment_cycle_rolls_back_content_options(client, auth
     assert c1_item["sessions"] == v1
     assert curr_item["content_options"] == c1_item["content_options"]
     assert json.loads(curr_item["content_options"]) == v1
+
+
+def test_manual_cycles_then_new_assignment_becomes_current_and_syncs(client, auth_as):
+    """手动开多期导致 stage_order 领先 weekly_assignments 后，新课作业仍成为当前周期并同步；历史补录不抢 current。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "秦川抒怀")
+
+    s1 = [{"name": "慢板S1", "bpm": 60, "note": "♩", "requirement": "第一期"}]
+    s_future = [{"name": "快板S_FUTURE", "bpm": 96, "note": "♪", "requirement": "新课"}]
+    s_mid = [{"name": "中板S_MID", "bpm": 82, "note": "♩", "requirement": "早于手动周期start_date"}]
+    s_hist = [{"name": "旧课S_HIST", "bpm": 54, "note": "♩", "requirement": "历史补录"}]
+
+    # 场景 A：录 2026-12-20 (stage_order=1, S1) → 手动开 2 期 (stage_order 2, 3) → 录 2027-01-03 (不传 stage_order, S_FUTURE)
+    r1 = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-20",
+        "items": [{"item": "秦川抒怀", "item_id": item_id, "sessions": s1}],
+    })
+    assert r1.status_code == 200, r1.text
+    cycle1_id = r1.json()["cycle_id"]
+    assert db.get_practice_cycle_by_id(cycle1_id)["stage_order"] == 1
+
+    m2 = c.post("/config/api/practice/cycles", json={"name": "第 2 期", "start_date": "2026-12-22"})
+    assert m2.status_code == 200, m2.text
+    assert m2.json()["cycle"]["stage_order"] == 2
+    m3 = c.post("/config/api/practice/cycles", json={"name": "第 3 期", "start_date": "2026-12-28"})
+    assert m3.status_code == 200, m3.text
+    assert m3.json()["cycle"]["stage_order"] == 3
+
+    r_future = c.post("/config/api/assignments", json={
+        "lesson_date": "2027-01-03",
+        "items": [{"item": "秦川抒怀", "item_id": item_id, "sessions": s_future}],
+    })
+    assert r_future.status_code == 200, r_future.text
+    body_future = r_future.json()
+    assert body_future["sync_ok"] is True
+    assert body_future["is_current"] is True
+    cycle4 = db.get_practice_cycle_by_id(body_future["cycle_id"])
+    assert cycle4["stage_order"] == 4
+    assert _get_item(c, item_id)["sessions"] == s_future
+    assert _get_item(c, item_id, cycle_id=cycle1_id)["sessions"] == s1
+
+    # 场景 B：再手动开 1 期 (stage_order=5, start_date 较晚) → 录 lesson_date 晚于已有 lesson_date 但早于手动周期 start_date
+    m5 = c.post("/config/api/practice/cycles", json={"name": "第 5 期", "start_date": "2027-02-15"})
+    assert m5.status_code == 200, m5.text
+    assert m5.json()["cycle"]["stage_order"] == 5
+
+    r_mid = c.post("/config/api/assignments", json={
+        "lesson_date": "2027-01-10",
+        "items": [{"item": "秦川抒怀", "item_id": item_id, "sessions": s_mid}],
+    })
+    assert r_mid.status_code == 200, r_mid.text
+    body_mid = r_mid.json()
+    assert body_mid["sync_ok"] is True
+    assert body_mid["is_current"] is True
+    cycle6 = db.get_practice_cycle_by_id(body_mid["cycle_id"])
+    assert cycle6["stage_order"] == 6
+    assert _get_item(c, item_id)["sessions"] == s_mid
+
+    # 场景 C（负控）：补录严格早于已有 lesson_date 的 2026-12-01（不传 stage_order）→ 不抢 current
+    r_hist = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-01",
+        "items": [{"item": "秦川抒怀", "item_id": item_id, "sessions": s_hist}],
+    })
+    assert r_hist.status_code == 200, r_hist.text
+    body_hist = r_hist.json()
+    assert body_hist["sync_ok"] is True
+    assert body_hist["is_current"] is False
+    assert _get_item(c, item_id)["sessions"] == s_mid
+
+
+def test_mysql_ensure_tables_cached_and_no_mid_tx_ddl_and_cursors_closed():
+    """MySQL 热路径建表缓存生效、DELETE 后无事务内 DDL、所有 cursor 均显式关闭。"""
+    from src import practice_cycles
+
+    raw_conn = sqlite3.connect(":memory:")
+    raw_conn.execute(
+        "CREATE TABLE practice_items (item_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, content_options TEXT DEFAULT '')"
+    )
+    raw_conn.execute("INSERT INTO practice_items (item_id, name, content_options) VALUES (1, '曲目', '')")
+    raw_conn.commit()
+
+    executed_sqls = []
+    stats = {"opened": 0, "closed": 0}
+
+    class _FakeMySQLCursor:
+        def __init__(self, inner):
+            self._inner = inner
+            self._closed = False
+            self._override_rows = None
+
+        @property
+        def rowcount(self):
+            return self._inner.rowcount
+
+        @property
+        def lastrowid(self):
+            return self._inner.lastrowid
+
+        @property
+        def description(self):
+            return self._inner.description
+
+        def execute(self, sql, params=()):
+            executed_sqls.append(sql)
+            s = sql.strip()
+            if "information_schema.COLUMNS" in s:
+                self._override_rows = [{"c": 1}]
+                return
+            self._override_rows = None
+            if s.upper().startswith("CREATE TABLE IF NOT EXISTS PRACTICE_CYCLES"):
+                self._inner.execute("""
+                    CREATE TABLE IF NOT EXISTS practice_cycles (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL DEFAULT '',
+                        stage_order INTEGER,
+                        lesson_date DATE UNIQUE,
+                        start_date DATE,
+                        end_date DATE,
+                        source TEXT NOT NULL DEFAULT 'manual',
+                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+                return
+            if s.upper().startswith("CREATE TABLE IF NOT EXISTS PRACTICE_ITEM_CYCLE_SESSIONS"):
+                self._inner.execute("""
+                    CREATE TABLE IF NOT EXISTS practice_item_cycle_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        cycle_id INTEGER NOT NULL,
+                        item_id INTEGER NOT NULL,
+                        sessions_json TEXT NOT NULL DEFAULT '[]',
+                        source TEXT NOT NULL DEFAULT 'manual',
+                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE(cycle_id, item_id)
+                    )
+                """)
+                return
+            translated = sql.replace("%s", "?")
+            translated = translated.replace("INSERT IGNORE INTO", "INSERT OR IGNORE INTO")
+            if "ON DUPLICATE KEY UPDATE" in translated:
+                head = translated.split("ON DUPLICATE KEY UPDATE")[0]
+                translated = (
+                    head
+                    + "ON CONFLICT(cycle_id, item_id) DO UPDATE SET "
+                    + "sessions_json = excluded.sessions_json, source = excluded.source, updated_at = excluded.updated_at"
+                )
+            self._inner.execute(translated, params)
+
+        def fetchall(self):
+            if self._override_rows is not None:
+                return list(self._override_rows)
+            return self._inner.fetchall()
+
+        def close(self):
+            if not self._closed:
+                self._closed = True
+                stats["closed"] += 1
+                self._inner.close()
+
+    class _FakeMySQLConn:
+        def __init__(self, inner):
+            self._inner = inner
+            self.host = "127.0.0.1"
+            self.port = 3306
+            self.db = "dizical_test"
+
+        def cursor(self):
+            stats["opened"] += 1
+            return _FakeMySQLCursor(self._inner.cursor())
+
+    fake_conn = _FakeMySQLConn(raw_conn)
+    practice_cycles.reset_ensure_cache()
+    try:
+        # 首次 list_cycles 触发 CREATE TABLE
+        assert practice_cycles.list_cycles(fake_conn, is_mysql=True) == []
+        assert any("CREATE TABLE" in s.upper() for s in executed_sqls)
+
+        # 后续热路径读调用不再触发 CREATE TABLE
+        executed_sqls.clear()
+        practice_cycles.list_cycles(fake_conn, is_mysql=True)
+        practice_cycles.get_item_history_counts(fake_conn, is_mysql=True)
+        practice_cycles.get_cycle_sessions_map(fake_conn, is_mysql=True, cycle_id=1)
+        assert not any("CREATE TABLE" in s.upper() for s in executed_sqls)
+
+        # 建两个周期并触发 cleanup_assignment_cycle_on_delete（当前周期回滚路径）
+        v1 = [{"name": "慢板", "bpm": 60, "note": "♩", "requirement": "V1"}]
+        v2 = [{"name": "快板", "bpm": 90, "note": "♪", "requirement": "V2"}]
+        practice_cycles.sync_assignment_cycle_sessions(
+            fake_conn, True, "2026-12-13", 1, "2026-12-14", "2026-12-20", [(1, v1)]
+        )
+        practice_cycles.sync_assignment_cycle_sessions(
+            fake_conn, True, "2026-12-20", 2, "2026-12-21", "2026-12-27", [(1, v2)]
+        )
+
+        # 即使清空缓存后再删，任意 DELETE 之后也绝不触发 CREATE TABLE
+        practice_cycles.reset_ensure_cache()
+        executed_sqls.clear()
+        practice_cycles.cleanup_assignment_cycle_on_delete(fake_conn, True, "2026-12-20")
+        delete_indices = [i for i, s in enumerate(executed_sqls) if "DELETE FROM" in s.upper()]
+        assert delete_indices, "expected DELETE statements"
+        first_delete = delete_indices[0]
+        after_delete = executed_sqls[first_delete:]
+        assert not any("CREATE TABLE" in s.upper() for s in after_delete)
+
+        # 验证回滚成功
+        row = raw_conn.execute("SELECT content_options FROM practice_items WHERE item_id = 1").fetchone()
+        assert json.loads(row[0]) == v1
+
+        # 所有 cursor 全部显式关闭
+        assert stats["opened"] > 0
+        assert stats["opened"] - stats["closed"] == 0
+    finally:
+        practice_cycles.reset_ensure_cache()
+        raw_conn.close()
+
+
+def test_put_assignment_explicit_empty_sessions_clears_item_sessions(client, auth_as):
+    """PUT 省略 sessions 键保留原环节；PUT 显式传 sessions: [] 清空该周期快照与 content_options。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "帕米尔的春天")
+    s1 = [{"name": "散板", "bpm": 66, "note": "♩", "requirement": "自由"}]
+
+    r_post = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-20",
+        "items": [{"item": "帕米尔的春天", "item_id": item_id, "sessions": s1}],
+        "notes": "初版",
+    })
+    assert r_post.status_code == 200, r_post.text
+    cycle_id = r_post.json()["cycle_id"]
+    assert _get_item(c, item_id)["sessions"] == s1
+
+    # PUT 省略 sessions 键，只改 notes → 保留 s1
+    r_put_omit = c.put("/config/api/assignments/2026-12-20", json={
+        "items": [{"item": "帕米尔的春天", "item_id": item_id, "requirement": "只改备注"}],
+        "notes": "改备注",
+    })
+    assert r_put_omit.status_code == 200, r_put_omit.text
+    assert _get_item(c, item_id)["sessions"] == s1
+    assert _get_item(c, item_id, cycle_id=cycle_id)["sessions"] == s1
+
+    # 重新通过 PUT 写回 s1 后，再显式传 sessions: [] → 清空快照与 content_options
+    r_put_restore = c.put("/config/api/assignments/2026-12-20", json={
+        "items": [{"item": "帕米尔的春天", "item_id": item_id, "sessions": s1}],
+        "notes": "含环节",
+    })
+    assert r_put_restore.status_code == 200, r_put_restore.text
+
+    r_put_clear = c.put("/config/api/assignments/2026-12-20", json={
+        "items": [{"item": "帕米尔的春天", "item_id": item_id, "requirement": "清空环节", "sessions": []}],
+        "notes": "清空",
+    })
+    assert r_put_clear.status_code == 200, r_put_clear.text
+    assert _get_item(c, item_id)["sessions"] == []
+    assert _get_item(c, item_id)["content_options"] == ""
+    assert _get_item(c, item_id, cycle_id=cycle_id)["sessions"] == []
+
+
+def test_merge_practice_item_migrates_cycle_session_history(client, auth_as):
+    """合并小科目时迁移周期历史：目标缺失周期继承来源，目标已有周期保留目标。"""
+    c, db = client
+    auth_as("dad")
+    from_id = _add_item(db, "旧名曲目")
+    to_id = _add_item(db, "新名曲目")
+
+    s_from_1 = [{"name": "一期来源", "bpm": 60, "note": "♩", "requirement": "保留迁移"}]
+    s_from_2 = [{"name": "二期来源", "bpm": 72, "note": "♩", "requirement": "被目标覆盖"}]
+    s_to_2 = [{"name": "二期目标", "bpm": 88, "note": "♪", "requirement": "保留目标"}]
+
+    r1 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-13",
+        stage_order=1,
+        stage_start="2026-12-14",
+        stage_end="2026-12-20",
+        item_sessions=[(from_id, s_from_1)],
+    )
+    cycle1_id = r1["cycle_id"]
+
+    r2 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-20",
+        stage_order=2,
+        stage_start="2026-12-21",
+        stage_end="2026-12-27",
+        item_sessions=[(from_id, s_from_2), (to_id, s_to_2)],
+    )
+    cycle2_id = r2["cycle_id"]
+
+    db.merge_practice_item(from_id, to_id, "旧名曲目", "新名曲目")
+
+    assert db.get_item_session_history(from_id) == []
+    to_history = db.get_item_session_history(to_id)
+    assert [h["cycle_id"] for h in to_history] == [cycle2_id, cycle1_id]
+    assert to_history[0]["sessions"] == s_to_2
+    assert to_history[1]["sessions"] == s_from_1

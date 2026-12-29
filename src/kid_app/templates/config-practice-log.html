@@ -2704,6 +2704,9 @@ function formatAssignSyncTip(res) {
     return '\n⚠️ 练习环节同步到科目配置失败：' + (res.sync_error || '请到科目配置检查');
   }
   if (res.synced_items && res.synced_items.length) {
+    if (res.is_current === false) {
+      return `（已记录 ${res.synced_items.length} 个科目历史周期环节，未覆盖当前配置）`;
+    }
     return `（已同步 ${res.synced_items.length} 个科目环节）`;
   }
   return '';
@@ -2938,6 +2941,9 @@ function startEditAssignment(lessonDate) {
                 return;
               }
             }
+          }
+          if (newId !== oldId) {
+            editItems[idx].sessions = [];
           }
           // 预填 requirements + metronome (对齐录入 tab)
           const rowEl = sel.closest('.edit-item-row');

@@ -778,6 +778,7 @@ class Database(BaseBackend):
         stage_end: Optional[str],
         item_sessions: List,
         clear_item_ids: Optional[List[int]] = None,
+        stage_order_explicit: bool = False,
     ) -> Dict:
         with self._get_connection() as conn:
             res = _practice_cycles.sync_assignment_cycle_sessions(
@@ -789,6 +790,7 @@ class Database(BaseBackend):
                 stage_end=stage_end,
                 item_sessions=item_sessions,
                 clear_item_ids=clear_item_ids,
+                stage_order_explicit=stage_order_explicit,
             )
             conn.commit()
             return res

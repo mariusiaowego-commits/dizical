@@ -1461,6 +1461,7 @@ def _sync_assignment_sessions_to_practice(
     formatted_items: List[Dict],
     raw_items: Optional[List[Dict]] = None,
     prev_assignment: Optional[Dict] = None,
+    stage_order_explicit: bool = False,
 ) -> Optional[Dict]:
     """把老师要求里设置的练习环节自动同步到对应练习周期与 config/practice 科目。
 
@@ -1519,15 +1520,22 @@ def _sync_assignment_sessions_to_practice(
                     if not parsed:
                         clear_item_ids.append(iid_int)
 
+    sync_kwargs = dict(
+        lesson_date=lesson_date.isoformat() if hasattr(lesson_date, "isoformat") else str(lesson_date)[:10],
+        stage_order=stage_order,
+        stage_start=stage_start_s,
+        stage_end=stage_end_s,
+        item_sessions=item_sessions,
+        clear_item_ids=clear_item_ids,
+    )
     try:
-        res = db.sync_assignment_cycle_sessions(
-            lesson_date=lesson_date.isoformat() if hasattr(lesson_date, "isoformat") else str(lesson_date)[:10],
-            stage_order=stage_order,
-            stage_start=stage_start_s,
-            stage_end=stage_end_s,
-            item_sessions=item_sessions,
-            clear_item_ids=clear_item_ids,
-        )
+        try:
+            res = db.sync_assignment_cycle_sessions(
+                **sync_kwargs,
+                stage_order_explicit=stage_order_explicit,
+            )
+        except TypeError:
+            res = db.sync_assignment_cycle_sessions(**sync_kwargs)
         if isinstance(res, dict):
             return {**res, "sync_ok": True, "sync_error": None}
         return {"sync_ok": True, "sync_error": None, "cycle_id": None, "synced_item_ids": []}
@@ -1661,7 +1669,13 @@ async def api_create_assignment(request: Request):
             db_adapter.execute(conn, f"UPDATE weekly_assignments SET {set_clause} WHERE lesson_date = ?", vals)
             conn.commit()
 
-    sync_res = _sync_assignment_sessions_to_practice(lesson_date, formatted, raw_items=items)
+    stage_order_explicit = body.get("stage_order") not in (None, "")
+    sync_res = _sync_assignment_sessions_to_practice(
+        lesson_date,
+        formatted,
+        raw_items=items,
+        stage_order_explicit=stage_order_explicit,
+    )
     resp_payload = {"ok": True, "lesson_date": lesson_date.isoformat()}
     if isinstance(sync_res, dict):
         sync_ok = bool(sync_res.get("sync_ok", True))
@@ -1671,6 +1685,7 @@ async def api_create_assignment(request: Request):
         else:
             resp_payload["cycle_id"] = sync_res.get("cycle_id")
             resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+            resp_payload["is_current"] = bool(sync_res.get("is_current", True))
     return JSONResponse(resp_payload)
 
 
@@ -1733,8 +1748,13 @@ async def api_update_assignment(lesson_date: str, request: Request):
             db_adapter.execute(conn, f"UPDATE weekly_assignments SET {set_clause} WHERE lesson_date = ?", vals)
             conn.commit()
 
+    stage_order_explicit = body.get("stage_order") not in (None, "")
     sync_res = _sync_assignment_sessions_to_practice(
-        ld, formatted, raw_items=items, prev_assignment=prev_assignment
+        ld,
+        formatted,
+        raw_items=items,
+        prev_assignment=prev_assignment,
+        stage_order_explicit=stage_order_explicit,
     )
     resp_payload = {"ok": True, "lesson_date": lesson_date}
     if isinstance(sync_res, dict):
@@ -1745,6 +1765,7 @@ async def api_update_assignment(lesson_date: str, request: Request):
         else:
             resp_payload["cycle_id"] = sync_res.get("cycle_id")
             resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+            resp_payload["is_current"] = bool(sync_res.get("is_current", True))
     return JSONResponse(resp_payload)
 
 

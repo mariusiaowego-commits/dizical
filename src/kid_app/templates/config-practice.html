@@ -1863,6 +1863,7 @@
 
     // ── 弹窗管理 ──────────────────────────────────────────────────────────────
     let modalCallback = null;
+    let modalAllowEmpty = false;
 
     function showModal(type, options) {
       const overlay = type === 'input' ? document.getElementById('inputModal') : document.getElementById('confirmModal');
@@ -1871,6 +1872,7 @@
         document.getElementById('inputModalTitle').textContent = options.title;
         document.getElementById('inputModalInput').value = options.value || '';
         document.getElementById('inputModalInput').placeholder = options.placeholder || '输入名称';
+        modalAllowEmpty = !!options.allowEmpty;
         modalCallback = options.onConfirm;
       } else {
         document.getElementById('confirmModalTitle').textContent = options.title;
@@ -1898,6 +1900,7 @@
         onComplete: () => overlay.classList.remove('show')
       });
       modalCallback = null;
+      modalAllowEmpty = false;
     }
 
     // ── Toast 提示 ────────────────────────────────────────────────────────────
@@ -1952,7 +1955,7 @@
     // 弹窗按钮
     document.getElementById('inputModalConfirm').addEventListener('click', () => {
       const value = document.getElementById('inputModalInput').value.trim();
-      if (value && modalCallback) {
+      if ((value || modalAllowEmpty) && modalCallback) {
         modalCallback(value);
         hideModal('input');
       }
@@ -1986,9 +1989,12 @@
     });
 
     document.getElementById('newCycleBtn').addEventListener('click', () => {
+      const nextOrder = state.cycles.reduce((m, c) => Math.max(m, Number(c.stage_order) || 0), 0) + 1;
       showModal('input', {
         title: '开启新练习周期',
-        placeholder: '周期名称（如：第 20 期）',
+        value: `第 ${nextOrder} 期`,
+        placeholder: '周期名称（留空自动命名）',
+        allowEmpty: true,
         onConfirm: (name) => createCycle(name)
       });
     });
