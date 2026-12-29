@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>练习科目配置 - 竹笛助手</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/css/practice-session-library.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <style>
     :root {
@@ -1565,8 +1566,9 @@
       const safeName = String(item.name || '')
         .replace(/\\/g, '\\\\')
         .replace(/'/g, "\\'");
-      const badge = sessions.length
-        ? `<span class="item-content-badge">${sessions.length} 个环节</span>`
+      const libCount = typeof item.library_count === 'number' ? item.library_count : sessions.length;
+      const badge = (sessions.length || libCount)
+        ? `<span class="item-content-badge">${libCount > sessions.length ? `展示 ${sessions.length} / 库 ${libCount}` : `${sessions.length} 个环节`}</span>`
         : '';
       const historyCount = Number(item.history_count || 0);
       const historyBtnLabel = historyCount > 0 ? `历史 (${historyCount})` : '历史';
@@ -1760,8 +1762,12 @@
         card.classList.toggle('open');
       }
       if (card.classList.contains('open')) {
-        const first = card.querySelector('.session-row .sr-name');
-        if (first) setTimeout(() => first.focus(), 50);
+        if (window.PracticeSessionLibrary && typeof window.PracticeSessionLibrary.load === 'function') {
+          window.PracticeSessionLibrary.load(itemId);
+        } else {
+          const first = card.querySelector('.session-row .sr-name');
+          if (first) setTimeout(() => first.focus(), 50);
+        }
       }
     }
 
@@ -2036,5 +2042,6 @@
     init();
   </script>
 
+  <script src="/static/js/practice-session-library.js"></script>
 </body>
 </html>

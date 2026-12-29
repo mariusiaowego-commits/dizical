@@ -410,6 +410,11 @@ def api_get_items(include_archived: bool = True, cycle_id: Optional[int] = None)
         history_counts = db.get_item_history_counts()
     except Exception:
         history_counts = {}
+    try:
+        from src.practice_session_library import get_library_counts_by_item
+        lib_counts = get_library_counts_by_item()
+    except Exception:
+        lib_counts = {}
 
     if cycle_id is not None:
         target_cycle = db.get_practice_cycle_by_id(cycle_id)
@@ -424,6 +429,8 @@ def api_get_items(include_archived: bool = True, cycle_id: Optional[int] = None)
             item['session_source'] = snap['source'] if snap is not None else None
             item['content_options'] = practice_module.serialize_practice_sessions(sessions)
             item['history_count'] = history_counts.get(item['item_id'], 0)
+            counts = lib_counts.get(int(item['item_id']))
+            item['library_count'] = counts['total_count'] if counts is not None else len(sessions)
         return JSONResponse(jsonable_encoder({
             "items": items,
             "cycle": target_cycle,
@@ -435,6 +442,8 @@ def api_get_items(include_archived: bool = True, cycle_id: Optional[int] = None)
         item['category_name'] = cat_map.get(item.get('category_id'), '')
         item['sessions'] = practice_module.parse_practice_sessions(item.get('content_options'))
         item['history_count'] = history_counts.get(item['item_id'], 0)
+        counts = lib_counts.get(int(item['item_id']))
+        item['library_count'] = counts['total_count'] if counts is not None else len(item['sessions'])
 
     return JSONResponse(jsonable_encoder({
         "items": items,
@@ -528,7 +537,12 @@ async def api_delete_item(item_id: int):
         
         # 删除
         db.delete_practice_item(item_id)
-        
+        try:
+            from src.practice_session_library import cleanup_item_library
+            cleanup_item_library(item_id)
+        except Exception as _lib_err:
+            logger.warning("清理备选库失败 item_id=%s: %s", item_id, _lib_err)
+
         return JSONResponse({"ok": True})
     
     except Exception as e:
@@ -645,6 +659,7 @@ async def api_update_item_content_options(item_id: int, request: Request):
                 return JSONResponse({"ok": False, "error": "cycle_id 必须是整数"}, status_code=400)
 
         try:
+            prev_content_options = target.get("content_options")
             saved = db.save_item_sessions_for_cycle(
                 item_id,
                 content_options,
@@ -653,6 +668,20 @@ async def api_update_item_content_options(item_id: int, request: Request):
             )
         except LookupError as e:
             return JSONResponse({"ok": False, "error": str(e)}, status_code=404)
+
+        # 备选库跟随「当前周期」的环节集合：只有当前周期被改动才同步，
+        # 改历史周期不动备选库（备选库镜像的是 content_options）。
+        if saved.get("is_current"):
+            parsed_sessions = practice_module.parse_practice_sessions(content_options)
+            try:
+                from src.practice_session_library import sync_from_content_options
+                sync_from_content_options(
+                    item_id,
+                    parsed_sessions,
+                    previous_content_options=prev_content_options,
+                )
+            except Exception as _lib_err:
+                logger.warning("被动同步备选库失败 item_id=%s: %s", item_id, _lib_err)
 
         return JSONResponse({
             "ok": True,

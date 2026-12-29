@@ -292,6 +292,148 @@ START = r"""
 })()
 """
 
+ARROW_PROBE = r"""
+(async () => {
+  const s = (ms) => new Promise(r => setTimeout(r, ms));
+  const dsh = document.querySelector('#tabDsh iframe').contentWindow;
+  const cd = dsh.__cz.canvasDoc();
+  const aFrame = cd.querySelector('.cz-mod[data-mod="A"] > iframe');
+  const ad = aFrame && aFrame.contentDocument;
+  const box = ad && ad.getElementById('dashSessionChips');
+  const main = ad && ad.querySelector('.panel-main');
+  if (!box || !main) return {ready: false};
+  const aWin = ad.defaultView;
+  const chips = [].slice.call(box.children);
+  const opac = (which) => parseFloat(aWin.getComputedStyle(main, which).opacity);
+  const snap = () => ({
+    l: opac('::before'), r: opac('::after'),
+    hostL: main.classList.contains('has-chips-fade-l'),
+    hostR: main.classList.contains('has-chips-fade-r'),
+  });
+  const fire = () => box.dispatchEvent(new aWin.Event('scroll'));
+  const origScroll = box.scrollLeft;
+  const max = box.scrollWidth - box.clientWidth;
+  const out = {
+    ready: true, max, mainKids: main.children.length, boxKids: chips.length,
+    allChips: chips.every((c) => c.classList.contains('dash-session-chip')),
+    pe: aWin.getComputedStyle(main, '::before').pointerEvents,
+    peR: aWin.getComputedStyle(main, '::after').pointerEvents,
+  };
+  const raf2 = () => new Promise((r) => aWin.requestAnimationFrame(() => aWin.requestAnimationFrame(r)));
+  const goto = async (x) => { box.scrollLeft = x; fire(); await s(360); await raf2(); await s(140); };
+  await goto(0);
+  out.leftEdge = snap();
+  out.arrowY = aWin.getComputedStyle(main).getPropertyValue('--chips-arrow-y').trim();
+  out.expectArrowY = (box.offsetTop + box.offsetHeight - 14).toFixed(1) + 'px';
+  await goto(Math.round(max / 2));
+  out.mid = snap();
+  await goto(max);
+  out.right = snap();
+  chips.forEach((c, i) => { if (i) c.style.display = 'none'; });
+  await goto(0);
+  out.noOverflow = snap();
+  chips.forEach((c) => { c.style.display = ''; });
+  await goto(origScroll > 0 ? origScroll : 0);
+  out.restored = { chips: [].slice.call(box.children).length, scroll: box.scrollLeft };
+  return out;
+})()
+"""
+
+RUN_ARROW_PROBE = r"""
+(() => {
+  const dsh = document.querySelector('#tabDsh iframe').contentWindow;
+  const cd = dsh.__cz.canvasDoc();
+  const aFrame = cd.querySelector('.cz-mod[data-mod="A"] > iframe');
+  const ad = aFrame && aFrame.contentDocument;
+  const box = ad && ad.getElementById('dashSessionChips');
+  const main = ad && ad.querySelector('.panel-main');
+  const dash = ad && ad.querySelector('#dash');
+  if (!box || !main || !dash) return {ready: false};
+  const aWin = ad.defaultView;
+  return {
+    ready: true,
+    mode: dash.dataset.mode,
+    l: parseFloat(aWin.getComputedStyle(main, '::before').opacity),
+    r: parseFloat(aWin.getComputedStyle(main, '::after').opacity),
+    hostL: main.classList.contains('has-chips-fade-l'),
+    hostR: main.classList.contains('has-chips-fade-r'),
+  };
+})()
+"""
+
+OVERLAY_PROBE = r"""
+(async () => {
+  const s = (ms) => new Promise(r => setTimeout(r, ms));
+  const dsh = document.querySelector('#tabDsh iframe').contentWindow;
+  const cd = dsh.__cz.canvasDoc();
+  const win = cd.defaultView;
+  const frameEl = dsh.document.getElementById('czCanvas');
+  const rect = (el) => {
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return {t:+b.top.toFixed(1), l:+b.left.toFixed(1), r:+b.right.toFixed(1), b:+b.bottom.toFixed(1), w:+b.width.toFixed(1), h:+b.height.toFixed(1)};
+  };
+  /* 独立复算浏览器可视带（与宿主 canvasBand() 同口径），不复用 CSS 变量里的值当期望 */
+  const ir = frameEl.getBoundingClientRect();
+  const docH = frameEl.offsetHeight || ir.height || 0;
+  const vh = dsh.innerHeight || 0;
+  let k = (docH > 0 && ir.height > 0) ? ir.height / docH : 1;
+  if (!(k > 0.05 && k < 20)) k = 1;
+  const bTop = Math.max(0, -ir.top / k);
+  let bBot = Math.min(docH, (vh - ir.top) / k);
+  if (!(bBot > bTop)) bBot = Math.min(docH, bTop + Math.max(320, vh - 16));
+  if (bBot > docH) bBot = docH;
+  const band = {t: Math.round(bTop), h: Math.max(160, Math.round(bBot - bTop))};
+
+  dsh.__cz.openCardOverlay();
+  await s(520);
+  const overlay = cd.getElementById('czCardOverlay');
+  const backdrop = cd.getElementById('czOverlayBackdrop');
+  const popup = cd.getElementById('czCardPopup');
+  const ocs = win.getComputedStyle(overlay);
+  const bcs = win.getComputedStyle(backdrop);
+  const out = {
+    parentTag: overlay.parentElement ? overlay.parentElement.tagName : null,
+    overlayPos: ocs.position,
+    overlayZ: ocs.zIndex,
+    band: band,
+    docClientW: cd.documentElement.clientWidth,
+    overlayRect: rect(overlay),
+    backdropRect: rect(backdrop),
+    backdropBg: bcs.backgroundColor,
+    backdropOpacity: bcs.opacity,
+    backdropFilter: (bcs.backdropFilter || bcs.webkitBackdropFilter || ''),
+    popupRect: rect(popup),
+    opened: overlay.classList.contains('is-open'),
+  };
+  /* Q3=A：点卡片本体不关 */
+  popup.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await s(120);
+  out.stayOpenOnPopupClick = overlay.classList.contains('is-open');
+  /* 点遮罩空白关闭 */
+  backdrop.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await s(460);
+  out.closedByBackdrop = !overlay.classList.contains('is-open') && overlay.style.display === 'none';
+  out.residual = {
+    display: overlay.style.display,
+    pointerEvents: overlay.style.pointerEvents,
+    popupTransform: popup.style.transform,
+    popupOpacity: popup.style.opacity,
+    backdropOpacity: backdrop.style.opacity,
+    backdropTransition: backdrop.style.transition,
+  };
+  /* Esc 关闭 */
+  dsh.__cz.openCardOverlay();
+  await s(460);
+  const reopened = overlay.classList.contains('is-open');
+  cd.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await s(460);
+  out.closedByEsc = reopened && !overlay.classList.contains('is-open');
+  out.escResidualDisplay = overlay.style.display;
+  return out;
+})()
+"""
+
 STOP = r"""
 (async () => {
   const s = (ms) => new Promise(r => setTimeout(r, ms));
@@ -453,9 +595,73 @@ def run_viewport(ws, base, w, h, mobile, label, cookie):
                   and "inset" in o["shadow"] and "3px" in o["shadow"],
         chip_probe))
 
+    arrows = evaluate(ws, ARROW_PROBE)
+    results.append(check(
+        "chips_arrows",
+        "chips 左右提示三角四态按需显隐（未溢出无 / 最左仅右 / 中间双 / 最右仅左），pointer-events:none 且 .panel-main 仍 4 个直接子节点",
+        lambda o: isinstance(o, dict) and o.get("ready")
+                  and o["max"] > 1
+                  and o["leftEdge"]["hostR"] and not o["leftEdge"]["hostL"]
+                  and o["leftEdge"]["r"] > 0.5 and o["leftEdge"]["l"] <= 0.02
+                  and o["mid"]["hostL"] and o["mid"]["hostR"]
+                  and o["mid"]["l"] > 0.5 and o["mid"]["r"] > 0.5
+                  and o["right"]["hostL"] and not o["right"]["hostR"]
+                  and o["right"]["l"] > 0.5 and o["right"]["r"] <= 0.02
+                  and not o["noOverflow"]["hostL"] and not o["noOverflow"]["hostR"]
+                  and o["noOverflow"]["l"] <= 0.02 and o["noOverflow"]["r"] <= 0.02
+                  and o.get("pe") == "none" and o.get("peR") == "none"
+                  and o.get("mainKids") == 4
+                  and o.get("allChips") is True
+                  and o.get("arrowY") == o.get("expectArrowY")
+                  and o["restored"]["chips"] == o["boxKids"],
+        arrows))
+
+    overlay_probe = evaluate(ws, OVERLAY_PROBE)
+    results.append(check(
+        "overlay_band",
+        "练习卡遮罩挂画布 body 顶层、fixed 铺满可视带，暗层/毛玻璃归 .cz-card-overlay-backdrop（±1px）",
+        lambda o: isinstance(o, dict)
+                  and o.get("parentTag") == "BODY"
+                  and o.get("overlayPos") == "fixed"
+                  and o.get("opened")
+                  and o["backdropRect"] is not None
+                  and abs(o["backdropRect"]["t"] - o["band"]["t"]) <= 1
+                  and abs(o["backdropRect"]["h"] - o["band"]["h"]) <= 1
+                  and abs(o["backdropRect"]["l"] - o["overlayRect"]["l"]) <= 1
+                  and abs(o["backdropRect"]["w"] - o["overlayRect"]["w"]) <= 1
+                  and o["overlayRect"]["l"] <= 1
+                  and o["overlayRect"]["w"] >= o["docClientW"] - 16
+                  and o.get("backdropBg") not in ("rgba(0, 0, 0, 0)", "transparent", "", None)
+                  and "blur" in (o.get("backdropFilter") or "")
+                  and float(o.get("backdropOpacity") or 0) > 0.5,
+        overlay_probe))
+    results.append(check(
+        "overlay_interaction",
+        "弹窗留在可视带内；点卡片本体不关、点遮罩与 Esc 关闭且无残留 inline style",
+        lambda o: isinstance(o, dict)
+                  and o["popupRect"]["t"] >= o["band"]["t"] - 1
+                  and o["popupRect"]["b"] <= o["band"]["t"] + o["band"]["h"] + 1
+                  and o.get("stayOpenOnPopupClick") and o.get("closedByBackdrop") and o.get("closedByEsc")
+                  and o["residual"]["display"] == "none"
+                  and o["residual"]["pointerEvents"] == ""
+                  and o["residual"]["popupTransform"] == ""
+                  and o["residual"]["popupOpacity"] == ""
+                  and o["residual"]["backdropOpacity"] == ""
+                  and o["residual"]["backdropTransition"] == ""
+                  and o.get("escResidualDisplay") == "none",
+        overlay_probe))
+
     evaluate(ws, START)
     run = evaluate(ws, MEASURE)
     run["errs"] = drain_errors(ws)
+    run_arrows = evaluate(ws, RUN_ARROW_PROBE)
+    results.append(check(
+        "chips_arrows_run",
+        "计时态左右提示三角完全不可见（opacity 0 + 父容器类清空）",
+        lambda o: isinstance(o, dict) and o.get("ready") and o.get("mode") == "run"
+                  and float(o.get("l") or 0) == 0 and float(o.get("r") or 0) == 0
+                  and not o.get("hostL") and not o.get("hostR"),
+        run_arrows))
     results.append(check(
         "running", "点击开始进入计时态",
         lambda s: "stage-running" in (s or ""), run.get("stageClass")))

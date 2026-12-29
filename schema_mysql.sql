@@ -225,4 +225,23 @@ CREATE TABLE `weekly_assignments` (
 -- SKIP: CREATE INDEX idx_practice_sessions_date ON practice_sessions(practice_date)  (col practice_date is TEXT, MySQL 5.7 索引需前缀长度, 业务允许跳过);
 CREATE INDEX idx_practice_sessions_item_date ON practice_sessions(item_id, practice_date);
 -- SKIP: CREATE INDEX idx_practices_date ON daily_practices(date)  (col date is TEXT, MySQL 5.7 索引需前缀长度, 业务允许跳过);
+
+DROP TABLE IF EXISTS `practice_item_session_library`;
+CREATE TABLE practice_item_session_library (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    item_id      BIGINT NOT NULL,
+    name         VARCHAR(100) NOT NULL,
+    bpm          INT NULL,
+    note         VARCHAR(8) NOT NULL DEFAULT '♩',
+    requirement  VARCHAR(255) NOT NULL DEFAULT '',
+    is_visible   TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order   INT NOT NULL DEFAULT 0,
+    source       VARCHAR(32) NOT NULL DEFAULT 'config',
+    last_used_at DATETIME NULL,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY idx_pisl_item_name (item_id, name),
+    INDEX idx_pisl_item_vis (item_id, is_visible, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 SET FOREIGN_KEY_CHECKS=1;
