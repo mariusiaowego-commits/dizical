@@ -357,6 +357,13 @@ def test_assignment_updates_library_visible_set_and_resave_keeps_it(client, auth
     assert "旧展示" in hidden_names
     assert "库内隐藏" in hidden_names
 
+    hist_before_resave = test_client.get(
+        f"/config/api/practice/items/{item_id}/session-history"
+    ).json()["history"]
+    current_before_resave = next(h for h in hist_before_resave if h["is_current"])
+    assert current_before_resave["source"] == "assignment"
+    assert [s["name"] for s in current_before_resave["sessions"]] == ["老师新环节"]
+
     resave = test_client.put(
         f"/config/api/practice/items/{item_id}/session-library",
         json={"entries": lib},
@@ -369,7 +376,6 @@ def test_assignment_updates_library_visible_set_and_resave_keeps_it(client, auth
     hist = test_client.get(f"/config/api/practice/items/{item_id}/session-history").json()["history"]
     current = next(h for h in hist if h["is_current"])
     assert [s["name"] for s in current["sessions"]] == ["老师新环节"]
-    assert current["source"] == "assignment" or current["cycle_id"] != old_cycle_id
 
     rewritten = [{"name": "历史改写", "bpm": 50, "note": "♩", "requirement": "只改历史"}]
     hist_put = test_client.put(
@@ -383,6 +389,290 @@ def test_assignment_updates_library_visible_set_and_resave_keeps_it(client, auth
     items_after = test_client.get("/config/api/practice/items", params={"include_archived": "true"}).json()["items"]
     item_after = next(i for i in items_after if i["item_id"] == item_id)
     assert [s["name"] for s in item_after["sessions"]] == ["老师新环节"]
+
+
+def _library_entries(test_client, item_id):
+    res = test_client.get(f"/config/api/practice/items/{item_id}/session-library")
+    assert res.status_code == 200, res.text
+    return res.json()["entries"]
+
+
+def _item_row(test_client, item_id):
+    items = test_client.get("/config/api/practice/items", params={"include_archived": "true"}).json()["items"]
+    return next(i for i in items if i["item_id"] == item_id)
+
+
+def _current_snapshot(test_client, item_id):
+    hist = test_client.get(f"/config/api/practice/items/{item_id}/session-history").json()["history"]
+    return next(h for h in hist if h["is_current"])
+
+
+def test_assignment_keeps_old_content_options_hidden_when_library_never_initialized(client, auth_as):
+    """备选库从未单独初始化时，老师要求写入后，旧 content_options 环节以隐藏留在库里。"""
+    test_client, db = client
+    old = [{"name": "旧环节", "bpm": 60, "note": "♩", "requirement": "留着"}]
+    item_id = _insert_item(
+        db,
+        "未初始化备选库",
+        content_options=json.dumps(old, ensure_ascii=False),
+    )
+    auth_as("dad")
+
+    new = [{"name": "老师新环节", "bpm": 88, "note": "♩", "requirement": "新"}]
+    posted = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{"item": "未初始化备选库", "item_id": item_id, "sessions": new}],
+    })
+    assert posted.status_code == 200, posted.text
+    assert posted.json()["sync_ok"] is True
+    assert posted.json()["is_current"] is True
+
+    entries = _library_entries(test_client, item_id)
+    by_name = {e["name"]: e for e in entries}
+    assert "旧环节" in by_name
+    assert by_name["旧环节"]["is_visible"] == 0
+    assert by_name["老师新环节"]["is_visible"] == 1
+    assert [e["name"] for e in entries if e["name"] == "旧环节"] == ["旧环节"]
+
+
+def test_historical_assignment_does_not_change_library_or_current_cycle(client, auth_as):
+    """早于当前周期的老师要求，写入和再更新都不动备选库、content_options 和当前快照。"""
+    test_client, db = client
+    item_id = _insert_item(db, "历史作业不入库")
+    auth_as("dad")
+
+    current_sessions = [{"name": "当前展示", "bpm": 80, "note": "♩", "requirement": "现"}]
+    current_post = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{"item": "历史作业不入库", "item_id": item_id, "sessions": current_sessions}],
+    })
+    assert current_post.status_code == 200, current_post.text
+    assert current_post.json()["is_current"] is True
+
+    visible_before = [e["name"] for e in _library_entries(test_client, item_id) if e["is_visible"]]
+    content_before = _item_row(test_client, item_id)["content_options"]
+    snap_before = _current_snapshot(test_client, item_id)
+    assert visible_before == ["当前展示"]
+
+    historical = [{"name": "历史作业环节", "bpm": 50, "note": "♩", "requirement": "旧课"}]
+    posted = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-11-02",
+        "items": [{"item": "历史作业不入库", "item_id": item_id, "sessions": historical}],
+    })
+    assert posted.status_code == 200, posted.text
+    assert posted.json()["is_current"] is False
+
+    def _unchanged(forbidden_names):
+        entries = _library_entries(test_client, item_id)
+        assert [e["name"] for e in entries if e["is_visible"]] == visible_before
+        assert _item_row(test_client, item_id)["content_options"] == content_before
+        snap = _current_snapshot(test_client, item_id)
+        assert snap["cycle_id"] == snap_before["cycle_id"]
+        assert snap["sessions"] == snap_before["sessions"]
+        names = {e["name"] for e in entries}
+        assert forbidden_names.isdisjoint(names)
+
+    _unchanged({"历史作业环节"})
+
+    rewritten = [{"name": "历史再改", "bpm": 54, "note": "♪", "requirement": "仍是历史"}]
+    updated = test_client.put("/config/api/assignments/2026-11-02", json={
+        "items": [{"item": "历史作业不入库", "item_id": item_id, "sessions": rewritten}],
+        "notes": "改历史日期",
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["is_current"] is False
+    _unchanged({"历史作业环节", "历史再改"})
+
+
+def test_assignment_clear_sessions_hides_library_entries_without_deleting(client, auth_as):
+    """省略 sessions 不清空；显式 sessions: [] 把可见集合藏起来，不物理删除。"""
+    test_client, db = client
+    item_id = _insert_item(db, "清空可见集合")
+    auth_as("dad")
+
+    session_a = {"name": "环节A", "bpm": 60, "note": "♩", "requirement": "甲"}
+    session_b = {"name": "环节B", "bpm": 72, "note": "♪", "requirement": "乙"}
+    posted = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{"item": "清空可见集合", "item_id": item_id, "sessions": [session_a, session_b]}],
+        "notes": "初版",
+    })
+    assert posted.status_code == 200, posted.text
+
+    seeded = _library_entries(test_client, item_id)
+    hidden_put = test_client.put(
+        f"/config/api/practice/items/{item_id}/session-library",
+        json={
+            "entries": seeded + [
+                {"name": "库内隐藏", "bpm": 50, "note": "♩", "requirement": "", "is_visible": 0},
+            ]
+        },
+    )
+    assert hidden_put.status_code == 200, hidden_put.text
+
+    omitted = test_client.put("/config/api/assignments/2026-12-27", json={
+        "items": [{"item": "清空可见集合", "item_id": item_id, "requirement": "只改备注"}],
+        "notes": "只改备注",
+    })
+    assert omitted.status_code == 200, omitted.text
+    after_omit = _library_entries(test_client, item_id)
+    assert [e["name"] for e in after_omit if e["is_visible"]] == ["环节A", "环节B"]
+
+    cleared = test_client.put("/config/api/assignments/2026-12-27", json={
+        "items": [{"item": "清空可见集合", "item_id": item_id, "requirement": "清空", "sessions": []}],
+        "notes": "清空",
+    })
+    assert cleared.status_code == 200, cleared.text
+    assert _item_row(test_client, item_id)["content_options"] == ""
+    after_clear = _library_entries(test_client, item_id)
+    assert [e["name"] for e in after_clear if e["is_visible"]] == []
+    assert {e["name"] for e in after_clear} == {"环节A", "环节B", "库内隐藏"}
+    assert all(e["is_visible"] == 0 for e in after_clear)
+
+    resave = test_client.put(
+        f"/config/api/practice/items/{item_id}/session-library",
+        json={"entries": after_clear},
+    )
+    assert resave.status_code == 200, resave.text
+    assert _current_snapshot(test_client, item_id)["sessions"] == []
+    assert _item_row(test_client, item_id)["content_options"] == ""
+
+
+def test_assignment_reuses_hidden_library_row_instead_of_inserting(client, auth_as):
+    """同名隐藏项被当前周期再次写入时复用原行，并把它变成可见。"""
+    test_client, db = client
+    item_id = _insert_item(db, "同名复用")
+    auth_as("dad")
+
+    seeded = test_client.put(
+        f"/config/api/practice/items/{item_id}/session-library",
+        json={
+            "entries": [
+                {"name": "当前可见", "bpm": 70, "note": "♩", "requirement": "现", "is_visible": 1},
+                {"name": "旧隐藏", "bpm": 60, "note": "♩", "requirement": "藏", "is_visible": 0},
+            ]
+        },
+    )
+    assert seeded.status_code == 200, seeded.text
+    hidden_id = next(e["id"] for e in seeded.json()["entries"] if e["name"] == "旧隐藏")
+
+    posted = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{
+            "item": "同名复用",
+            "item_id": item_id,
+            "sessions": [{"name": "旧隐藏", "bpm": 92, "note": "♪", "requirement": "再展示"}],
+        }],
+    })
+    assert posted.status_code == 200, posted.text
+    assert posted.json()["is_current"] is True
+
+    entries = _library_entries(test_client, item_id)
+    same_name = [e for e in entries if e["name"] == "旧隐藏"]
+    assert len(same_name) == 1
+    assert same_name[0]["id"] == hidden_id
+    assert same_name[0]["is_visible"] == 1
+    assert same_name[0]["bpm"] == 92
+    former = next(e for e in entries if e["name"] == "当前可见")
+    assert former["is_visible"] == 0
+
+
+def test_assignment_library_sync_failure_is_observable(client, auth_as, monkeypatch):
+    """备选库同步失败不把已经写好的作业和当前周期变成失败。"""
+    test_client, db = client
+    item_id = _insert_item(
+        db,
+        "库同步失败仍成功",
+        content_options=json.dumps(
+            [{"name": "旧环节", "bpm": 60, "note": "♩", "requirement": "旧"}],
+            ensure_ascii=False,
+        ),
+    )
+    auth_as("dad")
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("lib boom")
+
+    monkeypatch.setattr(lib_module, "sync_from_content_options", _boom)
+
+    new = [{"name": "新环节", "bpm": 90, "note": "♩", "requirement": "已写入"}]
+    posted = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{"item": "库同步失败仍成功", "item_id": item_id, "sessions": new}],
+        "notes": "作业已存",
+    })
+    assert posted.status_code == 200, posted.text
+    body = posted.json()
+    assert body["ok"] is True
+    assert body["sync_ok"] is True
+    assert body["library_sync_ok"] is False
+    assert "lib boom" in (body.get("library_sync_error") or "")
+
+    saved = db.get_weekly_assignment_by_date("2026-12-27")
+    assert saved is not None
+    assert saved["items"][0]["sessions"][0]["name"] == "新环节"
+    assert [s["name"] for s in _item_row(test_client, item_id)["sessions"]] == ["新环节"]
+    assert [s["name"] for s in _current_snapshot(test_client, item_id)["sessions"]] == ["新环节"]
+
+
+def test_delete_assignment_and_copy_from_cycle_keep_library_in_sync(client, auth_as):
+    """删除当前作业回滚 content_options 时备选库跟着回滚；从历史周期复制成当前周期时同样跟上。"""
+    test_client, db = client
+    item_id = _insert_item(db, "删除与复制对齐")
+    auth_as("dad")
+
+    old = [{"name": "旧展示", "bpm": 60, "note": "♩", "requirement": "旧"}]
+    first = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-13",
+        "items": [{"item": "删除与复制对齐", "item_id": item_id, "sessions": old}],
+    })
+    assert first.status_code == 200, first.text
+    cycle1_id = first.json()["cycle_id"]
+
+    teacher = [{"name": "老师新环节", "bpm": 88, "note": "♩", "requirement": "新"}]
+    second = test_client.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-27",
+        "items": [{"item": "删除与复制对齐", "item_id": item_id, "sessions": teacher}],
+    })
+    assert second.status_code == 200, second.text
+    assert second.json()["is_current"] is True
+
+    deleted = test_client.delete("/config/api/assignments/2026-12-27")
+    assert deleted.status_code == 200, deleted.text
+    assert [s["name"] for s in _item_row(test_client, item_id)["sessions"]] == ["旧展示"]
+    after_delete = _library_entries(test_client, item_id)
+    assert [e["name"] for e in after_delete if e["is_visible"]] == ["旧展示"]
+    teacher_row = next(e for e in after_delete if e["name"] == "老师新环节")
+    assert teacher_row["is_visible"] == 0
+
+    resave = test_client.put(
+        f"/config/api/practice/items/{item_id}/session-library",
+        json={"entries": after_delete},
+    )
+    assert resave.status_code == 200, resave.text
+    after_resave = _library_entries(test_client, item_id)
+    assert [e["name"] for e in after_resave if e["is_visible"]] == ["旧展示"]
+    assert next(e for e in after_resave if e["name"] == "老师新环节")["is_visible"] == 0
+
+    copied = test_client.post("/config/api/practice/cycles", json={
+        "name": "从周期1复制",
+        "copy_from_cycle_id": cycle1_id,
+        "start_date": "2026-12-28",
+    })
+    assert copied.status_code == 200, copied.text
+    body = copied.json()
+    assert body["ok"] is True
+    new_cycle_id = body["cycle"]["id"]
+    assert body["library_sync_ok"] is True
+
+    items = test_client.get(
+        "/config/api/practice/items",
+        params={"include_archived": "true", "cycle_id": str(new_cycle_id)},
+    ).json()["items"]
+    copied_item = next(i for i in items if i["item_id"] == item_id)
+    assert [s["name"] for s in copied_item["sessions"]] == ["旧展示"]
+    assert [s["name"] for s in _item_row(test_client, item_id)["sessions"]] == ["旧展示"]
+    assert [e["name"] for e in _library_entries(test_client, item_id) if e["is_visible"]] == ["旧展示"]
 
 
 def test_api_log_archives_new_session_hidden_and_never_overwrites_or_blocks(client, auth_as, monkeypatch):

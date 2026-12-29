@@ -541,6 +541,7 @@ def create_cycle(
     )
 
     # 若显式从更早的历史周期复制，且新周期成为当前周期，同步物化回 practice_items.content_options
+    materialized: List[Tuple[int, List[Dict[str, Any]]]] = []
     if copy_from_cycle_id is not None and is_current:
         rows = _query_dicts(
             conn,
@@ -553,9 +554,10 @@ def create_cycle(
             _update_item_content_options_in_conn(
                 conn, is_mysql, int(r["item_id"]), serialize_practice_sessions(sessions)
             )
+            materialized.append((int(r["item_id"]), sessions))
 
     refreshed = _get_cycle_by_id_no_ensure(conn, is_mysql, new_id)
-    return {"cycle": refreshed, "copied_items": copied}
+    return {"cycle": refreshed, "copied_items": copied, "materialized": materialized}
 
 
 def sync_assignment_cycle_sessions(
@@ -859,17 +861,23 @@ def get_item_session_history(conn, is_mysql: bool, item_id: int) -> List[Dict[st
     return history
 
 
-def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -> None:
-    """删除老师要求时，如果对应周期完全是 assignment 自动创建且无人工编辑，一并清理避免脏周期残留。"""
+def cleanup_assignment_cycle_on_delete(
+    conn, is_mysql: bool, lesson_date: str
+) -> List[Tuple[int, List[Dict[str, Any]]]]:
+    """删除老师要求时，如果对应周期完全是 assignment 自动创建且无人工编辑，一并清理避免脏周期残留。
+
+    返回实际写回 content_options 的 [(item_id, sessions), ...]。
+    没删、不是当前周期、或没有回滚时返回 []。
+    """
     _ensure_tables_if_needed(conn, is_mysql)
     ld_str = _to_date_str(lesson_date)
     if not ld_str:
-        return
+        return []
     cycle = _query_one(
         conn, is_mysql, "SELECT * FROM practice_cycles WHERE lesson_date = ?", (ld_str,)
     )
     if not cycle or cycle.get("source") != "assignment":
-        return
+        return []
     cid = int(cycle["id"])
     manual_row = _query_one(
         conn,
@@ -878,7 +886,7 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
         (cid,),
     )
     if manual_row and int(manual_row.get("cnt") or 0) > 0:
-        return
+        return []
     all_cycles = _get_all_cycles_raw(conn, is_mysql)
     was_current = bool(all_cycles and int(all_cycles[0]["id"]) == cid)
     affected_ids = [
@@ -892,6 +900,7 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
     ]
     _exec_write(conn, is_mysql, "DELETE FROM practice_item_cycle_sessions WHERE cycle_id = ?", (cid,))
     _exec_write(conn, is_mysql, "DELETE FROM practice_cycles WHERE id = ?", (cid,))
+    rolled_back: List[Tuple[int, List[Dict[str, Any]]]] = []
     if was_current and affected_ids:
         remaining = _get_all_cycles_raw(conn, is_mysql)
         prev_map = (
@@ -904,6 +913,8 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
             _update_item_content_options_in_conn(
                 conn, is_mysql, iid, serialize_practice_sessions(prev_sessions)
             )
+            rolled_back.append((iid, prev_sessions))
+    return rolled_back
 
 
 def cleanup_item_history(conn, is_mysql: bool, item_id: int) -> None:

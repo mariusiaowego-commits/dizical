@@ -807,10 +807,13 @@ class Database(BaseBackend):
         with self._get_connection() as conn:
             return _practice_cycles.get_item_session_history(conn, is_mysql=False, item_id=item_id)
 
-    def cleanup_assignment_cycle_on_delete(self, lesson_date: str) -> None:
+    def cleanup_assignment_cycle_on_delete(self, lesson_date: str) -> List:
         with self._get_connection() as conn:
-            _practice_cycles.cleanup_assignment_cycle_on_delete(conn, is_mysql=False, lesson_date=lesson_date)
+            rolled_back = _practice_cycles.cleanup_assignment_cycle_on_delete(
+                conn, is_mysql=False, lesson_date=lesson_date
+            )
             conn.commit()
+            return rolled_back
 
     def update_practice_item_sort_order(self, item_id: int, sort_order: int) -> None:
         with self._get_connection() as conn:
