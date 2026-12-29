@@ -249,6 +249,135 @@
       padding: 16px 32px;
       background: white;
       border-bottom: 1px solid rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .cycle-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #FAFCFA;
+      border: 1px solid rgba(168, 213, 186, 0.45);
+      border-radius: 14px;
+    }
+
+    .cycle-bar-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #4F7A58;
+      white-space: nowrap;
+    }
+
+    .cycle-select {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #D5E8D8;
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      min-width: 180px;
+      outline: none;
+    }
+
+    .cycle-select:focus {
+      border-color: var(--sage);
+      box-shadow: 0 0 0 3px rgba(168, 213, 186, 0.25);
+    }
+
+    .cycle-status-badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(168, 213, 186, 0.25);
+      color: #3E6B47;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .cycle-status-badge.history {
+      background: rgba(197, 184, 217, 0.35);
+      color: #5C4B7D;
+    }
+
+    .cycle-new-btn {
+      margin-left: auto;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--sage);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .cycle-new-btn:hover {
+      box-shadow: 0 3px 10px rgba(168, 213, 186, 0.45);
+    }
+
+    .item-session-history {
+      display: none;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed rgba(168, 213, 186, 0.6);
+    }
+
+    .item-session-history.open {
+      display: block;
+    }
+
+    .history-cycle-card {
+      background: #fff;
+      border: 1px solid #E4ECE5;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+
+    .history-cycle-card:last-child {
+      margin-bottom: 0;
+    }
+
+    .history-cycle-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+      color: #4F7A58;
+      font-weight: 600;
+    }
+
+    .history-source-tag {
+      font-weight: 500;
+      font-size: 11px;
+      color: #7F8C8D;
+      background: rgba(0, 0, 0, 0.05);
+      border-radius: 999px;
+      padding: 1px 8px;
+    }
+
+    .history-session-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .history-session-chip {
+      background: #F4F9F5;
+      border: 1px solid #D5E8D8;
+      border-radius: 8px;
+      padding: 3px 8px;
+      color: var(--text);
+      line-height: 1.4;
     }
 
     .search-input {
@@ -992,6 +1121,14 @@
       </div>
 
       <div class="search-bar">
+        <div class="cycle-bar" id="cycleBar">
+          <span class="cycle-bar-label">练习周期</span>
+          <select class="cycle-select" id="cycleSelect" aria-label="选择练习周期">
+            <option value="">当前周期</option>
+          </select>
+          <span class="cycle-status-badge" id="cycleStatusBadge">当前周期</span>
+          <button type="button" class="cycle-new-btn" id="newCycleBtn">+ 开启新周期</button>
+        </div>
         <input type="text" class="search-input" id="searchInput" placeholder="搜索小科目" aria-label="搜索小科目">
       </div>
 
@@ -1065,7 +1202,11 @@
       categories: [],
       selectedCatId: null,
       items: [],
-      filteredItems: []
+      filteredItems: [],
+      cycles: [],
+      selectedCycleId: null,
+      currentCycleId: null,
+      isCurrentCycle: true
     };
 
     // ── API 调用 ──────────────────────────────────────────────────────────────
@@ -1076,10 +1217,83 @@
       renderCategories();
     }
 
+    async function fetchCycles() {
+      try {
+        const res = await fetch('/config/api/practice/cycles');
+        const data = await res.json();
+        state.cycles = data.cycles || [];
+        state.currentCycleId = data.current_cycle_id || null;
+        if (state.selectedCycleId && !state.cycles.some(c => c.id === state.selectedCycleId)) {
+          state.selectedCycleId = state.currentCycleId;
+        }
+        if (state.selectedCycleId == null && state.currentCycleId != null) {
+          state.selectedCycleId = state.currentCycleId;
+        }
+        state.isCurrentCycle = !state.selectedCycleId || state.selectedCycleId === state.currentCycleId;
+        renderCycleBar();
+      } catch (e) {
+        // 周期接口异常不阻塞基础科目配置
+      }
+    }
+
+    function renderCycleBar() {
+      const select = document.getElementById('cycleSelect');
+      const badge = document.getElementById('cycleStatusBadge');
+      if (!select || !badge) return;
+      if (!state.cycles.length) {
+        select.innerHTML = '<option value="">初始周期（未存档）</option>';
+        badge.textContent = '当前周期';
+        badge.className = 'cycle-status-badge';
+        return;
+      }
+      select.innerHTML = state.cycles.map(c => {
+        const dateText = c.lesson_date || c.start_date || '';
+        const label = `${c.name}${dateText ? ' · ' + dateText : ''}${c.is_current ? '（当前）' : ''}`;
+        const sel = c.id === state.selectedCycleId ? ' selected' : '';
+        return `<option value="${c.id}"${sel}>${escAttr(label)}</option>`;
+      }).join('');
+      if (state.isCurrentCycle) {
+        badge.textContent = '当前周期';
+        badge.className = 'cycle-status-badge';
+      } else {
+        badge.textContent = '历史周期';
+        badge.className = 'cycle-status-badge history';
+      }
+    }
+
+    async function createCycle(name) {
+      const payload = {};
+      if (name && name.trim()) payload.name = name.trim();
+      const res = await fetch('/config/api/practice/cycles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.ok && data.cycle) {
+        state.selectedCycleId = data.cycle.id;
+        showToast('success', `已开启「${data.cycle.name}」（复制 ${data.copied_items || 0} 个科目）`);
+        await fetchCycles();
+        await fetchItems();
+      } else {
+        showToast('error', data.error || '开启新周期失败');
+      }
+      return data;
+    }
+
     async function fetchItems() {
-      const res = await fetch('/config/api/practice/items?include_archived=true');
+      const params = new URLSearchParams({ include_archived: 'true' });
+      if (state.selectedCycleId && state.currentCycleId && state.selectedCycleId !== state.currentCycleId) {
+        params.set('cycle_id', String(state.selectedCycleId));
+      }
+      const res = await fetch('/config/api/practice/items?' + params.toString());
       const data = await res.json();
       state.items = data.items || [];
+      if (data.current_cycle_id != null) {
+        state.currentCycleId = data.current_cycle_id;
+      }
+      state.isCurrentCycle = data.is_current_cycle !== false;
+      renderCycleBar();
       filterAndRenderItems();
     }
 
@@ -1354,6 +1568,9 @@
       const badge = sessions.length
         ? `<span class="item-content-badge">${sessions.length} 个环节</span>`
         : '';
+      const historyCount = Number(item.history_count || 0);
+      const historyBtnLabel = historyCount > 0 ? `历史 (${historyCount})` : '历史';
+      const panelLabel = state.isCurrentCycle ? '练习环节预置' : '练习环节预置（历史周期）';
 
       return `
         <div class="item-card" data-id="${item.item_id}">
@@ -1387,7 +1604,7 @@
           </div>
           <div class="item-content-panel" id="contentPanel-${item.item_id}">
             <div class="panel-heading">
-              <label>练习环节预置</label>
+              <label>${panelLabel}</label>
               <details class="panel-help">
                 <summary aria-label="练习环节说明">?</summary>
                 <div class="panel-help-text">每个环节 = 一个练习 session，速度会联动节拍器与练习记录。名称必填，≤50 字；BPM 40–200，可空；要求 ≤200 字。清空全部 = 练习页用默认环节。最多 20 个。</div>
@@ -1397,12 +1614,61 @@
             <div class="session-rows" id="sessionRows-${item.item_id}">${sessions.map(s => sessionRowHtml(s)).join('')}</div>
             <div class="panel-actions">
               <button type="button" class="panel-btn ghost" onclick="addSessionRow(${item.item_id})">+ 加一个环节</button>
+              <button type="button" class="panel-btn cancel" onclick="toggleSessionHistory(${item.item_id})">${historyBtnLabel}</button>
               <button type="button" class="panel-btn cancel" onclick="toggleContentOptions(${item.item_id}, false)">取消</button>
               <button type="button" class="panel-btn save" onclick="saveContentOptions(${item.item_id})">保存</button>
             </div>
+            <div class="item-session-history" id="sessionHistory-${item.item_id}"></div>
           </div>
         </div>
       `;
+    }
+
+    function sessionSourceLabel(source) {
+      if (source === 'assignment') return '老师要求同步';
+      if (source === 'copied') return '继承上周期';
+      if (source === 'migration') return '历史迁移';
+      return '手动配置';
+    }
+
+    async function toggleSessionHistory(itemId) {
+      const box = document.getElementById(`sessionHistory-${itemId}`);
+      if (!box) return;
+      if (box.classList.contains('open')) {
+        box.classList.remove('open');
+        return;
+      }
+      box.classList.add('open');
+      box.innerHTML = '<div style="font-size:12px;color:#7F8C8D">正在加载历史记录…</div>';
+      try {
+        const res = await fetch(`/config/api/practice/items/${itemId}/session-history`);
+        const data = await res.json();
+        const history = (data && data.history) || [];
+        if (!history.length) {
+          box.innerHTML = '<div style="font-size:12px;color:#7F8C8D">暂无周期历史记录</div>';
+          return;
+        }
+        box.innerHTML = history.map(h => {
+          const dateText = h.lesson_date || h.start_date || '';
+          const chips = (h.sessions || []).length
+            ? h.sessions.map(s => {
+                const tempo = s.bpm ? ` ${s.note || '♩'}=${s.bpm}` : '';
+                const req = s.requirement ? ` · ${s.requirement}` : '';
+                return `<span class="history-session-chip">${escAttr(s.name)}${escAttr(tempo)}${escAttr(req)}</span>`;
+              }).join('')
+            : '<span style="color:#95A5A6">（空）</span>';
+          return `<div class="history-cycle-card">
+            <div class="history-cycle-head">
+              <span>${escAttr(h.cycle_name)}${dateText ? ' · ' + escAttr(dateText) : ''}</span>
+              ${h.is_current ? '<span class="cycle-status-badge">当前</span>' : ''}
+              <span class="history-source-tag">${sessionSourceLabel(h.source)}</span>
+            </div>
+            <div class="history-session-list">${chips}</div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        box.innerHTML = '<div style="font-size:12px;color:#FF6B6B">加载历史记录失败</div>';
+      }
     }
 
     function escAttr(v) {
@@ -1455,14 +1721,19 @@
         };
       }).filter(s => s.name);
       try {
+        const body = sessions.length ? { sessions } : { content_options: '' };
+        if (state.selectedCycleId != null) {
+          body.cycle_id = state.selectedCycleId;
+        }
         const res = await fetch(`/config/api/practice/items/${itemId}/content-options`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(sessions.length ? { sessions } : { content_options: '' }),
+          body: JSON.stringify(body),
         });
         const data = await res.json();
         if (data.ok) {
           showToast('success', data.options?.length ? `已保存 ${data.options.length} 个环节` : '已清空，将用默认环节');
+          await fetchCycles();
           await fetchItems();
         } else {
           showToast('error', data.error || '保存失败');
@@ -1706,6 +1977,22 @@
 
     document.getElementById('confirmModalCancel').addEventListener('click', () => hideModal('confirm'));
 
+    document.getElementById('cycleSelect').addEventListener('change', async (e) => {
+      const val = parseInt(e.target.value, 10);
+      state.selectedCycleId = isNaN(val) ? state.currentCycleId : val;
+      state.isCurrentCycle = !state.selectedCycleId || state.selectedCycleId === state.currentCycleId;
+      renderCycleBar();
+      await fetchItems();
+    });
+
+    document.getElementById('newCycleBtn').addEventListener('click', () => {
+      showModal('input', {
+        title: '开启新练习周期',
+        placeholder: '周期名称（如：第 20 期）',
+        onConfirm: (name) => createCycle(name)
+      });
+    });
+
     // 搜索
     document.getElementById('searchInput').addEventListener('input', () => {
       filterAndRenderItems();
@@ -1724,6 +2011,7 @@
     // ── 初始化 ────────────────────────────────────────────────────────────────
     async function init() {
       await fetchCategories();
+      await fetchCycles();
       renderContentHeader();
       await fetchItems();
       
