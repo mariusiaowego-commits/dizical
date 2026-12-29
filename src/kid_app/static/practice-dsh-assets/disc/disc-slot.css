@@ -16,7 +16,7 @@
   overflow: visible;
   --hall-stroke: 2px;
   --hall-rim: var(--hall-stroke);
-  --paw-clip-x: 8px;
+  --paw-clip-x: var(--hall-rim);
   --paw-kind: dragon;
   --paw-aspect: 0.8203;
   --d: 240px;
@@ -118,7 +118,7 @@
   z-index: 35;
   pointer-events: none;
 }
-/* 龙爪裁切：左右沿金框内缘（x = 8px / W-8px，字面量与金框厚度解耦）齐根切平；顶边按盘径放开（-0.70·D，绝不切爪尖）。
+/* 龙爪裁切：左右沿金框内缘（x = --hall-rim / W - --hall-rim，随金框厚度联动）齐根切平；顶边按盘径放开（-0.70·D，绝不切爪尖）。
    后爪底边不超过咬合线（视觉等价 demo 的后爪 < 银屏）；前爪显式声明自己的 clip-path，底边放开。 */
 .dsh-paw-clip {
   position: absolute;

@@ -532,8 +532,8 @@ def test_r15_sidebar_float_passthrough_and_card_shadow():
     assert "--cz-card-shadow:0 1px 2px rgba(0, 0, 0, 0.34), 0 7px 16px -6px rgba(0, 0, 0, 0.48);" in DSH
     assert "--cz-card-shadow:4px 5px 0 -1px rgba(18,36,120,0.22), 0 0 0 1px rgba(18,36,120,0.10);" in DSH
     assert "--cz-card-shadow:0 12px 26px" not in DSH
-    # 版本随 A 卡光盘层抬到 v3.74
-    assert "var DSH_VERSION = 'v3.74';" in DSH
+    # 版本随 A 卡光盘层抬到 v3.74，爪根裁切跟随金框后 v3.75，圆角内弧裁切 v3.76，火星/底栏微调 v3.77，面板垂直补偿两档全态 v3.78
+    assert "var DSH_VERSION = 'v3.78';" in DSH
 
 
 def test_r12_contracts_preserved():
