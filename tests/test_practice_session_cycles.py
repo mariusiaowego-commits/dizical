@@ -349,3 +349,251 @@ def test_templates_wire_cycle_ui_and_refresh():
     log_html = (ROOT / "src/kid_app/templates/config-practice-log.html").read_text(encoding="utf-8")
     assert "synced_items" in log_html
     assert "await loadItems()" in log_html
+
+
+def test_assignment_sync_with_none_stage_order_becomes_current_and_syncs(client, auth_as, monkeypatch):
+    """已有带期数周期时，新日期老师要求 stage_order=None 自动顺延为最新期并物化到科目配置。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "春江花月夜")
+
+    v1 = [{"name": "引子", "bpm": 60, "note": "♩", "requirement": "慢起"}]
+    v2 = [{"name": "主题提速", "bpm": 76, "note": "♩", "requirement": "连贯"}]
+    v3 = [{"name": "全曲连吹", "bpm": 88, "note": "♪", "requirement": "背谱"}]
+
+    r1 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-20",
+        stage_order=29,
+        stage_start="2026-12-20",
+        stage_end="2026-12-26",
+        item_sessions=[(item_id, v1)],
+    )
+    assert r1["is_current"] is True
+    cycle1_id = r1["cycle_id"]
+
+    # 直接调 sync，stage_order=None 且日期更新
+    r2 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-27",
+        stage_order=None,
+        stage_start="2026-12-27",
+        stage_end="2027-01-02",
+        item_sessions=[(item_id, v2)],
+    )
+    assert r2["is_current"] is True
+    cycle2_id = r2["cycle_id"]
+    cycle2 = db.get_practice_cycle_by_id(cycle2_id)
+    assert cycle2["stage_order"] == 30
+    assert _get_item(c, item_id)["sessions"] == v2
+    assert json.loads(_get_item(c, item_id)["content_options"]) == v2
+    # 旧周期仍保留 V1
+    assert _get_item(c, item_id, cycle_id=cycle1_id)["sessions"] == v1
+
+    # 走 POST /config/api/assignments 不传 stage_order（模拟落库记录 stage_order 为 None）
+    orig_get_by_date = db.get_weekly_assignment_by_date
+
+    def _get_with_none_stage_order(ld):
+        rec = orig_get_by_date(ld)
+        if isinstance(rec, dict):
+            rec = {**rec, "stage_order": None}
+        return rec
+
+    monkeypatch.setattr(db, "get_weekly_assignment_by_date", _get_with_none_stage_order)
+    post_res = c.post("/config/api/assignments", json={
+        "lesson_date": "2027-01-03",
+        "items": [{"item": "春江花月夜", "item_id": item_id, "sessions": v3}],
+    })
+    assert post_res.status_code == 200, post_res.text
+    post_body = post_res.json()
+    assert post_body["ok"] is True
+    assert post_body["sync_ok"] is True
+    cycle3_id = post_body["cycle_id"]
+    cycle3 = db.get_practice_cycle_by_id(cycle3_id)
+    assert cycle3["stage_order"] == 31
+    assert cycle3["is_current"] is True
+    assert _get_item(c, item_id)["sessions"] == v3
+    assert json.loads(_get_item(c, item_id)["content_options"]) == v3
+    assert _get_item(c, item_id, cycle_id=cycle1_id)["sessions"] == v1
+    assert _get_item(c, item_id, cycle_id=cycle2_id)["sessions"] == v2
+
+
+def test_historical_assignment_with_none_stage_order_does_not_hijack_current(client, auth_as):
+    """负控：补录严格早于当前最新日期的历史作业且 stage_order=None 时，不得抢占当前周期。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "姑苏行")
+
+    v_curr = [{"name": "快板", "bpm": 104, "note": "♪", "requirement": "颗粒感"}]
+    v_old = [{"name": "旧慢板", "bpm": 56, "note": "♩", "requirement": "历史补录"}]
+
+    r_curr = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-20",
+        stage_order=29,
+        stage_start="2026-12-20",
+        stage_end="2026-12-26",
+        item_sessions=[(item_id, v_curr)],
+    )
+    assert r_curr["is_current"] is True
+
+    r_hist = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-11-01",
+        stage_order=None,
+        stage_start="2026-11-01",
+        stage_end="2026-11-07",
+        item_sessions=[(item_id, v_old)],
+    )
+    assert r_hist["is_current"] is False
+    hist_cycle = db.get_practice_cycle_by_id(r_hist["cycle_id"])
+    assert hist_cycle["stage_order"] is None
+
+    current = db.get_current_practice_cycle()
+    assert current["lesson_date"] == "2026-12-20"
+    assert current["stage_order"] == 29
+    assert _get_item(c, item_id)["sessions"] == v_curr
+    assert json.loads(_get_item(c, item_id)["content_options"]) == v_curr
+
+
+def test_update_existing_cycle_with_none_stage_order_preserves_order(client, auth_as):
+    """更新已有周期时传 stage_order=None，保留原 stage_order 且正常更新当前物化。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "扬鞭催马运粮忙")
+
+    v1 = [{"name": "引子", "bpm": 72, "note": "♩", "requirement": "旧要求"}]
+    v2 = [{"name": "引子加花", "bpm": 80, "note": "♪", "requirement": "新要求"}]
+
+    r1 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-20",
+        stage_order=29,
+        stage_start="2026-12-20",
+        stage_end="2026-12-26",
+        item_sessions=[(item_id, v1)],
+    )
+    assert r1["is_current"] is True
+
+    r2 = db.sync_assignment_cycle_sessions(
+        lesson_date="2026-12-20",
+        stage_order=None,
+        stage_start="2026-12-20",
+        stage_end="2026-12-26",
+        item_sessions=[(item_id, v2)],
+    )
+    assert r2["cycle_id"] == r1["cycle_id"]
+    assert r2["is_current"] is True
+    cycle = db.get_practice_cycle_by_id(r1["cycle_id"])
+    assert cycle["stage_order"] == 29
+    assert _get_item(c, item_id)["sessions"] == v2
+    assert json.loads(_get_item(c, item_id)["content_options"]) == v2
+
+
+def test_create_cycle_requires_dad_auth(client, auth_as):
+    """POST /config/api/practice/cycles 必须校验登录与 dad 角色。"""
+    c, _db = client
+
+    # 未登录 -> 401
+    r_anon = c.post("/config/api/practice/cycles", json={"name": "未登录周期"})
+    assert r_anon.status_code == 401
+    assert r_anon.json()["ok"] is False
+
+    # student -> 403
+    auth_as("student")
+    r_student = c.post("/config/api/practice/cycles", json={"name": "学生周期"})
+    assert r_student.status_code == 403
+    assert r_student.json()["ok"] is False
+
+    # guest -> 403
+    auth_as("guest")
+    r_guest = c.post("/config/api/practice/cycles", json={"name": "访客周期"})
+    assert r_guest.status_code == 403
+    assert r_guest.json()["ok"] is False
+
+    # dad -> 200
+    auth_as("dad")
+    r_dad = c.post("/config/api/practice/cycles", json={"name": "爸爸开启的新周期"})
+    assert r_dad.status_code == 200, r_dad.text
+    assert r_dad.json()["ok"] is True
+
+
+def test_assignment_sync_error_exposed_not_swallowed(client, auth_as, monkeypatch):
+    """同步抛错时接口不再静默吞错：响应返回 sync_ok=False 与 sync_error，且作业本身保存成功。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "小放牛")
+    sessions = [{"name": "第一段", "bpm": 84, "note": "♩", "requirement": "轻快"}]
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(db, "sync_assignment_cycle_sessions", _boom)
+
+    # POST
+    post_res = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-20",
+        "items": [{"item": "小放牛", "item_id": item_id, "sessions": sessions}],
+        "notes": "POST测试",
+    })
+    assert post_res.status_code == 200, post_res.text
+    post_body = post_res.json()
+    assert post_body["ok"] is True
+    assert post_body["sync_ok"] is False
+    assert "boom" in (post_body.get("sync_error") or "")
+    saved_post = db.get_weekly_assignment_by_date("2026-12-20")
+    assert saved_post is not None
+    assert saved_post["notes"] == "POST测试"
+
+    # PUT
+    put_res = c.put("/config/api/assignments/2026-12-20", json={
+        "items": [{"item": "小放牛", "item_id": item_id, "sessions": sessions}],
+        "notes": "PUT测试",
+    })
+    assert put_res.status_code == 200, put_res.text
+    put_body = put_res.json()
+    assert put_body["ok"] is True
+    assert put_body["sync_ok"] is False
+    assert "boom" in (put_body.get("sync_error") or "")
+    saved_put = db.get_weekly_assignment_by_date("2026-12-20")
+    assert saved_put is not None
+    assert saved_put["notes"] == "PUT测试"
+
+    # 模板契约：前端有 sync_ok === false 提示分支
+    log_html = (ROOT / "src/kid_app/templates/config-practice-log.html").read_text(encoding="utf-8")
+    assert "sync_ok === false" in log_html
+
+
+def test_delete_current_assignment_cycle_rolls_back_content_options(client, auth_as):
+    """删除当前自动周期对应的老师要求时，practice_items.content_options 回滚到上一周期。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "五梆子")
+
+    v1 = [{"name": "慢板V1", "bpm": 64, "note": "♩", "requirement": "第一周"}]
+    v2 = [{"name": "快板V2", "bpm": 96, "note": "♪", "requirement": "第二周"}]
+
+    r1 = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-13",
+        "items": [{"item": "五梆子", "item_id": item_id, "sessions": v1}],
+    })
+    assert r1.status_code == 200, r1.text
+    cycle1_id = r1.json()["cycle_id"]
+
+    r2 = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-20",
+        "items": [{"item": "五梆子", "item_id": item_id, "sessions": v2}],
+    })
+    assert r2.status_code == 200, r2.text
+    cycle2_id = r2.json()["cycle_id"]
+    assert _get_item(c, item_id)["sessions"] == v2
+
+    del_res = c.delete("/config/api/assignments/2026-12-20")
+    assert del_res.status_code == 200, del_res.text
+
+    cycles = c.get("/config/api/practice/cycles").json()["cycles"]
+    assert all(cy["id"] != cycle2_id for cy in cycles)
+    assert cycles[0]["id"] == cycle1_id
+    assert cycles[0]["is_current"] is True
+
+    curr_item = _get_item(c, item_id)
+    c1_item = _get_item(c, item_id, cycle_id=cycle1_id)
+    assert curr_item["sessions"] == v1
+    assert c1_item["sessions"] == v1
+    assert curr_item["content_options"] == c1_item["content_options"]
+    assert json.loads(curr_item["content_options"]) == v1

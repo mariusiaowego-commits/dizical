@@ -318,6 +318,13 @@ def api_get_practice_cycles():
 @router.post("/api/practice/cycles")
 async def api_create_practice_cycle(request: Request):
     """开启新的练习周期，默认复制上一周期全部科目的 session 组合。"""
+    from src.kid_app.auth import get_current_user
+    user = await get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "未登录"}, status_code=401)
+    if user.get("role") != "dad":
+        return JSONResponse({"ok": False, "error": "权限不足"}, status_code=403)
+
     import datetime as dt
     try:
         raw_body = await request.body()
@@ -1513,7 +1520,7 @@ def _sync_assignment_sessions_to_practice(
                         clear_item_ids.append(iid_int)
 
     try:
-        return db.sync_assignment_cycle_sessions(
+        res = db.sync_assignment_cycle_sessions(
             lesson_date=lesson_date.isoformat() if hasattr(lesson_date, "isoformat") else str(lesson_date)[:10],
             stage_order=stage_order,
             stage_start=stage_start_s,
@@ -1521,9 +1528,17 @@ def _sync_assignment_sessions_to_practice(
             item_sessions=item_sessions,
             clear_item_ids=clear_item_ids,
         )
-    except Exception:
+        if isinstance(res, dict):
+            return {**res, "sync_ok": True, "sync_error": None}
+        return {"sync_ok": True, "sync_error": None, "cycle_id": None, "synced_item_ids": []}
+    except Exception as e:
         logger.exception("sync_assignment_cycle_sessions failed for %s", lesson_date)
-        return None
+        return {
+            "sync_ok": False,
+            "sync_error": str(e),
+            "cycle_id": None,
+            "synced_item_ids": [],
+        }
 
 
 @router.post("/api/assignments")
@@ -1649,8 +1664,13 @@ async def api_create_assignment(request: Request):
     sync_res = _sync_assignment_sessions_to_practice(lesson_date, formatted, raw_items=items)
     resp_payload = {"ok": True, "lesson_date": lesson_date.isoformat()}
     if isinstance(sync_res, dict):
-        resp_payload["cycle_id"] = sync_res.get("cycle_id")
-        resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+        sync_ok = bool(sync_res.get("sync_ok", True))
+        resp_payload["sync_ok"] = sync_ok
+        if not sync_ok:
+            resp_payload["sync_error"] = sync_res.get("sync_error") or "同步练习环节失败"
+        else:
+            resp_payload["cycle_id"] = sync_res.get("cycle_id")
+            resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
     return JSONResponse(resp_payload)
 
 
@@ -1718,8 +1738,13 @@ async def api_update_assignment(lesson_date: str, request: Request):
     )
     resp_payload = {"ok": True, "lesson_date": lesson_date}
     if isinstance(sync_res, dict):
-        resp_payload["cycle_id"] = sync_res.get("cycle_id")
-        resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+        sync_ok = bool(sync_res.get("sync_ok", True))
+        resp_payload["sync_ok"] = sync_ok
+        if not sync_ok:
+            resp_payload["sync_error"] = sync_res.get("sync_error") or "同步练习环节失败"
+        else:
+            resp_payload["cycle_id"] = sync_res.get("cycle_id")
+            resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
     return JSONResponse(resp_payload)
 
 

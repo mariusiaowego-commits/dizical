@@ -537,7 +537,23 @@ def sync_assignment_cycle_sessions(
 
     if existing is None:
         _bootstrap_initial_cycle_if_needed(conn, is_mysql)
-        cycle_name = _default_cycle_name(stage_order, ld_str, s_start)
+        existing_cycles = _get_all_cycles_raw(conn, is_mysql)
+        if stage_order is not None:
+            resolved_stage_order: Optional[int] = int(stage_order)
+        else:
+            latest_date = max(
+                (str(c.get("lesson_date") or c.get("start_date") or "")[:10] for c in existing_cycles),
+                default="",
+            )
+            if not existing_cycles or not latest_date or ld_str >= latest_date:
+                max_order = max(
+                    (int(c["stage_order"]) for c in existing_cycles if c.get("stage_order") is not None),
+                    default=0,
+                )
+                resolved_stage_order = max(max_order, 0) + 1
+            else:
+                resolved_stage_order = None
+        cycle_name = _default_cycle_name(resolved_stage_order, ld_str, s_start)
         cur = _exec(
             conn,
             is_mysql,
@@ -546,18 +562,27 @@ def sync_assignment_cycle_sessions(
                 (name, stage_order, lesson_date, start_date, end_date, source, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (cycle_name, stage_order, ld_str, s_start, s_end, "assignment", now, now),
+            (cycle_name, resolved_stage_order, ld_str, s_start, s_end, "assignment", now, now),
         )
         cycle_id = int(cur.lastrowid)
         created_new = True
     else:
         cycle_id = int(existing["id"])
-        new_name = existing.get("name") or _default_cycle_name(stage_order, ld_str, s_start)
+        resolved_stage_order = (
+            int(stage_order) if stage_order is not None else existing.get("stage_order")
+        )
+        new_name = existing.get("name") or _default_cycle_name(resolved_stage_order, ld_str, s_start)
         # 如果是系统默认「第 N 期」命名且 stage_order 变化，跟随更新
-        if existing.get("source") == "assignment" and stage_order is not None and stage_order > 0:
-            old_default = _default_cycle_name(existing.get("stage_order"), ld_str, existing.get("start_date"))
+        if (
+            existing.get("source") == "assignment"
+            and resolved_stage_order is not None
+            and resolved_stage_order > 0
+        ):
+            old_default = _default_cycle_name(
+                existing.get("stage_order"), ld_str, existing.get("start_date")
+            )
             if existing.get("name") in ("", old_default):
-                new_name = _default_cycle_name(stage_order, ld_str, s_start)
+                new_name = _default_cycle_name(resolved_stage_order, ld_str, s_start)
         _exec(
             conn,
             is_mysql,
@@ -566,7 +591,7 @@ def sync_assignment_cycle_sessions(
             SET name = ?, stage_order = ?, start_date = ?, end_date = ?, updated_at = ?
             WHERE id = ?
             """,
-            (new_name, stage_order, s_start, s_end, now, cycle_id),
+            (new_name, resolved_stage_order, s_start, s_end, now, cycle_id),
         )
 
     all_cycles = _get_all_cycles_raw(conn, is_mysql)
@@ -790,8 +815,31 @@ def cleanup_assignment_cycle_on_delete(conn, is_mysql: bool, lesson_date: str) -
     )
     if manual_row and int(manual_row.get("cnt") or 0) > 0:
         return
+    all_cycles = _get_all_cycles_raw(conn, is_mysql)
+    was_current = bool(all_cycles and int(all_cycles[0]["id"]) == cid)
+    affected_ids = [
+        int(r["item_id"])
+        for r in _query_dicts(
+            conn,
+            is_mysql,
+            "SELECT item_id FROM practice_item_cycle_sessions WHERE cycle_id = ? AND source = 'assignment'",
+            (cid,),
+        )
+    ]
     _exec(conn, is_mysql, "DELETE FROM practice_item_cycle_sessions WHERE cycle_id = ?", (cid,))
     _exec(conn, is_mysql, "DELETE FROM practice_cycles WHERE id = ?", (cid,))
+    if was_current and affected_ids:
+        remaining = _get_all_cycles_raw(conn, is_mysql)
+        prev_map = (
+            get_cycle_sessions_map(conn, is_mysql, int(remaining[0]["id"]))
+            if remaining
+            else {}
+        )
+        for iid in affected_ids:
+            prev_sessions = prev_map[iid]["sessions"] if iid in prev_map else []
+            _update_item_content_options_in_conn(
+                conn, is_mysql, iid, serialize_practice_sessions(prev_sessions)
+            )
 
 
 def cleanup_item_history(conn, is_mysql: bool, item_id: int) -> None:

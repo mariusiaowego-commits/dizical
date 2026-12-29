@@ -2618,10 +2618,7 @@ document.getElementById('submitAssignBtn').addEventListener('click', async () =>
             clearAssignDraft();
             await loadItems();
             loadAssignments();
-            const syncTip = putData.synced_items && putData.synced_items.length
-              ? `（已同步 ${putData.synced_items.length} 个科目环节）`
-              : '';
-            alert('✅ 老师要求已更新 (覆盖 ' + ex.lesson_date + ')' + syncTip);
+            alert('✅ 老师要求已更新 (覆盖 ' + ex.lesson_date + ')' + formatAssignSyncTip(putData));
           } else {
             alert('❌ ' + (putData.error || '覆盖失败'));
           }
@@ -2653,10 +2650,7 @@ document.getElementById('submitAssignBtn').addEventListener('click', async () =>
     clearAssignDraft(); // 需求1: 提交成功后清草稿
     await loadItems();
     loadAssignments();
-    const syncTip = data.synced_items && data.synced_items.length
-      ? `（已同步 ${data.synced_items.length} 个科目环节）`
-      : '';
-    alert('✅ 老师要求已录入' + syncTip);
+    alert('✅ 老师要求已录入' + formatAssignSyncTip(data));
   } else if (data.conflict) {
     // A2 后端 409 兜底 (lesson_date 为空时由后端自动推算, 前端拿不到日期走此分支)
     const ex = data.existing || {};
@@ -2694,10 +2688,7 @@ document.getElementById('submitAssignBtn').addEventListener('click', async () =>
         clearAssignDraft();
         await loadItems();
         loadAssignments();
-        const syncTip = putData.synced_items && putData.synced_items.length
-          ? `（已同步 ${putData.synced_items.length} 个科目环节）`
-          : '';
-        alert('✅ 老师要求已更新 (覆盖 ' + ex.lesson_date + ')' + syncTip);
+        alert('✅ 老师要求已更新 (覆盖 ' + ex.lesson_date + ')' + formatAssignSyncTip(putData));
       } else {
         alert('❌ ' + (putData.error || '覆盖失败'));
       }
@@ -2706,6 +2697,17 @@ document.getElementById('submitAssignBtn').addEventListener('click', async () =>
     alert('❌ ' + (data.error || '录入失败'));
   }
 });
+
+function formatAssignSyncTip(res) {
+  if (!res) return '';
+  if (res.sync_ok === false) {
+    return '\n⚠️ 练习环节同步到科目配置失败：' + (res.sync_error || '请到科目配置检查');
+  }
+  if (res.synced_items && res.synced_items.length) {
+    return `（已同步 ${res.synced_items.length} 个科目环节）`;
+  }
+  return '';
+}
 
 async function loadAssignments() {
   const container = document.getElementById('assignmentsList');
@@ -3070,6 +3072,9 @@ function startEditAssignment(lessonDate) {
       if (d.ok) {
         await loadItems();
         loadAssignments();
+        if (d.sync_ok === false) {
+          alert('⚠️ 老师要求已保存，但练习环节同步到科目配置失败：' + (d.sync_error || '请到科目配置检查'));
+        }
       } else {
         alert('❌ ' + (d.error || '保存失败'));
       }
