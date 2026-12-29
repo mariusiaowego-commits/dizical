@@ -2315,6 +2315,29 @@ async def api_unarchive_item(item_id: int):
     db.unarchive_practice_item(item_id)
     return JSONResponse({"ok": True})
 
+def _try_record_practiced_session(
+    item_id: int,
+    content: str,
+    tempo_bpm: Optional[int],
+    tempo_note: Optional[str],
+) -> None:
+    """打卡后非阻塞沉淀新 session 到备选库（默认隐藏），任何异常只记 warning 不阻塞打卡."""
+    if not (content or "").strip():
+        return
+    try:
+        from src.practice_session_library import record_practiced_session
+        record_practiced_session(
+            int(item_id),
+            content,
+            bpm=tempo_bpm,
+            note=tempo_note,
+            default_visible=False,
+        )
+    except Exception as _lib_err:
+        import logging as _logging
+        _logging.getLogger(__name__).warning("备选库留档失败(不阻塞打卡): %s", _lib_err)
+
+
 # ─── API: 打卡 ─────────────────────────────────────────────────────────────
 @app.post("/api/log")
 async def api_log(request: Request):
@@ -2380,6 +2403,7 @@ async def api_log(request: Request):
                     practice_at=practice_at, is_extra=True, reps=req.reps,
                     seconds=seconds,
                 )
+                _try_record_practiced_session(int(item_id), content, tempo_bpm, tempo_note)
                 # PR-B dedup: session 事务已写 behavior_log, 不再外部 append
                 resp = {"ok": True, "total": stored_minutes, "seconds": seconds, "session": s}
                 _record_dedup(date_key, int(item_id), int(minutes), resp,
@@ -2408,6 +2432,7 @@ async def api_log(request: Request):
                 practice_at=practice_at, is_extra=False, reps=req.reps,
                 seconds=seconds,
             )
+            _try_record_practiced_session(int(item_id), content, tempo_bpm, tempo_note)
             # PR-B dedup: session 事务已写 behavior_log, 不再外部 append
             daily = db.get_daily_practice(date)
             resp_normal = {
@@ -3377,6 +3402,10 @@ def praise_page():
 # ─── 注册配置管理台路由 ─────────────────────────────────────────────────────
 from src.kid_app.routes.config import router as config_router
 app.include_router(config_router)
+
+# ─── 注册 Item 级 Session 备选库路由 (Sprint 26122902) ──────────────────────
+from src.kid_app.routes.session_library import router as session_library_router
+app.include_router(session_library_router)
 
 # ─── 注册 Badge 制作工作流路由 (V2, 2026-06-12 重构) ─────────────
 # V2 简化: routes/badge_workflow.py 只 3 端点 (draft / commit-from-draft / discoveries)

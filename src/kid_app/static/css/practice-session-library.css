@@ -1,0 +1,203 @@
+/* Item 级练习环节（session）备选库面板样式 (Sprint 26122902) */
+
+.psl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.psl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.psl-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.psl-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4F6452;
+}
+
+.psl-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4F7A58;
+  background: rgba(168, 213, 186, 0.24);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.psl-loading,
+.psl-empty {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.025);
+  color: #7A8A7E;
+  font-size: 13px;
+  text-align: center;
+}
+
+.psl-head,
+.psl-row {
+  display: grid;
+  grid-template-columns: 36px minmax(120px, 1.3fr) 74px 62px minmax(140px, 1.8fr) 68px;
+  gap: 8px;
+  align-items: center;
+}
+
+.psl-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8A9A8A;
+  padding: 0 4px;
+}
+
+.psl-head .psl-col-vis {
+  text-align: center;
+}
+
+.psl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.psl-row {
+  padding: 4px 2px;
+  border-radius: 10px;
+  transition: background 0.16s ease, opacity 0.16s ease;
+}
+
+.psl-row.is-hidden {
+  opacity: 0.72;
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.psl-row.is-hidden:hover {
+  opacity: 0.95;
+}
+
+.psl-vis-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.psl-vis {
+  width: 18px;
+  height: 18px;
+  accent-color: #6BAA82;
+  cursor: pointer;
+}
+
+.psl-row input[type="text"],
+.psl-row input[type="number"],
+.psl-row select {
+  width: 100%;
+  height: 36px;
+  border: 1.5px solid #D5E8D8;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text, #3d3d3d);
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.psl-row input:focus,
+.psl-row select:focus {
+  outline: none;
+  border-color: var(--sage, #a8d5ba);
+  box-shadow: 0 0 0 3px rgba(168, 213, 186, 0.25);
+}
+
+.psl-row .psl-bpm,
+.psl-row .psl-note {
+  text-align: center;
+  padding: 0 4px;
+}
+
+.psl-row-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.psl-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(0, 0, 0, 0.05);
+  color: #6B7B6E;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.psl-icon-btn:hover {
+  background: rgba(168, 213, 186, 0.28);
+  color: #3D5B44;
+}
+
+.psl-icon-btn.psl-del-btn:hover {
+  background: rgba(255, 107, 107, 0.18);
+  color: #D94B4B;
+}
+
+.psl-hidden-box {
+  margin-top: 4px;
+  border: 1px dashed rgba(138, 154, 138, 0.45);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.015);
+}
+
+.psl-hidden-box summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7A8A7E;
+  user-select: none;
+  padding: 2px 0;
+}
+
+.psl-hidden-box[open] summary {
+  margin-bottom: 8px;
+}
+
+.psl-source-tag {
+  font-size: 10px;
+  color: #8A9A8A;
+  margin-left: 4px;
+}
+
+@media (max-width: 680px) {
+  .psl-head,
+  .psl-row {
+    grid-template-columns: 30px 1fr 62px 54px 64px;
+  }
+
+  .psl-head .psl-col-req {
+    display: none;
+  }
+
+  .psl-row .psl-req {
+    grid-column: 2 / -1;
+  }
+}

@@ -310,9 +310,17 @@ def api_get_items(include_archived: bool = True):
     categories = practice_module.get_categories()
     cat_map = {c['id']: c['name'] for c in categories}
 
+    try:
+        from src.practice_session_library import get_library_counts_by_item
+        lib_counts = get_library_counts_by_item()
+    except Exception:
+        lib_counts = {}
+
     for item in items:
         item['category_name'] = cat_map.get(item.get('category_id'), '')
         item['sessions'] = practice_module.parse_practice_sessions(item.get('content_options'))
+        counts = lib_counts.get(int(item['item_id']))
+        item['library_count'] = counts['total_count'] if counts is not None else len(item['sessions'])
 
     return JSONResponse(jsonable_encoder({"items": items}))
 
@@ -383,7 +391,12 @@ async def api_delete_item(item_id: int):
         
         # 删除
         db.delete_practice_item(item_id)
-        
+        try:
+            from src.practice_session_library import cleanup_item_library
+            cleanup_item_library(item_id)
+        except Exception as _lib_err:
+            logger.warning("清理备选库失败 item_id=%s: %s", item_id, _lib_err)
+
         return JSONResponse({"ok": True})
     
     except Exception as e:
@@ -491,12 +504,23 @@ async def api_update_item_content_options(item_id: int, request: Request):
         if not target:
             return JSONResponse({"ok": False, "error": "小科目不存在"}, status_code=404)
 
+        prev_content_options = target.get("content_options")
         db.update_practice_item_content_options(item_id, content_options)
+        parsed_sessions = practice_module.parse_practice_sessions(content_options)
+        try:
+            from src.practice_session_library import sync_from_content_options
+            sync_from_content_options(
+                item_id,
+                parsed_sessions,
+                previous_content_options=prev_content_options,
+            )
+        except Exception as _lib_err:
+            logger.warning("被动同步备选库失败 item_id=%s: %s", item_id, _lib_err)
         return JSONResponse({
             "ok": True,
             "content_options": content_options,
             "options": names,
-            "sessions": practice_module.parse_practice_sessions(content_options),
+            "sessions": parsed_sessions,
         })
 
     except Exception as e:
