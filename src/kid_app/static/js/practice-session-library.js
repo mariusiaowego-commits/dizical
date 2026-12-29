@@ -5,6 +5,7 @@
  * - 一键复制已有条目：预填 `<原名称> 副本`（重名递增 `副本 2`...，≤50 字）并聚焦改名
  * - 保存 PUT /config/api/practice/items/{itemId}/session-library（失败保留表单不清空）
  * - 彻底删除 DELETE /config/api/practice/items/{itemId}/session-library/{entryId}（二次确认）
+ * - 展示区排序：▲/▼ 调整本次展示的环节顺序（保存时按新顺序写 sort_order）
  */
 (function (global) {
   'use strict';
@@ -76,7 +77,7 @@
     return list;
   }
 
-  function renderRowHtml(itemId, entry, cid) {
+  function renderRowHtml(itemId, entry, cid, moveInfo) {
     var note = ALLOWED_NOTES.indexOf(entry.note) >= 0 ? entry.note : '♩';
     var noteOpts = ALLOWED_NOTES.map(function (n) {
       return '<option value="' + n + '"' + (n === note ? ' selected' : '') + '>' + n + '</option>';
@@ -89,6 +90,20 @@
         'onclick="PracticeSessionLibrary.toggleVisible(' + itemId + ', \'' + escHtml(cid) + '\', false)">−</button>'
       : '<button type="button" class="psl-icon-btn psl-del-btn" title="从备选库彻底删除" aria-label="彻底删除" ' +
         'onclick="PracticeSessionLibrary.confirmHardDelete(' + itemId + ', \'' + escHtml(cid) + '\')">🗑️</button>';
+
+    // 展示区排序：只有可见行给出 ▲/▼，不可移动的方向置灰。
+    var moveBtns = '';
+    if (moveInfo) {
+      var canUp = Boolean(moveInfo.canUp);
+      var canDown = Boolean(moveInfo.canDown);
+      moveBtns =
+        '<button type="button" class="psl-icon-btn psl-move-btn" title="' + (canUp ? '上移' : '已经是第一个') + '" ' +
+        'aria-label="上移"' + (canUp ? '' : ' disabled') +
+        ' onclick="PracticeSessionLibrary.moveRow(' + itemId + ', \'' + escHtml(cid) + '\', -1)">▲</button>' +
+        '<button type="button" class="psl-icon-btn psl-move-btn" title="' + (canDown ? '下移' : '已经是最后一个') + '" ' +
+        'aria-label="下移"' + (canDown ? '' : ' disabled') +
+        ' onclick="PracticeSessionLibrary.moveRow(' + itemId + ', \'' + escHtml(cid) + '\', 1)">▼</button>';
+    }
 
     return (
       '<div class="psl-row' + (isVis ? '' : ' is-hidden') + '" data-psl-row ' +
@@ -104,6 +119,7 @@
         '<select class="psl-note" aria-label="音符">' + noteOpts + '</select>' +
         '<input type="text" class="psl-req" maxlength="200" placeholder="该环节要求（可空）" value="' + escHtml(entry.requirement) + '">' +
         '<div class="psl-row-ops">' +
+          moveBtns +
           '<button type="button" class="psl-icon-btn" title="基于此环节复制" aria-label="复制环节" ' +
           'onclick="PracticeSessionLibrary.copyRow(' + itemId + ', \'' + escHtml(cid) + '\')">⧉</button>' +
           secondBtn +
@@ -124,7 +140,12 @@
     st.hiddenOpen = openHidden;
 
     var visibleHtml = visible.length
-      ? visible.map(function (e) { return renderRowHtml(itemId, e, e._cid); }).join('')
+      ? visible.map(function (e, i) {
+          return renderRowHtml(itemId, e, e._cid, {
+            canUp: i > 0,
+            canDown: i < visible.length - 1,
+          });
+        }).join('')
       : '<div class="psl-empty">暂无本次展示的环节（练习页将使用默认环节，可勾选下方备选或点「+ 新增环节」）</div>';
 
     var hiddenHtml = '';
@@ -309,6 +330,50 @@
     renderPanel(itemId, { openHidden: !checked ? true : st.hiddenOpen });
   }
 
+  function moveRow(itemId, cid, delta) {
+    var st = panelState[itemId];
+    if (!st) return;
+    syncFromDom(itemId);
+    // 只在「本次展示」的可见行之间换位；隐藏区不参与排序。
+    var visIdx = [];
+    for (var i = 0; i < st.entries.length; i += 1) {
+      if (st.entries[i].is_visible) visIdx.push(i);
+    }
+    var pos = -1;
+    for (var k = 0; k < visIdx.length; k += 1) {
+      if (st.entries[visIdx[k]]._cid === cid) {
+        pos = k;
+        break;
+      }
+    }
+    if (pos < 0) return;
+    var target = pos + (delta < 0 ? -1 : 1);
+    if (target < 0 || target >= visIdx.length) return;
+    var a = visIdx[pos];
+    var b = visIdx[target];
+    var tmp = st.entries[a];
+    st.entries[a] = st.entries[b];
+    st.entries[b] = tmp;
+    renderPanel(itemId, { focusCid: cid });
+  }
+
+  // 刷新外层科目列表后，把这个科目的内容面板重新展开并按现有状态重绘，
+  // 不回到整页收起的初始视图（删除/保存后仍停在原来的操作场景）。
+  function refreshListKeepingPanel(itemId) {
+    var card = document.querySelector('.item-card[data-id="' + itemId + '"]');
+    var wasOpen = card ? card.classList.contains('open') : true;
+    var restore = function () {
+      var newCard = document.querySelector('.item-card[data-id="' + itemId + '"]');
+      if (newCard && wasOpen) newCard.classList.add('open');
+      if (panelState[itemId]) renderPanel(itemId);
+    };
+    if (typeof global.fetchItems === 'function') {
+      Promise.resolve(global.fetchItems()).then(restore, restore);
+    } else {
+      restore();
+    }
+  }
+
   function performHardDelete(itemId, cid) {
     var st = panelState[itemId];
     if (!st) return;
@@ -340,9 +405,7 @@
         st.entries = st.entries.filter(function (e) { return e._cid !== cid; });
         toast('success', '已从备选库彻底删除');
         renderPanel(itemId);
-        if (typeof global.fetchItems === 'function') {
-          global.fetchItems();
-        }
+        refreshListKeepingPanel(itemId);
       })
       .catch(function () {
         toast('error', '网络错误，删除失败');
@@ -418,9 +481,7 @@
           'success',
           '已保存：本次展示 ' + data.visible_count + ' 个 · 备选库共 ' + data.total_count + ' 个'
         );
-        if (typeof global.fetchItems === 'function') {
-          global.fetchItems();
-        }
+        refreshListKeepingPanel(itemId);
       })
       .catch(function () {
         toast('error', '网络错误，保存失败');
@@ -432,6 +493,7 @@
     addRow: addRow,
     copyRow: copyRow,
     toggleVisible: toggleVisible,
+    moveRow: moveRow,
     confirmHardDelete: confirmHardDelete,
     save: save,
   };

@@ -49,7 +49,7 @@
 .psl-head,
 .psl-row {
   display: grid;
-  grid-template-columns: 36px minmax(120px, 1.3fr) 74px 62px minmax(140px, 1.8fr) 68px;
+  grid-template-columns: 36px minmax(120px, 1.3fr) 74px 62px minmax(140px, 1.8fr) 134px;
   gap: 8px;
   align-items: center;
 }
@@ -160,6 +160,22 @@
   color: #D94B4B;
 }
 
+.psl-icon-btn.psl-move-btn {
+  font-size: 10px;
+}
+
+.psl-icon-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+  background: rgba(0, 0, 0, 0.03);
+  color: #9AA89D;
+}
+
+.psl-icon-btn:disabled:hover {
+  background: rgba(0, 0, 0, 0.03);
+  color: #9AA89D;
+}
+
 .psl-hidden-box {
   margin-top: 4px;
   border: 1px dashed rgba(138, 154, 138, 0.45);
@@ -190,7 +206,7 @@
 @media (max-width: 680px) {
   .psl-head,
   .psl-row {
-    grid-template-columns: 30px 1fr 62px 54px 64px;
+    grid-template-columns: 30px 1fr 62px 54px 128px;
   }
 
   .psl-head .psl-col-req {
