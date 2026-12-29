@@ -111,13 +111,22 @@ def reset_ensure_cache() -> None:
 
 
 def _ensure_tables_if_needed(conn, is_mysql: bool = False) -> None:
-    """仅在必要时建表：MySQL 按 (host, port, db) 缓存，避免热路径重复 DDL 与隐式提交。"""
+    """仅在必要时建表：MySQL 按底层连接 (host, port, db) 缓存，避免热路径重复 DDL 与隐式提交。"""
     if is_mysql:
-        key = (
-            getattr(conn, "host", None),
-            getattr(conn, "port", None),
-            getattr(conn, "db", None),
-        )
+        raw = conn
+        for _ in range(4):
+            nxt = getattr(raw, "_con", None)
+            if nxt is None:
+                break
+            raw = nxt
+        raw_host = getattr(raw, "host", None)
+        raw_port = getattr(raw, "port", None)
+        raw_db = getattr(raw, "db", None)
+        if isinstance(raw_host, bytes):
+            raw_host = raw_host.decode("utf-8", errors="ignore")
+        if isinstance(raw_db, bytes):
+            raw_db = raw_db.decode("utf-8", errors="ignore")
+        key = (raw_host, raw_port, raw_db)
         if key == (None, None, None):
             ensure_tables(conn, True)
             return
@@ -617,9 +626,12 @@ def sync_assignment_cycle_sessions(
         created_new = True
     else:
         cycle_id = int(existing["id"])
-        resolved_stage_order = (
-            int(stage_order) if stage_order is not None else existing.get("stage_order")
-        )
+        if (not stage_order_explicit) and existing.get("stage_order") is not None:
+            resolved_stage_order = existing.get("stage_order")
+        elif stage_order is not None:
+            resolved_stage_order = int(stage_order)
+        else:
+            resolved_stage_order = existing.get("stage_order")
         new_name = existing.get("name") or _default_cycle_name(resolved_stage_order, ld_str, s_start)
         # 如果是系统默认「第 N 期」命名且 stage_order 变化，跟随更新
         if (

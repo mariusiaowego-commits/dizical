@@ -761,18 +761,36 @@ def test_mysql_ensure_tables_cached_and_no_mid_tx_ddl_and_cursors_closed():
                 stats["closed"] += 1
                 self._inner.close()
 
-    class _FakeMySQLConn:
+    class _FakeRawPyMySQLConn:
         def __init__(self, inner):
             self._inner = inner
             self.host = "127.0.0.1"
             self.port = 3306
-            self.db = "dizical_test"
+            self.db = b"dizical_test"
 
         def cursor(self):
             stats["opened"] += 1
             return _FakeMySQLCursor(self._inner.cursor())
 
-    fake_conn = _FakeMySQLConn(raw_conn)
+    class _FakeSteadyDBConn:
+        """模拟 dbutils.SteadyDBConnection：不转发 .host/.port/.db，仅暴露 ._con。"""
+        def __init__(self, raw):
+            self._con = raw
+
+        def cursor(self):
+            return self._con.cursor()
+
+    class _FakePooledDBConn:
+        """模拟 dbutils.PooledDedicatedDBConnection：两层 ._con 包装。"""
+        def __init__(self, steady):
+            self._con = steady
+
+        def cursor(self):
+            return self._con.cursor()
+
+    fake_conn = _FakePooledDBConn(_FakeSteadyDBConn(_FakeRawPyMySQLConn(raw_conn)))
+    assert getattr(fake_conn, "host", None) is None
+    assert getattr(fake_conn, "db", None) is None
     practice_cycles.reset_ensure_cache()
     try:
         # 首次 list_cycles 触发 CREATE TABLE
@@ -896,3 +914,62 @@ def test_merge_practice_item_migrates_cycle_session_history(client, auth_as):
     assert [h["cycle_id"] for h in to_history] == [cycle2_id, cycle1_id]
     assert to_history[0]["sessions"] == s_to_2
     assert to_history[1]["sessions"] == s_from_1
+
+
+def test_put_assignment_keeps_escalated_stage_order_for_current_cycle(client, auth_as):
+    """PUT 编辑已抬升期数的当前周期（未显式传 stage_order）时保留期数与 current 状态；显式传 stage_order 时按传入值更新。"""
+    c, db = client
+    auth_as("dad")
+    item_id = _add_item(db, "牧民新歌")
+
+    s1 = [{"name": "引子", "bpm": 60, "note": "♩", "requirement": "第一期"}]
+    s_new = [{"name": "主题", "bpm": 80, "note": "♩", "requirement": "新课"}]
+    s_put_edited = [{"name": "主题修订", "bpm": 88, "note": "♪", "requirement": "PUT编辑后"}]
+    s_explicit = [{"name": "显式降期", "bpm": 70, "note": "♩", "requirement": "显式传stage_order"}]
+
+    # 录 2026-12-20 → 手动开 2 期 (stage_order 2, 3) → POST 录 2027-01-03 (不传 stage_order)
+    r1 = c.post("/config/api/assignments", json={
+        "lesson_date": "2026-12-20",
+        "items": [{"item": "牧民新歌", "item_id": item_id, "sessions": s1}],
+    })
+    assert r1.status_code == 200, r1.text
+
+    assert c.post("/config/api/practice/cycles", json={"name": "第 2 期", "start_date": "2026-12-22"}).status_code == 200
+    assert c.post("/config/api/practice/cycles", json={"name": "第 3 期", "start_date": "2026-12-28"}).status_code == 200
+
+    r_post = c.post("/config/api/assignments", json={
+        "lesson_date": "2027-01-03",
+        "items": [{"item": "牧民新歌", "item_id": item_id, "sessions": s_new}],
+    })
+    assert r_post.status_code == 200, r_post.text
+    post_body = r_post.json()
+    assert post_body["is_current"] is True
+    cycle4_id = post_body["cycle_id"]
+    assert db.get_practice_cycle_by_id(cycle4_id)["stage_order"] == 4
+
+    # PUT 编辑 2027-01-03（不传 stage_order）→ 不被 weekly_assignments.stage_order=2 打回，仍为第 4 期且同步
+    r_put = c.put("/config/api/assignments/2027-01-03", json={
+        "items": [{"item": "牧民新歌", "item_id": item_id, "sessions": s_put_edited}],
+        "notes": "编辑后",
+    })
+    assert r_put.status_code == 200, r_put.text
+    put_body = r_put.json()
+    assert put_body["sync_ok"] is True
+    assert put_body["is_current"] is True
+    cycle_after_put = db.get_practice_cycle_by_id(cycle4_id)
+    assert cycle_after_put["stage_order"] == 4
+    assert cycle_after_put["name"] == "第 4 期"
+    assert _get_item(c, item_id)["sessions"] == s_put_edited
+
+    # 负控：PUT 显式传 stage_order=2 → 尊重显式值，更新期数且不覆盖当前最高期（第 3 期）
+    r_put_explicit = c.put("/config/api/assignments/2027-01-03", json={
+        "items": [{"item": "牧民新歌", "item_id": item_id, "sessions": s_explicit}],
+        "stage_order": 2,
+    })
+    assert r_put_explicit.status_code == 200, r_put_explicit.text
+    exp_body = r_put_explicit.json()
+    assert exp_body["sync_ok"] is True
+    assert exp_body["is_current"] is False
+    cycle_after_exp = db.get_practice_cycle_by_id(cycle4_id)
+    assert cycle_after_exp["stage_order"] == 2
+    assert cycle_after_exp["name"] == "第 2 期"
