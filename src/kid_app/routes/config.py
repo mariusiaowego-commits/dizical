@@ -1485,6 +1485,38 @@ def _format_assignment_item(it: dict) -> dict:
     }
 
 
+def _sync_library_visible_to_assignment(
+    prev_by_item: Dict[int, Optional[str]],
+    item_sessions: List,
+    clear_item_ids: List[int],
+    synced_ids: List[int],
+) -> None:
+    """当前周期被老师要求改写后，备选库的可见集合跟上这次 content_options。
+
+    隐藏项留在库里（is_visible=0），不删除。只在 is_current 时调用。
+    """
+    from src.practice_session_library import sync_from_content_options
+
+    written: Dict[int, List] = {}
+    for iid, sessions in item_sessions:
+        written[int(iid)] = practice_module.parse_practice_sessions(sessions)
+    for iid in clear_item_ids:
+        written.setdefault(int(iid), [])
+    for raw_id in synced_ids:
+        iid = int(raw_id)
+        if iid not in written:
+            continue
+        try:
+            sync_from_content_options(
+                iid,
+                written[iid],
+                source="assignment",
+                previous_content_options=prev_by_item.get(iid),
+            )
+        except Exception as err:
+            logger.warning("老师要求同步备选库失败 item_id=%s: %s", iid, err)
+
+
 def _sync_assignment_sessions_to_practice(
     lesson_date,
     formatted_items: List[Dict],
@@ -1557,6 +1589,17 @@ def _sync_assignment_sessions_to_practice(
         item_sessions=item_sessions,
         clear_item_ids=clear_item_ids,
     )
+    # 备选库同步要用「写入前」的 content_options 做回填。周期层会覆盖当前副本。
+    prev_by_item: Dict[int, Optional[str]] = {}
+    touch_ids = {int(iid) for iid, _ in item_sessions} | {int(iid) for iid in clear_item_ids}
+    if touch_ids:
+        try:
+            for it in db.get_practice_items(active_only=False, include_archived=True):
+                iid = int(it["item_id"])
+                if iid in touch_ids:
+                    prev_by_item[iid] = it.get("content_options")
+        except Exception:
+            prev_by_item = {}
     try:
         try:
             res = db.sync_assignment_cycle_sessions(
@@ -1566,6 +1609,10 @@ def _sync_assignment_sessions_to_practice(
         except TypeError:
             res = db.sync_assignment_cycle_sessions(**sync_kwargs)
         if isinstance(res, dict):
+            if res.get("is_current") and res.get("synced_item_ids"):
+                _sync_library_visible_to_assignment(
+                    prev_by_item, item_sessions, clear_item_ids, res["synced_item_ids"]
+                )
             return {**res, "sync_ok": True, "sync_error": None}
         return {"sync_ok": True, "sync_error": None, "cycle_id": None, "synced_item_ids": []}
     except Exception as e:
