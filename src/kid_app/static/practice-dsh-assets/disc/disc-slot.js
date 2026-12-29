@@ -44,6 +44,15 @@
   var SLOTS = ['hall-parts', 'visor-glass', 'blade-slot'];
   var PREP_EXPOSE = 0.50;
   var RUN_EXPOSE = 0.30;
+  /* 火星形态/上限契约（数值集中此处，测试据此约束随机区间）：
+     carrier ≈75%（粗亮主尾，可 fork），ember 细屑 ≈25%（短命+闪烁），fork 次级偏转。 */
+  var SPARK_SPEC = {
+    "capWide": 220, "capNarrow": 120, "narrowW": 380, "narrowRate": 0.78,
+    "carrier": {"share": 0.75, "u": [0.65, 1.35], "divDeg": 11, "divMaxDeg": 26, "kn": [0.06, 0.28], "life": [0.24, 0.50], "w": [2.3, 4.2], "tail": [4, 10], "curl": [-2.8, 2.8], "forkProb": [0.28, 0.36], "forkN": [1, 3]},
+    "ember": {"share": 0.25, "u": [0.35, 0.85], "angDeg": 45, "kn": [0.15, 0.45], "life": [0.12, 0.26], "w": [1.4, 2.6], "tail": [2, 4], "drag": 0.94, "flicker": [0.55, 0.95]},
+    "fork": {"defDeg": [16, 46], "speed": [0.40, 0.78], "life": [0.10, 0.20], "w": [1.5, 2.7], "tail": [3, 6]}
+  };
+  var SPARK_BASE_DRAG = 0.975;
   var discY = 0;
   var warnedPaw = false;
   var tierCur = '';
@@ -147,11 +156,16 @@
      并收拢 .panel 顶部旧票卡空白带（--cz-panel-pt 90–130px → 12px）；放开后补一次 layoutArc 重排。 */
   function releasePanelFoot() {
     if (document.getElementById('dsh-panel-foot-css')) return;
+    // A 项：底栏下移 8px + 按钮热区 ≥44px（仅 cz-land 非 feed；保留 30px foot / layoutArc / 手机 feed 原样）
     var st = document.createElement('style');
     st.id = 'dsh-panel-foot-css';
     st.textContent =
       'html.cz-fill.cz-mod-a .dash .panel-foot{display:block!important;}' +
       'html.cz-fill.cz-mod-a .dash .panel{padding-top:12px!important;}' +
+      'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash{--dsh-foot-drop:8px;}' +
+      'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-foot{top:calc(var(--cz-foot-top, auto) + var(--dsh-foot-drop, 8px))!important;}' +
+      'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-foot-link{min-height:22px;}' +
+      'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-foot-link::after{inset:-18px 0 -4px;}' +
       /* P0-2：仅方案 D 压缩后的矮卡（A 高 486 < 520）收紧读数/胶囊，腾出垂直净空避免压住「昨天练了」；
          @container dash (max-height:520px) 不命中 ≥540px 正常卡（744/768 等）。 */
       '@container dash (max-height: 500px) {' +
@@ -175,6 +189,13 @@
         'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-main{row-gap:2px!important;gap:2px!important;}' +
         'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .dash-session-chips{height:28px!important;padding-top:4px!important;}' +
         'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .dsh-static-bar{min-height:28px!important;padding-top:0!important;padding-bottom:2px!important;}' +
+      '}' +
+      /* B 项：面板垂直居中补偿 —— prep/run/pause 全态统一，按卡高分两档（仅中高卡；cz-feed/手机/矮卡不生效） */
+      '@container dash (min-height: 501px) and (max-height: 509px) {' +
+        'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-main{--dsh-main-pt:8px;padding-top:var(--dsh-main-pt, 8px)!important;}' +
+      '}' +
+      '@container dash (min-height: 510px) and (max-height: 680px) {' +
+        'html.cz-fill.cz-mod-a.cz-land:not(.cz-feed) .dash .panel-main{--dsh-main-pt:16px;padding-top:var(--dsh-main-pt, 16px)!important;}' +
       '}';
     (document.head || document.documentElement).appendChild(st);
     if (window.requestAnimationFrame) {
@@ -890,47 +911,97 @@
     var u = Math.max(1e-9, Math.random()), v = Math.random();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307179586 * v);
   }
+  function sparkRange(range) {
+    return range[0] + (range[1] - range[0]) * Math.random();
+  }
+  function sparkCap() {
+    return (metrics.w || 0) <= SPARK_SPEC.narrowW ? SPARK_SPEC.capNarrow : SPARK_SPEC.capWide;
+  }
   function addSpark(o) {
     sparkParts.push(o);
-    if (sparkParts.length > 420) sparkParts.splice(0, sparkParts.length - 420);
+    var cap = sparkCap();
+    if (sparkParts.length > cap) sparkParts.splice(0, sparkParts.length - cap);
   }
-  function spawnSpark(p, r) {
+  function sparkRimSpeed(spin, r) {
+    return Math.max(0.15, spin) * (2 * Math.PI / SPIN_PERIOD) * r;
+  }
+  function sparkBasis(p) {
     var len = Math.hypot(p.dx, p.dy) || 1;
-    var N = { x: p.dx / len, y: p.dy / len };
-    var T = { x: -p.dy / len, y: p.dx / len };
-    var vRim = Math.max(0.15, spinScale) * (2 * Math.PI / SPIN_PERIOD) * r;
-    var u = 0.85 + 0.20 * Math.random();
-    var kn = 0.12 + 0.10 * Math.random();
-    var ja = gauss() * (8 * Math.PI / 180);
-    var cs = Math.cos(ja), sn = Math.sin(ja);
-    var tvx = T.x * cs - T.y * sn, tvy = T.x * sn + T.y * cs;
-    var vx = u * vRim * tvx + kn * vRim * N.x;
-    var vy = u * vRim * tvy + kn * vRim * N.y;
+    return { N: { x: p.dx / len, y: p.dy / len }, T: { x: -p.dy / len, y: p.dx / len } };
+  }
+  function spawnCarrier(p, r) {
+    var sp = SPARK_SPEC.carrier;
+    var B = sparkBasis(p);
+    var vRim = sparkRimSpeed(spinScale, r);
+    var u = sparkRange(sp.u);
+    var kn = sparkRange(sp.kn);
+    var div = gauss() * (sp.divDeg * Math.PI / 180);
+    var lim = sp.divMaxDeg * Math.PI / 180;
+    if (div > lim) div = lim;
+    if (div < -lim) div = -lim;
+    var cs = Math.cos(div), sn = Math.sin(div);
+    var tvx = B.T.x * cs - B.T.y * sn, tvy = B.T.x * sn + B.T.y * cs;
+    var vx = u * vRim * tvx + kn * vRim * B.N.x;
+    var vy = u * vRim * tvy + kn * vRim * B.N.y;
+    var forkProb = sparkRange(sp.forkProb);
     addSpark({
-      kind: 'carrier', N: N, T: T,
+      kind: 'carrier', N: B.N, T: B.T,
       x: p.x, y: p.y, vx: vx, vy: vy, vx0: vx, vy0: vy,
-      age: 0, life: 0.25 + 0.20 * Math.random(),
-      w: 2.4 + 2.0 * Math.random(),
+      age: 0, life: sparkRange(sp.life),
+      w: sparkRange(sp.w),
+      tail: Math.max(1, Math.round(sparkRange(sp.tail))),
+      curl: sparkRange(sp.curl),
       birthX: p.x, birthY: p.y,
       hist: [p.x, p.y],
-      forkAt: Math.random() < 0.30 ? 0.04 + 0.06 * Math.random() : -1,
-      forkN: 2 + (Math.random() < 0.5 ? 0 : 1), forked: false
+      forkAt: Math.random() < forkProb ? 0.04 + 0.06 * Math.random() : -1,
+      forkN: Math.max(1, Math.round(sparkRange(sp.forkN))), forked: false
     });
   }
+  function spawnEmber(p, r) {
+    var sp = SPARK_SPEC.ember;
+    var B = sparkBasis(p);
+    var vRim = sparkRimSpeed(spinScale, r);
+    var u = sparkRange(sp.u);
+    var kn = sparkRange(sp.kn);
+    var ja = (Math.random() * 2 - 1) * sp.angDeg * Math.PI / 180;
+    var cs = Math.cos(ja), sn = Math.sin(ja);
+    var tvx = B.T.x * cs - B.T.y * sn, tvy = B.T.x * sn + B.T.y * cs;
+    var vx = u * vRim * tvx + kn * vRim * B.N.x;
+    var vy = u * vRim * tvy + kn * vRim * B.N.y;
+    addSpark({
+      kind: 'ember', N: B.N, T: B.T,
+      x: p.x, y: p.y, vx: vx, vy: vy, vx0: vx, vy0: vy,
+      age: 0, life: sparkRange(sp.life),
+      w: sparkRange(sp.w),
+      tail: Math.max(1, Math.round(sparkRange(sp.tail))),
+      curl: 0,
+      flickPhase: Math.random() * 6.283185307179586,
+      flickHz: 34 + 34 * Math.random(),
+      birthX: p.x, birthY: p.y,
+      hist: [p.x, p.y], forkAt: -1, forkN: 0, forked: false
+    });
+  }
+  function spawnSpark(p, r) {
+    if (Math.random() < SPARK_SPEC.carrier.share) spawnCarrier(p, r);
+    else spawnEmber(p, r);
+  }
   function spawnFork(s) {
-    var n = s.forkN || 2;
-    var baseAng = Math.atan2(s.vy0, s.vx0);
-    var spd0 = Math.hypot(s.vx0, s.vy0);
+    var n = s.forkN || 1;
+    var sp = SPARK_SPEC.fork;
+    var baseAng = Math.atan2(s.vy, s.vx);
+    var spd0 = Math.hypot(s.vx, s.vy);
     for (var i = 0; i < n; i++) {
       var dir = Math.random() < 0.5 ? -1 : 1;
-      var ang = baseAng + dir * (20 + 20 * Math.random()) * Math.PI / 180;
-      var spd = spd0 * (0.5 + 0.3 * Math.random());
+      var ang = baseAng + dir * sparkRange(sp.defDeg) * Math.PI / 180;
+      var spd = spd0 * sparkRange(sp.speed);
       var vx = Math.cos(ang) * spd, vy = Math.sin(ang) * spd;
       addSpark({
         kind: 'fork', N: s.N, T: s.T,
         x: s.x, y: s.y, vx: vx, vy: vy, vx0: vx, vy0: vy,
-        age: 0, life: 0.10 + 0.10 * Math.random(),
-        w: 1.5 + 1.5 * Math.random(),
+        age: 0, life: sparkRange(sp.life),
+        w: sparkRange(sp.w),
+        tail: Math.max(2, Math.round(sparkRange(sp.tail))),
+        curl: 0,
         birthX: s.birthX, birthY: s.birthY,
         hist: [s.x, s.y], forkAt: -1, forkN: 0, forked: true
       });
@@ -948,6 +1019,42 @@
     } catch (e) {}
     return Math.max(0, spinScale);
   }
+  /* 单路径渐变细飘带（ribbon）：按 s.hist 局部切线/法向生成左右轮廓，closePath 后一次 fill，
+     消除逐段 stroke 的钻孔接缝与高 stroke 次数；f∈[0,1] 为沿尾比例，f>=fMin 的点参与。
+     短帧（n===2）不得把首点滤掉；fMin>0 时把局部进度 g 归一化到 [0,1] 再用作 taper。 */
+  function sparkRibbon(s, fMin, widthMul, color, k) {
+    var n = s.hist.length / 2;
+    if (n < 2) return;
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var f = i / (n - 1);
+      if (n > 2 && f < fMin) continue;
+      var x = s.hist[i * 2], y = s.hist[i * 2 + 1];
+      var pi = Math.max(0, i - 1), ni = Math.min(n - 1, i + 1);
+      var tx = s.hist[ni * 2] - s.hist[pi * 2];
+      var ty = s.hist[ni * 2 + 1] - s.hist[pi * 2 + 1];
+      var tl = Math.hypot(tx, ty) || 1;
+      var nx = -ty / tl, ny = tx / tl;
+      var g = (fMin > 0 && n > 2) ? Math.max(0, (f - fMin) / (1 - fMin)) : f;
+      var taper = 0.10 + 0.90 * Math.pow(g, 0.85);
+      var hw = Math.max(0.25, 0.5 * s.w * widthMul * (1 - k * 0.42) * taper);
+      pts.push({ x: x, y: y, nx: nx, ny: ny, hw: hw });
+    }
+    if (pts.length < 2) return;
+    sparkCtx.fillStyle = color;
+    sparkCtx.beginPath();
+    sparkCtx.moveTo(pts[0].x + pts[0].nx * pts[0].hw, pts[0].y + pts[0].ny * pts[0].hw);
+    for (var a = 1; a < pts.length; a++) {
+      sparkCtx.lineTo(pts[a].x + pts[a].nx * pts[a].hw, pts[a].y + pts[a].ny * pts[a].hw);
+    }
+    var last = pts[pts.length - 1];
+    sparkCtx.lineTo(last.x - last.nx * last.hw, last.y - last.ny * last.hw);
+    for (var b = pts.length - 2; b >= 0; b--) {
+      sparkCtx.lineTo(pts[b].x - pts[b].nx * pts[b].hw, pts[b].y - pts[b].ny * pts[b].hw);
+    }
+    sparkCtx.closePath();
+    sparkCtx.fill();
+  }
   function drawSparks(dt) {
     if (!sparkCtx) return;
     /* 火星发射速率跟随起转曲线：spinTween.timeScale() 0→1（起转 1.2s 内渐强） */
@@ -964,10 +1071,11 @@
     }
     sparkCtx.setTransform(dpr, 0, 0, dpr, 0, pad * dpr);
     sparkCtx.clearRect(0, -pad, w, h);
-    if (mode === 'run' && slotCur === 'hall-parts' && !reduced && spinScale > 0.15) {
+    if (mode === 'run' && slotCur === 'hall-parts' && !reduced && spinScale > 0.15 && !(doc && doc.hidden)) {
+      var rateMul = (metrics.w || 0) <= SPARK_SPEC.narrowW ? SPARK_SPEC.narrowRate : 1;
       var pts = contacts();
       for (var c = 0; c < 2; c++) {
-        sparkAcc[c] += dt * (14 + 9 * Math.random()) * spinScale;
+        sparkAcc[c] += dt * (24 + 14 * Math.random()) * spinScale * rateMul;
         var guard = 0;
         while (sparkAcc[c] >= 1 && guard++ < 4) {
           sparkAcc[c] -= 1;
@@ -977,55 +1085,62 @@
       }
     }
     var g = 3 * (metrics.d / 2);
-    var drag = Math.pow(0.975, dt * 60);
     var skin = inkSkin();
     sparkCtx.globalCompositeOperation = skin ? 'lighter' : 'source-over';
-    sparkCtx.lineCap = 'round';
+    sparkCtx.lineCap = 'butt';
     sparkCtx.lineJoin = 'round';
     for (var j = sparkParts.length - 1; j >= 0; j--) {
       var s = sparkParts[j];
       s.age += dt;
       if (s.age >= s.life) { sparkParts.splice(j, 1); continue; }
+      if (s.curl) {
+        var cr = Math.cos(s.curl * dt), sr = Math.sin(s.curl * dt);
+        var nvx = s.vx * cr - s.vy * sr;
+        s.vy = s.vx * sr + s.vy * cr;
+        s.vx = nvx;
+      }
+      var drag = Math.pow(s.kind === 'ember' ? SPARK_SPEC.ember.drag : SPARK_BASE_DRAG, dt * 60);
       s.vy += g * dt;
       s.vx *= drag;
       s.vy *= drag;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.hist.push(s.x, s.y);
-      if (s.hist.length > 10) s.hist.splice(0, s.hist.length - 10);
+      var maxPts = (s.tail || 4) + 1;
+      if (s.hist.length > maxPts * 2) s.hist.splice(0, s.hist.length - maxPts * 2);
       if (s.forkAt > 0 && !s.forked && s.age >= s.forkAt) {
         s.forked = true;
         spawnFork(s);
       }
       var k = s.age / s.life;
       var a = Math.pow(1 - k, 1.15);
-      var halo = s.w * (2.0 - k * 0.7);
-      var core = s.w * (1.0 - k * 0.45);
-      sparkCtx.beginPath();
-      sparkCtx.moveTo(s.hist[0], s.hist[1]);
-      for (var q = 2; q < s.hist.length; q += 2) sparkCtx.lineTo(s.hist[q], s.hist[q + 1]);
-      sparkCtx.lineTo(s.x, s.y);
-      if (skin) {
-        sparkCtx.strokeStyle = 'rgba(255,110,24,' + (a * 0.30).toFixed(3) + ')';
-        sparkCtx.lineWidth = halo;
-        sparkCtx.stroke();
-        sparkCtx.strokeStyle = 'rgba(255,' + Math.round(236 - k * 90) + ',' + (k < 0.3 ? 190 : 70) + ',' + (a * 0.95).toFixed(3) + ')';
-        sparkCtx.lineWidth = core;
-        sparkCtx.stroke();
-      } else {
-        sparkCtx.strokeStyle = 'rgba(232,93,4,' + (a * 0.55).toFixed(3) + ')';    /* #E85D04 朱橙外描边 */
-        sparkCtx.lineWidth = halo;
-        sparkCtx.stroke();
-        sparkCtx.strokeStyle = 'rgba(244,140,6,' + (a * 0.85).toFixed(3) + ')';   /* #F48C06 中层 */
-        sparkCtx.lineWidth = s.w * (1.35 - k * 0.5);
-        sparkCtx.stroke();
-        sparkCtx.strokeStyle = 'rgba(255,253,240,' + (a * 0.96).toFixed(3) + ')'; /* #FFFDF0 暖白芯 */
-        sparkCtx.lineWidth = core;
-        sparkCtx.stroke();
+      if (s.kind === 'ember') {
+        var fl = SPARK_SPEC.ember.flicker;
+        a *= fl[0] + (fl[1] - fl[0]) * (0.5 + 0.5 * Math.sin(s.flickPhase + s.age * s.flickHz));
       }
-      sparkCtx.fillStyle = skin ? 'rgba(255,248,214,' + (a * 0.95).toFixed(3) + ')' : 'rgba(255,253,240,' + (a * 0.98).toFixed(3) + ')';
+      if (skin) {
+        sparkRibbon(s, 0.08, 2.25, 'rgba(255,110,24,' + (a * 0.38).toFixed(3) + ')', k);
+        sparkRibbon(s, 0, 1.48, 'rgba(255,' + Math.round(236 - k * 90) + ',' + (k < 0.3 ? 190 : 70) + ',' + (a * 0.95).toFixed(3) + ')', k);
+        sparkRibbon(s, 0.35, 1.00, 'rgba(255,248,214,' + (a * 0.98).toFixed(3) + ')', k);
+      } else {
+        sparkRibbon(s, 0.08, 2.25, 'rgba(232,93,4,' + (a * 0.62).toFixed(3) + ')', k);     /* #E85D04 朱橙外晕 */
+        sparkRibbon(s, 0, 1.48, 'rgba(244,140,6,' + (a * 0.92).toFixed(3) + ')', k);      /* #F48C06 主尾：细尖尾→头 */
+        sparkRibbon(s, 0.35, 1.00, 'rgba(255,253,240,' + (a * 0.98).toFixed(3) + ')', k); /* #FFFDF0 暖白亮芯 */
+      }
+      /* 头部双层亮核：橙金外核 + 暖白内核，沿速度方向轻微拉长；不依赖 shadowBlur/gradient */
+      var hr = Math.max(1.1, s.w * 0.66 * (1 - k * 0.50));
+      var spdNow = Math.hypot(s.vx, s.vy);
+      var elong = 1 + Math.min(0.95, spdNow / 420);
+      var ang = Math.atan2(s.vy, s.vx);
+      sparkCtx.fillStyle = skin ? 'rgba(255,110,24,' + (a * 0.42).toFixed(3) + ')' : 'rgba(244,140,6,' + (a * 0.48).toFixed(3) + ')';
       sparkCtx.beginPath();
-      sparkCtx.arc(s.x, s.y, Math.max(0.8, s.w * 0.55 * (1 - k * 0.7)), 0, 6.2832);
+      if (sparkCtx.ellipse) sparkCtx.ellipse(s.x, s.y, hr * elong * 1.45, hr * 1.45, ang, 0, 6.2832);
+      else sparkCtx.arc(s.x, s.y, hr * 1.45, 0, 6.2832);
+      sparkCtx.fill();
+      sparkCtx.fillStyle = skin ? 'rgba(255,248,214,' + (a * 0.97).toFixed(3) + ')' : 'rgba(255,253,240,' + (a * 0.99).toFixed(3) + ')';
+      sparkCtx.beginPath();
+      if (sparkCtx.ellipse) sparkCtx.ellipse(s.x, s.y, hr * elong, hr, ang, 0, 6.2832);
+      else sparkCtx.arc(s.x, s.y, hr, 0, 6.2832);
       sparkCtx.fill();
     }
     sparkCtx.globalCompositeOperation = 'source-over';
