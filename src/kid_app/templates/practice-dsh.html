@@ -3278,36 +3278,50 @@
     color: rgba(255,248,240,0.6);
   }
 
-  /* ══════ 点击露出部分弹出的完整卡片覆盖层 ══════ */
+  /* ══════ 点击露出部分弹出的完整卡片覆盖层 ══════
+     261229 需求1：容器只做「可视带定位壳」——position: fixed 锚定 --cz-band-t/--cz-band-h
+     （宿主按浏览器可见带实时刷新），铺满整个可视带、无圆角无背景；
+     暗层 + 毛玻璃统一由 .cz-card-overlay-backdrop 承担（纯 opacity 淡入淡出）。
+     对齐同页 .pk-subject-stats-modal / .pk-tempo-modal 的全视口模态规范。 */
   .cz-card-overlay {
-    position: absolute !important;
-    inset: 0 !important;
-    z-index: 100 !important;
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: var(--cz-band-t, 0px) !important;
+    bottom: auto !important;
+    height: var(--cz-band-h, 100vh) !important;
+    z-index: 310 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     padding: 20px !important;
-    background: rgba(44, 62, 80, 0.28) !important;
-    backdrop-filter: blur(6px) !important;
-    -webkit-backdrop-filter: blur(6px) !important;
-    border-radius: 24px !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-sizing: border-box !important;
     opacity: 0;
     pointer-events: none;
-    transition: opacity .24s ease, transform .24s cubic-bezier(.22,1,.36,1) !important;
-    transform: scale(0.96);
+    transition: opacity .24s ease !important;
+    transform: none !important;
   }
   .cz-card-overlay.is-open {
     opacity: 1 !important;
     pointer-events: auto !important;
-    transform: scale(1) !important;
   }
   .cz-card-overlay-backdrop {
     position: absolute;
     inset: 0;
     z-index: 1;
     cursor: pointer;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity 240ms ease;
   }
+  .cz-card-overlay.is-open .cz-card-overlay-backdrop { opacity: 1; }
   .cz-card-popup {
     position: relative;
     z-index: 2;
@@ -3317,10 +3331,12 @@
     /* 261130：原来 aspect-ratio 1.586 把卡片锁死在 ~246px 高，老师提醒必被截断。
        宽度只加一点（仍须留在计时器内部），高度改为按内容生长，最高占满槽内空间。 */
     /* feed（iPad mini 竖屏）下 A 卡整宽 690，弹层可到 520；横屏组合里 A 卡约 430，92% 自动收到 ~395 */
-    width: var(--cz-popup-w);
+    /* 261229 需求1：遮罩改全视口可视带后，弹窗不再被 420px A 卡挤窄，宽度按弹层自身口径 + 视口余量 */
+    width: min(460px, calc(100vw - 32px));
+    max-width: 100%;
     height: auto;
-    min-height: var(--cz-popup-min-h);
-    max-height: calc(100% - 8px);
+    min-height: min(var(--cz-popup-min-h), calc(var(--cz-band-h, 100vh) - 40px));
+    max-height: calc(var(--cz-band-h, 100vh) - 40px);
     overflow-y: auto;
     overscroll-behavior: contain;
     box-sizing: border-box;
@@ -5827,46 +5843,6 @@
           </div>
         </div>
 
-        <!-- 点击露出部分后在 dashboard 上弹出的完整卡片覆盖层；再点或关闭则收回槽内 -->
-        <div id="czCardOverlay" class="cz-card-overlay" style="display:none;" aria-label="完整卡片覆盖层">
-          <div class="cz-card-overlay-backdrop" id="czOverlayBackdrop"></div>
-          <div class="cz-card-popup" id="czCardPopup" role="dialog" aria-modal="true">
-            <div class="cz-popup-head">
-              <div class="cz-popup-badge-group">
-                <span class="cz-popup-tag">竹笛练习卡</span>
-                <span class="cz-popup-no" id="czPopupNo">第1034号</span>
-              </div>
-              <button type="button" class="cz-popup-close-btn" id="czPopupCloseBtn" aria-label="收回卡槽">收起 ✕</button>
-            </div>
-            <div class="cz-popup-hero">
-              <div class="cz-popup-art">
-                <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="">
-              </div>
-              <div class="cz-popup-meta">
-                <h3 class="cz-popup-title" id="czPopupTitle">吸气长音</h3>
-                <div class="cz-popup-session-line">
-                  <span class="k">今天练</span>
-                  <span class="v" id="czPopupSession">未选内容</span>
-                </div>
-                <div class="cz-popup-grid">
-                  <div class="cz-popup-stat"><span class="k">快慢</span><span class="v" id="czPopupBpm">60 BPM</span></div>
-                  <div class="cz-popup-stat"><span class="k">练多久</span><span class="v" id="czPopupDuration">10 分钟</span></div>
-                  <div class="cz-popup-stat"><span class="k">种类</span><span class="v" id="czPopupCategory">曲目</span></div>
-                  <div class="cz-popup-stat"><span class="k">音符</span><span class="v" id="czPopupNote">四分音符</span></div>
-                </div>
-              </div>
-            </div>
-            <div class="cz-popup-req">
-              <span class="k">老师提醒</span>
-              <p id="czPopupRequirement">按老师说的完成今天的练习。</p>
-            </div>
-            <div class="cz-popup-foot">
-              <span>点空白处或按钮就能收起</span>
-              <span class="cz-popup-hint">完整卡片</span>
-            </div>
-          </div>
-        </div>
-
         <!-- 练习态核心参数总线（曲目、分句、速度居于第一视觉焦点） -->
         <div class="pk-running-telemetry run-only" id="pkRunTelemetry">
           <div class="pk-tele-block">
@@ -5942,6 +5918,46 @@
 
   </main>
 
+</div>
+
+<!-- 点击露出部分后在 dashboard 上弹出的完整卡片覆盖层；再点或关闭则收回槽内 -->
+<div id="czCardOverlay" class="cz-card-overlay" style="display:none;" aria-label="完整卡片覆盖层">
+  <div class="cz-card-overlay-backdrop" id="czOverlayBackdrop"></div>
+  <div class="cz-card-popup" id="czCardPopup" role="dialog" aria-modal="true">
+    <div class="cz-popup-head">
+      <div class="cz-popup-badge-group">
+        <span class="cz-popup-tag">竹笛练习卡</span>
+        <span class="cz-popup-no" id="czPopupNo">第1034号</span>
+      </div>
+      <button type="button" class="cz-popup-close-btn" id="czPopupCloseBtn" aria-label="收回卡槽">收起 ✕</button>
+    </div>
+    <div class="cz-popup-hero">
+      <div class="cz-popup-art">
+        <img src="/static/practice-dsh-assets/assets/practice-hero-ticket-260922.png?v={{ dsh_v }}" alt="">
+      </div>
+      <div class="cz-popup-meta">
+        <h3 class="cz-popup-title" id="czPopupTitle">吸气长音</h3>
+        <div class="cz-popup-session-line">
+          <span class="k">今天练</span>
+          <span class="v" id="czPopupSession">未选内容</span>
+        </div>
+        <div class="cz-popup-grid">
+          <div class="cz-popup-stat"><span class="k">快慢</span><span class="v" id="czPopupBpm">60 BPM</span></div>
+          <div class="cz-popup-stat"><span class="k">练多久</span><span class="v" id="czPopupDuration">10 分钟</span></div>
+          <div class="cz-popup-stat"><span class="k">种类</span><span class="v" id="czPopupCategory">曲目</span></div>
+          <div class="cz-popup-stat"><span class="k">音符</span><span class="v" id="czPopupNote">四分音符</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cz-popup-req">
+      <span class="k">老师提醒</span>
+      <p id="czPopupRequirement">按老师说的完成今天的练习。</p>
+    </div>
+    <div class="cz-popup-foot">
+      <span>点空白处或按钮就能收起</span>
+      <span class="cz-popup-hint">完整卡片</span>
+    </div>
+  </div>
 </div>
 
 <!-- ══════════ 票夹（Folio）弹出层 ══════════ -->
@@ -8210,11 +8226,21 @@ function paintDashSessionChips(ad, isRun) {
   if (!box.__czChipsFadeBound) {
     box.__czChipsFadeBound = true;
     box.addEventListener('scroll', function () { syncDashChipsFade(box); }, { passive: true });
+    /* 261229 需求2：视口切换 / 字体加载 / 芯片增减导致重排后，左右提示三角实时跟上 */
+    if (typeof ResizeObserver === 'function') {
+      try {
+        const ro = new ResizeObserver(function () { syncDashChipsFade(box); });
+        ro.observe(box);
+        if (box.parentElement) ro.observe(box.parentElement);
+        box.__czChipsFadeRO = ro;
+      } catch (e) {}
+    }
   }
   if (isRun) {
     box.removeAttribute('hidden');
     box.setAttribute('aria-hidden', 'true');
     box.querySelectorAll('.dash-session-chip').forEach(function (b) { b.tabIndex = -1; });
+    syncDashChipsFade(box);
     return;
   }
   const active = sessionRawText();
@@ -8233,6 +8259,7 @@ function paintDashSessionChips(ad, isRun) {
     box.classList.remove('is-fade-l', 'is-fade-r');
     box.setAttribute('hidden', '');
     box.removeAttribute('aria-hidden');
+    syncDashChipsFade(box);
     return;
   }
   const listItem = pickItem ? 'quick' : String(cur.id);
@@ -8276,6 +8303,10 @@ function paintDashSessionChips(ad, isRun) {
   box.removeAttribute('hidden');
   box.removeAttribute('aria-hidden');
   syncDashSessionChipActive(box, active, pickItem);
+  /* 261229 需求2：渲染/换科目后下一帧再同步一次（字体与宽度此刻才落定） */
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(function () { syncDashChipsFade(box); });
+  }
 }
 function syncDashSessionChipActive(box, active, pickItem) {
   box.querySelectorAll('.dash-session-chip').forEach(function (b) {
@@ -8300,13 +8331,31 @@ function syncDashSessionChipActive(box, active, pickItem) {
   syncDashChipsFade(box);
 }
 /* 渐隐只在超宽且该侧还有内容可滑时出现：左侧滑出去 → 左渐隐；右侧没滑到底 → 右渐隐；
-   滑到末端撤掉右渐隐，末枚胶囊完整可见。 */
+   滑到末端撤掉右渐隐，末枚胶囊完整可见。
+   261229 需求2：同一份判据同步到父容器（.panel-main）的 has-chips-fade-l / has-chips-fade-r，
+   由 .panel-main::before / ::after 画左右提示小三角；mock box（单测）无 parentElement，必须空值守卫。 */
 function syncDashChipsFade(box) {
   if (!box) return;
   const max = box.scrollWidth - box.clientWidth;
   const over = max > 1;
-  box.classList.toggle('is-fade-r', over && box.scrollLeft < max - 1);
-  box.classList.toggle('is-fade-l', over && box.scrollLeft > 1);
+  const showR = over && box.scrollLeft < max - 1;
+  const showL = over && box.scrollLeft > 1;
+  box.classList.toggle('is-fade-r', showR);
+  box.classList.toggle('is-fade-l', showL);
+  const host = box.parentElement;
+  if (!host || !host.classList) return;
+  const ariaHidden = typeof box.getAttribute === 'function' ? box.getAttribute('aria-hidden') : null;
+  const visible = !box.hidden && ariaHidden !== 'true';
+  host.classList.toggle('has-chips-fade-l', visible && showL);
+  host.classList.toggle('has-chips-fade-r', visible && showR);
+  if (visible && (showL || showR)
+      && typeof box.offsetTop === 'number' && typeof box.offsetHeight === 'number'
+      && typeof box.clientHeight === 'number' && host.style && typeof host.style.setProperty === 'function') {
+    /* 胶囊视觉高 28px 贴在 44px 命中盒底部 → 竖向中心 = chips 盒底 - 14 */
+    const chipH = box.clientHeight <= 34 ? Math.max(20, box.clientHeight - 4) : 28;
+    const centerY = box.offsetTop + box.offsetHeight - chipH / 2;
+    host.style.setProperty('--chips-arrow-y', centerY.toFixed(1) + 'px');
+  }
 }
 function syncRunRailCard() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
@@ -8378,6 +8427,9 @@ function openCardOverlay() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
   let overlay = cd.getElementById('czCardOverlay');
   if (!overlay) return;
+  /* 261229 需求1：遮罩必须挂在画布 body 顶层（position: fixed 锚定可视带），
+     不再塞进 A 卡 .cz-mod 的 stacking context 里被裁成 A 卡矩形。 */
+  if (cd.body && overlay.parentElement !== cd.body) { cd.body.appendChild(overlay); }
   syncRunRailCard();
 
   const slotStage = cd.getElementById('czTicketStage');
@@ -8491,6 +8543,9 @@ function closeCardOverlay() {
     window.setTimeout(() => {
       if (!overlay.classList.contains('is-open')) {
         overlay.style.display = 'none';
+        overlay.style.pointerEvents = '';
+        if (popup) { popup.style.transition = ''; popup.style.transform = ''; popup.style.transformOrigin = ''; popup.style.opacity = ''; }
+        if (backdrop) { backdrop.style.transition = ''; backdrop.style.opacity = ''; }
       }
     }, 250);
   }
@@ -8554,10 +8609,22 @@ function initRunRailCard() {
   const overlay = cd.getElementById('czCardOverlay');
   if (overlay && overlay.dataset.bound !== '1') {
     overlay.dataset.bound = '1';
+    /* 261229 需求1（Q3=A）：只有点遮罩空白（.cz-card-overlay-backdrop）、点「收起 ✕」或按 Esc 才收起；
+       点弹窗卡片本体（.cz-card-popup 内部）不再误关，方便滚动阅读老师提醒。 */
     overlay.addEventListener('click', (ev) => {
-      if (ev.target && (ev.target.id === 'czPopupCloseBtn' || ev.target.closest('#czPopupCloseBtn') || ev.target.id === 'czOverlayBackdrop' || ev.target === overlay || ev.target.closest('.cz-card-popup'))) {
+      const t = ev.target;
+      if (!t || typeof t.closest !== 'function') { return; }
+      if (t.closest('#czPopupCloseBtn') || t.closest('.cz-card-overlay-backdrop')) {
         closeCardOverlay();
       }
+    });
+  }
+  if (cd && !cd.__czOverlayEscBound) {
+    cd.__czOverlayEscBound = true;
+    cd.addEventListener('keydown', (ev) => {
+      if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc' && ev.keyCode !== 27)) { return; }
+      const ov = cd.getElementById('czCardOverlay');
+      if (ov && ov.classList.contains('is-open')) { closeCardOverlay(); }
     });
   }
 }
@@ -10562,6 +10629,40 @@ window.addEventListener('message', function (ev) {
     width: 100%; min-width: 0;
     padding: 14px 0 0; margin: 0 0 -28px;
   }
+  /* 261229 需求2：chips 左右按需提示小三角。画在 .panel-main 的伪元素上（零新增 DOM 子节点，
+     不被 #dashSessionChips 自身 mask-image 的 28px 渐隐带裁掉），贴边 1px、pointer-events: none 不挡点击横滑。 */
+  .panel-main::before,
+  .panel-main::after {
+    content: '';
+    position: absolute;
+    top: var(--chips-arrow-y, calc(100% - 14px));
+    transform: translateY(-50%);
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 8;
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+  .panel-main::before {
+    left: 1px;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-right: 6px solid var(--dash-panel-dim, #555);
+  }
+  .panel-main::after {
+    right: 1px;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 6px solid var(--dash-panel-dim, #555);
+  }
+  .panel-main.has-chips-fade-l::before { opacity: 0.72; }
+  .panel-main.has-chips-fade-r::after { opacity: 0.72; }
+  /* 计时/暂停态：chips 本体已 visibility: hidden，三角兜底强隐 */
+  .dash[data-mode="run"] .panel-main::before,
+  .dash[data-mode="run"] .panel-main::after,
+  .dash[data-mode="pause"] .panel-main::before,
+  .dash[data-mode="pause"] .panel-main::after { opacity: 0 !important; }
   /* feed 档沿用固定底壳屏高：A10 四层自然高超出槽位时向下吃原底部留白，
      不拉长 panel、不顶动 knob / 扬声器 / 底栏。 */
   html.cz-feed.cz-mod-a .dash .panel-main {
@@ -24848,7 +24949,7 @@ window.__CZ_CSS = [
   '   --cz-band-t / --cz-band-h，弹层按它锚定；滚动时宿主实时刷新这两个变量。 ── */',
   '.pk-folio-modal, .pk-overlay, .popout-backdrop, .cz-pop-mask, .pk-finish-modal {',
   '  top: var(--cz-band-t, 0px) !important; bottom: auto !important; height: var(--cz-band-h, 100%) !important; }',
-  '.pk-subject-stats-modal, .pk-tempo-modal {',
+  '.pk-subject-stats-modal, .pk-tempo-modal, .cz-card-overlay {',
   '  top: var(--cz-band-t, 0px) !important; bottom: auto !important; height: var(--cz-band-h, 100%) !important; }',
   '.pk-drawer-overlay, .pk-drawer {',
   '  top: var(--cz-band-t, 0px) !important; bottom: auto !important; height: var(--cz-band-h, 100%) !important; }',
@@ -25769,10 +25870,10 @@ window.__CZ_CSS = [
     led.style.transform = 'none';
     led.dataset.live = canvasRunning() ? '1' : '0';
 
-    // Mount card overlay in dashboard module
+    // Mount card overlay on canvas body top layer (261229 需求1：fixed + 可视带锚定，不再挂 A 卡内部)
     var aWrap = crown.parentElement;
     var overlay = cd.getElementById('czCardOverlay');
-    if (!overlay && aWrap) {
+    if (!overlay && cd.body) {
       overlay = cd.createElement('div');
       overlay.id = 'czCardOverlay';
       overlay.className = 'cz-card-overlay';
@@ -25803,9 +25904,9 @@ window.__CZ_CSS = [
           '<div class="cz-popup-req"><div class="k">老师提醒</div><p id="czPopupRequirement">按老师说的完成今天的练习。</p></div>' +
           '<div class="cz-popup-foot"><span>点空白处或按钮就能收起</span><span class="cz-popup-hint">完整卡片</span></div>' +
         '</div>';
-      aWrap.appendChild(overlay);
-    } else if (aWrap && overlay && overlay.parentElement !== aWrap) {
-      aWrap.appendChild(overlay);
+      cd.body.appendChild(overlay);
+    } else if (cd.body && overlay && overlay.parentElement !== cd.body) {
+      cd.body.appendChild(overlay);
     }
     try {
       if (cd.defaultView && typeof cd.defaultView.initRunRailCard === 'function') {
@@ -31476,7 +31577,7 @@ window.__CZ_CSS = [
   }
   window.__czIsBusyProxy = function () { try { var w = canvasWin(); return !!(w && w.__czIsPracticeBusy && w.__czIsPracticeBusy()); } catch (e) { return false; } };
   window.__czRequestFinishProxy = function (done) { try { var w = canvasWin(); if (w && typeof w.__czRequestFinishFromCardA === 'function') { return w.__czRequestFinishFromCardA({ done: !!done, seconds: 0 }); } } catch (e) {} return false; };
-  window.__cz = { refreshTCardNow: function () { var cd = canvasDoc(); var t = cd && cd.querySelector('.cz-tcard'); if (t) { refreshTCard(cd, t); return true; } return false; }, isBusy: window.__czIsBusyProxy, requestFinish: window.__czRequestFinishProxy, abandon: function () { try { var w = canvasWin(); if (w && typeof w.exitRun === 'function') { w.exitRun(); return true; } } catch (e) {} return false; }, clearSelection: function () { var cd = canvasDoc(), w = canvasWin(); if (w && typeof w.clearTicketSelection === 'function') { w.clearTicketSelection(); } }, state: state, applyLayoutMode: applyLayoutMode, measure: measureCombo, runAudit: runAudit, setMods: setMods, setVp: setVp, setSkin: setSkin, canvasDoc: canvasDoc, syncAll: syncAll, relayout: relayoutAll, remeasureNarrow: scheduleNarrowRemeasure, setCanvasStage: setCanvasStage, setCardAMode: setCardAMode, togglePractice: togglePractice, openRecordsPop: openRecordsPop, closeRecordsPop: closeRecordsPop, syncTopBarFromCard: syncTopBarFromCard, cardAMode: cardAMode, canvasRunning: canvasRunning, syncRailBudget: syncRailBudget, bus: bus, setCombo: setCombo, buildCombo: buildCombo, applyComboSizes: applyComboSizes, comboEl: comboEl, syncSlotMode: syncSlotMode, slotMode: slotMode, mountSlot: mountSlot, popEl: popEl, refreshPopSummary: refreshPopSummary, runR2Pass: runR2Pass, openCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.openCardOverlay === 'function') { cd.defaultView.openCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); var s = cd.getElementById('czTicketStage'); if (o && s) { var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); var r1 = s.getBoundingClientRect(); o.style.display = 'flex'; o.style.pointerEvents = 'auto'; var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0.9'; if (b) b.style.opacity = '0'; void p.offsetWidth; p.style.transition = 'transform 320ms cubic-bezier(0.16, 0.84, 0.24, 1), opacity 260ms ease'; if (b) b.style.transition = 'opacity 280ms ease'; p.style.transform = 'translate(0px, 0px) scale(1, 1)'; p.style.opacity = '1'; if (b) b.style.opacity = '1'; o.classList.add('is-open'); setTimeout(function () { p.style.transition = ''; p.style.transformOrigin = ''; }, 350); } else if (o) { o.style.display = 'flex'; void o.offsetWidth; o.classList.add('is-open'); } } }, closeCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.closeCardOverlay === 'function') { cd.defaultView.closeCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); var s = cd.getElementById('czTicketStage'); if (o && s && !o.classList.contains('is-closing')) { o.classList.add('is-closing'); o.style.pointerEvents = 'none'; var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); var r1 = s.getBoundingClientRect(); var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transition = 'transform 260ms cubic-bezier(0.55, 0, 0.86, 0.35), opacity 220ms ease'; if (b) b.style.transition = 'opacity 260ms ease'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0'; if (b) b.style.opacity = '0'; o.classList.remove('is-open'); setTimeout(function () { o.style.display = 'none'; o.style.pointerEvents = ''; o.classList.remove('is-closing'); p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; if (b) { b.style.transition = ''; b.style.opacity = ''; } }, 280); } else if (o) { o.classList.remove('is-open'); setTimeout(function () { o.style.display = 'none'; }, 250); } } }, toggleCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.toggleCardOverlay === 'function') { cd.defaultView.toggleCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (o && o.classList.contains('is-open')) { window.__cz.closeCardOverlay(); } else { window.__cz.openCardOverlay(); } } }, busApi: function () { var cd = canvasDoc(); return cd && cd.defaultView ? cd.defaultView.DizicalPracticeBus : null; } };
+  window.__cz = { refreshTCardNow: function () { var cd = canvasDoc(); var t = cd && cd.querySelector('.cz-tcard'); if (t) { refreshTCard(cd, t); return true; } return false; }, isBusy: window.__czIsBusyProxy, requestFinish: window.__czRequestFinishProxy, abandon: function () { try { var w = canvasWin(); if (w && typeof w.exitRun === 'function') { w.exitRun(); return true; } } catch (e) {} return false; }, clearSelection: function () { var cd = canvasDoc(), w = canvasWin(); if (w && typeof w.clearTicketSelection === 'function') { w.clearTicketSelection(); } }, state: state, applyLayoutMode: applyLayoutMode, measure: measureCombo, runAudit: runAudit, setMods: setMods, setVp: setVp, setSkin: setSkin, canvasDoc: canvasDoc, syncAll: syncAll, relayout: relayoutAll, remeasureNarrow: scheduleNarrowRemeasure, setCanvasStage: setCanvasStage, setCardAMode: setCardAMode, togglePractice: togglePractice, openRecordsPop: openRecordsPop, closeRecordsPop: closeRecordsPop, syncTopBarFromCard: syncTopBarFromCard, cardAMode: cardAMode, canvasRunning: canvasRunning, syncRailBudget: syncRailBudget, bus: bus, setCombo: setCombo, buildCombo: buildCombo, applyComboSizes: applyComboSizes, comboEl: comboEl, syncSlotMode: syncSlotMode, slotMode: slotMode, mountSlot: mountSlot, popEl: popEl, refreshPopSummary: refreshPopSummary, runR2Pass: runR2Pass, openCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.openCardOverlay === 'function') { cd.defaultView.openCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } if (cd.body && o.parentElement !== cd.body) { cd.body.appendChild(o); } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); if (s && p) { var r1 = s.getBoundingClientRect(); o.style.display = 'flex'; o.style.pointerEvents = 'auto'; var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0.9'; if (b) b.style.opacity = '0'; void p.offsetWidth; p.style.transition = 'transform 320ms cubic-bezier(0.16, 0.84, 0.24, 1), opacity 260ms ease'; if (b) b.style.transition = 'opacity 280ms ease'; p.style.transform = 'translate(0px, 0px) scale(1, 1)'; p.style.opacity = '1'; if (b) b.style.opacity = '1'; o.classList.add('is-open'); setTimeout(function () { p.style.transition = ''; p.style.transformOrigin = ''; }, 350); } else { o.style.display = 'flex'; o.style.pointerEvents = 'auto'; void o.offsetWidth; o.classList.add('is-open'); } } }, closeCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.closeCardOverlay === 'function') { cd.defaultView.closeCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); if (o.classList.contains('is-open') && s && p && !o.classList.contains('is-closing')) { o.classList.add('is-closing'); o.style.pointerEvents = 'none'; var r1 = s.getBoundingClientRect(); var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transition = 'transform 260ms cubic-bezier(0.55, 0, 0.86, 0.35), opacity 220ms ease'; if (b) b.style.transition = 'opacity 260ms ease'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0'; if (b) b.style.opacity = '0'; o.classList.remove('is-open'); setTimeout(function () { o.style.display = 'none'; o.style.pointerEvents = ''; o.classList.remove('is-closing'); p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; if (b) { b.style.transition = ''; b.style.opacity = ''; } }, 280); } else { o.classList.remove('is-open'); setTimeout(function () { if (!o.classList.contains('is-open')) { o.style.display = 'none'; o.style.pointerEvents = ''; if (p) { p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; } if (b) { b.style.transition = ''; b.style.opacity = ''; } } }, 250); } } }, toggleCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.toggleCardOverlay === 'function') { cd.defaultView.toggleCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (o && o.classList.contains('is-open')) { window.__cz.closeCardOverlay(); } else { window.__cz.openCardOverlay(); } } }, busApi: function () { var cd = canvasDoc(); return cd && cd.defaultView ? cd.defaultView.DizicalPracticeBus : null; } };
 })();
 </script>
 </body>
