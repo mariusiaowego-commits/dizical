@@ -221,7 +221,10 @@ def _sync_visible_to_content_options(item_id: int, entries: List[Dict]) -> tuple
         for e in visible_rows
     ]
     content_options = practice_module.serialize_practice_sessions(visible_sessions)
-    db_module.db.update_practice_item_content_options(int(item_id), content_options)
+    # 走周期层写入：content_options 是「当前周期」的物化副本，直接改它会让当前周期
+    # 快照和科目配置脱节。save_item_sessions_for_cycle(cycle_id=None) 写入当前周期
+    # 并同步 content_options。
+    db_module.db.save_item_sessions_for_cycle(int(item_id), content_options, source="manual")
     return visible_sessions, content_options
 
 

@@ -174,6 +174,35 @@ CREATE TABLE settings (
                     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
 
+DROP TABLE IF EXISTS `practice_cycles`;
+CREATE TABLE `practice_cycles` (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL DEFAULT '',
+    stage_order BIGINT NULL,
+    lesson_date DATE NULL,
+    start_date DATE NULL,
+    end_date DATE NULL,
+    source VARCHAR(32) NOT NULL DEFAULT 'manual',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY idx_practice_cycles_lesson_date (lesson_date),
+    INDEX idx_practice_cycles_order (stage_order, lesson_date)
+);
+
+DROP TABLE IF EXISTS `practice_item_cycle_sessions`;
+CREATE TABLE `practice_item_cycle_sessions` (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    cycle_id BIGINT NOT NULL,
+    item_id BIGINT NOT NULL,
+    sessions_json TEXT NOT NULL,
+    source VARCHAR(32) NOT NULL DEFAULT 'manual',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY idx_pics_cycle_item (cycle_id, item_id),
+    INDEX idx_pics_item (item_id),
+    INDEX idx_pics_cycle (cycle_id)
+);
+
 DROP TABLE IF EXISTS `weekly_assignments`;
 CREATE TABLE `weekly_assignments` (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

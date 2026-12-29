@@ -301,28 +301,189 @@ async def api_reorder_categories(request: Request):
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
+# ─── API: 练习周期 CRUD & 环节历史 ──────────────────────────────────────────
+
+@router.get("/api/practice/cycles")
+def api_get_practice_cycles():
+    """列出所有练习周期（最新/当前周期在前）。"""
+    cycles = db.list_practice_cycles()
+    current_id = cycles[0]["id"] if cycles else None
+    return JSONResponse(jsonable_encoder({
+        "ok": True,
+        "current_cycle_id": current_id,
+        "cycles": cycles,
+    }))
+
+
+@router.post("/api/practice/cycles")
+async def api_create_practice_cycle(request: Request):
+    """开启新的练习周期，默认复制上一周期全部科目的 session 组合。"""
+    from src.kid_app.auth import get_current_user
+    user = await get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "未登录"}, status_code=401)
+    if user.get("role") != "dad":
+        return JSONResponse({"ok": False, "error": "权限不足"}, status_code=403)
+
+    import datetime as dt
+    try:
+        raw_body = await request.body()
+        body = json.loads(raw_body) if raw_body else {}
+        if not isinstance(body, dict):
+            return JSONResponse({"ok": False, "error": "请求必须是 JSON 对象"}, status_code=400)
+
+        name = (body.get("name") or "").strip()
+        if len(name) > 100:
+            return JSONResponse({"ok": False, "error": "周期名称不能超过 100 字"}, status_code=400)
+
+        stage_order_raw = body.get("stage_order")
+        stage_order = None
+        if stage_order_raw not in (None, ""):
+            try:
+                stage_order = int(stage_order_raw)
+            except (TypeError, ValueError):
+                return JSONResponse({"ok": False, "error": "期数必须是整数"}, status_code=400)
+
+        def _parse_opt_date(val, label: str):
+            if val in (None, ""):
+                return None
+            try:
+                return dt.date.fromisoformat(str(val)[:10]).isoformat()
+            except ValueError:
+                raise ValueError(f"{label} 格式应为 YYYY-MM-DD")
+
+        try:
+            lesson_date = _parse_opt_date(body.get("lesson_date"), "lesson_date")
+            start_date = _parse_opt_date(body.get("start_date"), "start_date")
+            end_date = _parse_opt_date(body.get("end_date"), "end_date")
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+        copy_from_raw = body.get("copy_from_cycle_id")
+        copy_from_cycle_id = None
+        if copy_from_raw not in (None, ""):
+            try:
+                copy_from_cycle_id = int(copy_from_raw)
+            except (TypeError, ValueError):
+                return JSONResponse({"ok": False, "error": "copy_from_cycle_id 必须是整数"}, status_code=400)
+
+        try:
+            created = db.create_practice_cycle(
+                name=name or None,
+                stage_order=stage_order,
+                lesson_date=lesson_date,
+                start_date=start_date,
+                end_date=end_date,
+                source="manual",
+                copy_from_cycle_id=copy_from_cycle_id,
+            )
+        except LookupError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=404)
+        except ValueError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=409)
+
+        materialized = created.get("materialized") or []
+        library_errors: List[str] = []
+        if materialized:
+            from src.practice_session_library import sync_from_content_options
+            for item_id, sessions in materialized:
+                try:
+                    sync_from_content_options(int(item_id), sessions, source="config")
+                except Exception as err:
+                    logger.warning("复制周期后同步备选库失败 item_id=%s: %s", item_id, err)
+                    library_errors.append(str(err))
+
+        payload = {
+            "ok": True,
+            "cycle": created["cycle"],
+            "copied_items": created["copied_items"],
+            "library_sync_ok": not library_errors,
+        }
+        if library_errors:
+            payload["library_sync_error"] = "; ".join(library_errors)
+        return JSONResponse(jsonable_encoder(payload))
+    except json.JSONDecodeError:
+        return JSONResponse({"ok": False, "error": "JSON 解析失败"}, status_code=400)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+
 # ─── API: 小科目 CRUD ───────────────────────────────────────────────────────
 
 @router.get("/api/practice/items")
-def api_get_items(include_archived: bool = True):
-    """获取所有小科目"""
+def api_get_items(include_archived: bool = True, cycle_id: Optional[int] = None):
+    """获取所有小科目。传 cycle_id 时返回该历史/指定周期的 session 组合快照。"""
     items = db.get_practice_items(active_only=False, include_archived=include_archived)
     categories = practice_module.get_categories()
     cat_map = {c['id']: c['name'] for c in categories}
 
+    try:
+        current_cycle = db.get_current_practice_cycle()
+    except Exception:
+        current_cycle = None
+    try:
+        history_counts = db.get_item_history_counts()
+    except Exception:
+        history_counts = {}
     try:
         from src.practice_session_library import get_library_counts_by_item
         lib_counts = get_library_counts_by_item()
     except Exception:
         lib_counts = {}
 
+    if cycle_id is not None:
+        target_cycle = db.get_practice_cycle_by_id(cycle_id)
+        if not target_cycle:
+            return JSONResponse({"ok": False, "error": "练习周期不存在"}, status_code=404)
+        snap_map = db.get_cycle_sessions_map(cycle_id)
+        for item in items:
+            item['category_name'] = cat_map.get(item.get('category_id'), '')
+            snap = snap_map.get(item['item_id'])
+            sessions = snap['sessions'] if snap is not None else []
+            item['sessions'] = sessions
+            item['session_source'] = snap['source'] if snap is not None else None
+            item['content_options'] = practice_module.serialize_practice_sessions(sessions)
+            item['history_count'] = history_counts.get(item['item_id'], 0)
+            counts = lib_counts.get(int(item['item_id']))
+            item['library_count'] = counts['total_count'] if counts is not None else len(sessions)
+        return JSONResponse(jsonable_encoder({
+            "items": items,
+            "cycle": target_cycle,
+            "current_cycle_id": current_cycle["id"] if current_cycle else None,
+            "is_current_cycle": bool(target_cycle.get("is_current")),
+        }))
+
     for item in items:
         item['category_name'] = cat_map.get(item.get('category_id'), '')
         item['sessions'] = practice_module.parse_practice_sessions(item.get('content_options'))
+        item['history_count'] = history_counts.get(item['item_id'], 0)
         counts = lib_counts.get(int(item['item_id']))
         item['library_count'] = counts['total_count'] if counts is not None else len(item['sessions'])
 
-    return JSONResponse(jsonable_encoder({"items": items}))
+    return JSONResponse(jsonable_encoder({
+        "items": items,
+        "cycle": current_cycle,
+        "current_cycle_id": current_cycle["id"] if current_cycle else None,
+        "is_current_cycle": True,
+    }))
+
+
+@router.get("/api/practice/items/{item_id}/session-history")
+def api_get_item_session_history(item_id: int):
+    """查询单个小科目在所有练习周期的 session 组合历史（最新周期在前）。"""
+    items = db.get_practice_items(active_only=False, include_archived=True)
+    target = next((i for i in items if i["item_id"] == item_id), None)
+    if not target:
+        return JSONResponse({"ok": False, "error": "小科目不存在"}, status_code=404)
+    current_cycle = db.get_current_practice_cycle()
+    history = db.get_item_session_history(item_id)
+    return JSONResponse(jsonable_encoder({
+        "ok": True,
+        "item_id": item_id,
+        "item_name": target["name"],
+        "current_cycle_id": current_cycle["id"] if current_cycle else None,
+        "history": history,
+    }))
 
 
 @router.post("/api/practice/items")
@@ -504,23 +665,46 @@ async def api_update_item_content_options(item_id: int, request: Request):
         if not target:
             return JSONResponse({"ok": False, "error": "小科目不存在"}, status_code=404)
 
-        prev_content_options = target.get("content_options")
-        db.update_practice_item_content_options(item_id, content_options)
-        parsed_sessions = practice_module.parse_practice_sessions(content_options)
+        cycle_id_raw = body.get("cycle_id")
+        cycle_id = None
+        if cycle_id_raw not in (None, ""):
+            try:
+                cycle_id = int(cycle_id_raw)
+            except (TypeError, ValueError):
+                return JSONResponse({"ok": False, "error": "cycle_id 必须是整数"}, status_code=400)
+
         try:
-            from src.practice_session_library import sync_from_content_options
-            sync_from_content_options(
+            prev_content_options = target.get("content_options")
+            saved = db.save_item_sessions_for_cycle(
                 item_id,
-                parsed_sessions,
-                previous_content_options=prev_content_options,
+                content_options,
+                cycle_id=cycle_id,
+                source="manual",
             )
-        except Exception as _lib_err:
-            logger.warning("被动同步备选库失败 item_id=%s: %s", item_id, _lib_err)
+        except LookupError as e:
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=404)
+
+        # 备选库跟随「当前周期」的环节集合：只有当前周期被改动才同步，
+        # 改历史周期不动备选库（备选库镜像的是 content_options）。
+        if saved.get("is_current"):
+            parsed_sessions = practice_module.parse_practice_sessions(content_options)
+            try:
+                from src.practice_session_library import sync_from_content_options
+                sync_from_content_options(
+                    item_id,
+                    parsed_sessions,
+                    previous_content_options=prev_content_options,
+                )
+            except Exception as _lib_err:
+                logger.warning("被动同步备选库失败 item_id=%s: %s", item_id, _lib_err)
+
         return JSONResponse({
             "ok": True,
             "content_options": content_options,
             "options": names,
-            "sessions": parsed_sessions,
+            "sessions": practice_module.parse_practice_sessions(content_options),
+            "cycle_id": saved["cycle_id"],
+            "is_current_cycle": saved["is_current"],
         })
 
     except Exception as e:
@@ -1316,6 +1500,189 @@ def _format_assignment_item(it: dict) -> dict:
     }
 
 
+def _sync_library_visible_to_assignment(
+    prev_by_item: Dict[int, Optional[str]],
+    item_sessions: List,
+    clear_item_ids: List[int],
+    synced_ids: List[int],
+) -> List[str]:
+    """当前周期被老师要求改写后，备选库的可见集合跟上这次 content_options。
+
+    隐藏项留在库里（is_visible=0），不删除。只在 is_current 时调用。
+    同一科目既写入又清空时，清空覆盖写入（与周期层先写再清一致）。
+    返回各条失败信息；全部成功返回 []。
+    """
+    from src.practice_session_library import sync_from_content_options
+
+    written: Dict[int, List] = {}
+    for iid, sessions in item_sessions:
+        written[int(iid)] = practice_module.parse_practice_sessions(sessions)
+    for iid in clear_item_ids:
+        written[int(iid)] = []
+    errors: List[str] = []
+    for raw_id in synced_ids:
+        iid = int(raw_id)
+        if iid not in written:
+            continue
+        try:
+            sync_from_content_options(
+                iid,
+                written[iid],
+                source="assignment",
+                previous_content_options=prev_by_item.get(iid),
+            )
+        except Exception as err:
+            logger.warning("老师要求同步备选库失败 item_id=%s: %s", iid, err)
+            errors.append(str(err))
+    return errors
+
+
+def _sync_assignment_sessions_to_practice(
+    lesson_date,
+    formatted_items: List[Dict],
+    raw_items: Optional[List[Dict]] = None,
+    prev_assignment: Optional[Dict] = None,
+    stage_order_explicit: bool = False,
+) -> Optional[Dict]:
+    """把老师要求里设置的练习环节自动同步到对应练习周期与 config/practice 科目。
+
+    对 mock db 测试保持防御：如果 db 未提供真实 dict 记录则静默跳过，避免破坏旧单测。
+    """
+    if not hasattr(db, "sync_assignment_cycle_sessions"):
+        return None
+    try:
+        saved = db.get_weekly_assignment_by_date(lesson_date)
+    except Exception:
+        return None
+    if not isinstance(saved, dict):
+        return None
+    saved_items = saved.get("items")
+    if not isinstance(saved_items, list):
+        return None
+
+    stage_order = saved.get("stage_order")
+    if stage_order is not None:
+        try:
+            stage_order = int(stage_order)
+        except (TypeError, ValueError):
+            stage_order = None
+    stage_start = saved.get("stage_start")
+    stage_end = saved.get("stage_end")
+    stage_start_s = stage_start.isoformat() if hasattr(stage_start, "isoformat") else (str(stage_start)[:10] if stage_start else None)
+    stage_end_s = stage_end.isoformat() if hasattr(stage_end, "isoformat") else (str(stage_end)[:10] if stage_end else None)
+
+    item_sessions = []
+    for it in saved_items:
+        if not isinstance(it, dict):
+            continue
+        iid = it.get("item_id")
+        sessions = it.get("sessions")
+        if isinstance(iid, int) and isinstance(sessions, list) and sessions:
+            item_sessions.append((iid, sessions))
+
+    clear_item_ids: List[int] = []
+    if isinstance(raw_items, list):
+        prev_had_sessions = set()
+        if isinstance(prev_assignment, dict):
+            prev_had_sessions = {
+                it.get("item_id")
+                for it in (prev_assignment.get("items") or [])
+                if isinstance(it, dict) and isinstance(it.get("item_id"), int) and isinstance(it.get("sessions"), list) and it.get("sessions")
+            }
+        # 省略 sessions 会把作业 JSON 里的环节丢掉，但当前周期副本还在。
+        # 之后显式 sessions: [] 仍要清空这份副本，不能只看上一份作业 JSON。
+        content_nonempty = set()
+        lesson_s = lesson_date.isoformat() if hasattr(lesson_date, "isoformat") else str(lesson_date)[:10]
+        editing_current_lesson = False
+        try:
+            current_cycle = db.get_current_practice_cycle() if hasattr(db, "get_current_practice_cycle") else None
+        except Exception:
+            current_cycle = None
+        if isinstance(current_cycle, dict):
+            raw_ld = current_cycle.get("lesson_date")
+            if hasattr(raw_ld, "isoformat"):
+                raw_ld = raw_ld.isoformat()
+            current_ld = str(raw_ld)[:10] if raw_ld else ""
+            editing_current_lesson = bool(current_ld) and current_ld == lesson_s
+        if editing_current_lesson:
+            try:
+                for it in db.get_practice_items(active_only=False, include_archived=True):
+                    iid = int(it["item_id"])
+                    if practice_module.parse_practice_sessions(it.get("content_options")):
+                        content_nonempty.add(iid)
+            except Exception:
+                content_nonempty = set()
+        if prev_had_sessions or content_nonempty:
+            for raw_it in raw_items:
+                if not isinstance(raw_it, dict) or "sessions" not in raw_it:
+                    continue
+                iid = raw_it.get("item_id")
+                try:
+                    iid_int = int(iid) if iid is not None else None
+                except (TypeError, ValueError):
+                    iid_int = None
+                if iid_int is None:
+                    continue
+                if iid_int not in prev_had_sessions and iid_int not in content_nonempty:
+                    continue
+                parsed = practice_module.parse_practice_sessions(raw_it.get("sessions") or [])
+                if not parsed:
+                    clear_item_ids.append(iid_int)
+
+    sync_kwargs = dict(
+        lesson_date=lesson_date.isoformat() if hasattr(lesson_date, "isoformat") else str(lesson_date)[:10],
+        stage_order=stage_order,
+        stage_start=stage_start_s,
+        stage_end=stage_end_s,
+        item_sessions=item_sessions,
+        clear_item_ids=clear_item_ids,
+    )
+    # 备选库同步要用「写入前」的 content_options 做回填。周期层会覆盖当前副本。
+    prev_by_item: Dict[int, Optional[str]] = {}
+    touch_ids = {int(iid) for iid, _ in item_sessions} | {int(iid) for iid in clear_item_ids}
+    if touch_ids:
+        try:
+            for it in db.get_practice_items(active_only=False, include_archived=True):
+                iid = int(it["item_id"])
+                if iid in touch_ids:
+                    prev_by_item[iid] = it.get("content_options")
+        except Exception:
+            prev_by_item = {}
+    try:
+        try:
+            res = db.sync_assignment_cycle_sessions(
+                **sync_kwargs,
+                stage_order_explicit=stage_order_explicit,
+            )
+        except TypeError:
+            res = db.sync_assignment_cycle_sessions(**sync_kwargs)
+        if isinstance(res, dict):
+            library_errors: List[str] = []
+            if res.get("is_current") and res.get("synced_item_ids"):
+                library_errors = _sync_library_visible_to_assignment(
+                    prev_by_item, item_sessions, clear_item_ids, res["synced_item_ids"]
+                )
+            out = {**res, "sync_ok": True, "sync_error": None, "library_sync_ok": not library_errors}
+            if library_errors:
+                out["library_sync_error"] = "; ".join(library_errors)
+            return out
+        return {
+            "sync_ok": True,
+            "sync_error": None,
+            "cycle_id": None,
+            "synced_item_ids": [],
+            "library_sync_ok": True,
+        }
+    except Exception as e:
+        logger.exception("sync_assignment_cycle_sessions failed for %s", lesson_date)
+        return {
+            "sync_ok": False,
+            "sync_error": str(e),
+            "cycle_id": None,
+            "synced_item_ids": [],
+        }
+
+
 @router.post("/api/assignments")
 async def api_create_assignment(request: Request):
     """录入老师要求 (A2 fix: lesson_date 冲突检测, 返回 409 让前端弹 confirm)"""
@@ -1436,7 +1803,27 @@ async def api_create_assignment(request: Request):
             db_adapter.execute(conn, f"UPDATE weekly_assignments SET {set_clause} WHERE lesson_date = ?", vals)
             conn.commit()
 
-    return JSONResponse({"ok": True, "lesson_date": lesson_date.isoformat()})
+    stage_order_explicit = body.get("stage_order") not in (None, "")
+    sync_res = _sync_assignment_sessions_to_practice(
+        lesson_date,
+        formatted,
+        raw_items=items,
+        stage_order_explicit=stage_order_explicit,
+    )
+    resp_payload = {"ok": True, "lesson_date": lesson_date.isoformat()}
+    if isinstance(sync_res, dict):
+        sync_ok = bool(sync_res.get("sync_ok", True))
+        resp_payload["sync_ok"] = sync_ok
+        if not sync_ok:
+            resp_payload["sync_error"] = sync_res.get("sync_error") or "同步练习环节失败"
+        else:
+            resp_payload["cycle_id"] = sync_res.get("cycle_id")
+            resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+            resp_payload["is_current"] = bool(sync_res.get("is_current", True))
+            resp_payload["library_sync_ok"] = bool(sync_res.get("library_sync_ok", True))
+            if resp_payload["library_sync_ok"] is False:
+                resp_payload["library_sync_error"] = sync_res.get("library_sync_error") or ""
+    return JSONResponse(resp_payload)
 
 
 @router.put("/api/assignments/{lesson_date}")
@@ -1451,9 +1838,15 @@ async def api_update_assignment(lesson_date: str, request: Request):
     import datetime as dt
     ld = dt.date.fromisoformat(lesson_date)
 
+    prev_assignment = None
+    try:
+        prev_assignment = db.get_weekly_assignment_by_date(ld)
+    except Exception:
+        prev_assignment = None
+
     # 保留未显式传入的 images / videos (P0 防静默清空)
     if images is None or videos is None:
-        existing = db.get_weekly_assignment(ld)
+        existing = prev_assignment if isinstance(prev_assignment, dict) else db.get_weekly_assignment(ld)
         if existing:
             if images is None and existing.get("images"):
                 images = existing["images"]
@@ -1492,7 +1885,28 @@ async def api_update_assignment(lesson_date: str, request: Request):
             db_adapter.execute(conn, f"UPDATE weekly_assignments SET {set_clause} WHERE lesson_date = ?", vals)
             conn.commit()
 
-    return JSONResponse({"ok": True, "lesson_date": lesson_date})
+    stage_order_explicit = body.get("stage_order") not in (None, "")
+    sync_res = _sync_assignment_sessions_to_practice(
+        ld,
+        formatted,
+        raw_items=items,
+        prev_assignment=prev_assignment,
+        stage_order_explicit=stage_order_explicit,
+    )
+    resp_payload = {"ok": True, "lesson_date": lesson_date}
+    if isinstance(sync_res, dict):
+        sync_ok = bool(sync_res.get("sync_ok", True))
+        resp_payload["sync_ok"] = sync_ok
+        if not sync_ok:
+            resp_payload["sync_error"] = sync_res.get("sync_error") or "同步练习环节失败"
+        else:
+            resp_payload["cycle_id"] = sync_res.get("cycle_id")
+            resp_payload["synced_items"] = sync_res.get("synced_item_ids") or []
+            resp_payload["is_current"] = bool(sync_res.get("is_current", True))
+            resp_payload["library_sync_ok"] = bool(sync_res.get("library_sync_ok", True))
+            if resp_payload["library_sync_ok"] is False:
+                resp_payload["library_sync_error"] = sync_res.get("library_sync_error") or ""
+    return JSONResponse(resp_payload)
 
 
 @router.delete("/api/assignments/{lesson_date}")
@@ -1503,6 +1917,21 @@ def api_delete_assignment(lesson_date: str):
     with db._get_connection() as conn:
         db_adapter.execute(conn, "DELETE FROM weekly_assignments WHERE lesson_date = ?", (ld.isoformat(),))
         conn.commit()
+    rolled_back = []
+    try:
+        if hasattr(db, "cleanup_assignment_cycle_on_delete"):
+            rolled_back = db.cleanup_assignment_cycle_on_delete(ld.isoformat()) or []
+    except Exception:
+        logger.exception("cleanup_assignment_cycle_on_delete failed for %s", lesson_date)
+        rolled_back = []
+    if isinstance(rolled_back, list) and rolled_back:
+        from src.practice_session_library import sync_from_content_options
+        for pair in rolled_back:
+            try:
+                item_id, sessions = pair
+                sync_from_content_options(int(item_id), sessions, source="config")
+            except Exception as err:
+                logger.warning("删除作业回滚后同步备选库失败 item_id=%s: %s", pair[0] if pair else "?", err)
     return JSONResponse({"ok": True})
 
 

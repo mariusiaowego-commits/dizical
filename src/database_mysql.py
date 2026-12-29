@@ -43,6 +43,7 @@ except ImportError:
     PooledDB = None
 
 from .models import Lesson, Payment, LessonStatus
+from . import practice_cycles as _practice_cycles
 
 
 def _item_secs(it) -> int:
@@ -442,6 +443,7 @@ class MySQLBackend(BaseBackend):
 
     def delete_practice_item(self, item_id: int) -> None:
         with self._get_connection() as conn:
+            _practice_cycles.cleanup_item_history(conn, True, item_id)
             with conn.cursor() as cur:
                 cur.execute('DELETE FROM practice_items WHERE item_id = %s', (item_id,))
             conn.commit()
@@ -453,7 +455,7 @@ class MySQLBackend(BaseBackend):
             conn.commit()
 
     def update_practice_item_content_options(self, item_id: int, content_options: str) -> None:
-        """更新练习内容预置选项。存逗号分隔字符串，空串表示走全局默认。"""
+        """更新练习内容预置选项。存逗号分隔字符串或结构化 JSON，空串表示走全局默认。"""
         with self._get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -461,6 +463,109 @@ class MySQLBackend(BaseBackend):
                     (content_options or '', item_id),
                 )
             conn.commit()
+
+    # ── Practice Session Cycles (练习周期与环节历史) ──
+
+    def list_practice_cycles(self) -> List[Dict]:
+        with self._get_connection() as conn:
+            return _practice_cycles.list_cycles(conn, is_mysql=True)
+
+    def get_practice_cycle_by_id(self, cycle_id: int) -> Optional[Dict]:
+        with self._get_connection() as conn:
+            return _practice_cycles.get_cycle_by_id(conn, is_mysql=True, cycle_id=cycle_id)
+
+    def get_current_practice_cycle(self) -> Optional[Dict]:
+        with self._get_connection() as conn:
+            return _practice_cycles.get_current_cycle(conn, is_mysql=True)
+
+    def create_practice_cycle(
+        self,
+        name: Optional[str] = None,
+        stage_order: Optional[int] = None,
+        lesson_date: Optional[str] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        source: str = "manual",
+        copy_from_cycle_id: Optional[int] = None,
+    ) -> Dict:
+        with self._get_connection() as conn:
+            res = _practice_cycles.create_cycle(
+                conn,
+                is_mysql=True,
+                name=name,
+                stage_order=stage_order,
+                lesson_date=lesson_date,
+                start_date=start_date,
+                end_date=end_date,
+                source=source,
+                copy_from_cycle_id=copy_from_cycle_id,
+            )
+            conn.commit()
+            return res
+
+    def save_item_sessions_for_cycle(
+        self,
+        item_id: int,
+        content_options: str,
+        cycle_id: Optional[int] = None,
+        source: str = "manual",
+    ) -> Dict:
+        with self._get_connection() as conn:
+            res = _practice_cycles.save_item_sessions_for_cycle(
+                conn,
+                is_mysql=True,
+                item_id=item_id,
+                content_options=content_options,
+                cycle_id=cycle_id,
+                source=source,
+            )
+            conn.commit()
+            return res
+
+    def sync_assignment_cycle_sessions(
+        self,
+        lesson_date: str,
+        stage_order: Optional[int],
+        stage_start: Optional[str],
+        stage_end: Optional[str],
+        item_sessions: List,
+        clear_item_ids: Optional[List[int]] = None,
+        stage_order_explicit: bool = False,
+    ) -> Dict:
+        with self._get_connection() as conn:
+            res = _practice_cycles.sync_assignment_cycle_sessions(
+                conn,
+                is_mysql=True,
+                lesson_date=lesson_date,
+                stage_order=stage_order,
+                stage_start=stage_start,
+                stage_end=stage_end,
+                item_sessions=item_sessions,
+                clear_item_ids=clear_item_ids,
+                stage_order_explicit=stage_order_explicit,
+            )
+            conn.commit()
+            return res
+
+    def get_cycle_sessions_map(self, cycle_id: int) -> Dict[int, Dict]:
+        with self._get_connection() as conn:
+            return _practice_cycles.get_cycle_sessions_map(conn, is_mysql=True, cycle_id=cycle_id)
+
+    def get_item_history_counts(self) -> Dict[int, int]:
+        with self._get_connection() as conn:
+            return _practice_cycles.get_item_history_counts(conn, is_mysql=True)
+
+    def get_item_session_history(self, item_id: int) -> List[Dict]:
+        with self._get_connection() as conn:
+            return _practice_cycles.get_item_session_history(conn, is_mysql=True, item_id=item_id)
+
+    def cleanup_assignment_cycle_on_delete(self, lesson_date: str) -> List:
+        with self._get_connection() as conn:
+            rolled_back = _practice_cycles.cleanup_assignment_cycle_on_delete(
+                conn, is_mysql=True, lesson_date=lesson_date
+            )
+            conn.commit()
+            return rolled_back
 
     def update_practice_item_sort_order(self, item_id: int, sort_order: int) -> None:
         with self._get_connection() as conn:
