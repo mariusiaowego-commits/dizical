@@ -30,6 +30,18 @@ FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 CMAP_MANIFEST = FONTS_DIR / "cmap_ranges.json"
 
 _PDF_SEMAPHORE = asyncio.Semaphore(2)
+
+# 每个事件循环各持一个信号量 (见 render_stage_pdf 的说明)
+_SEMAPHORES_BY_LOOP: "dict[Any, asyncio.Semaphore]" = {}
+
+
+def _semaphore_for(loop: Any) -> asyncio.Semaphore:
+    """取当前事件循环专属的并发信号量 (懒建, 避免跨 loop 复用报错)."""
+    sem = _SEMAPHORES_BY_LOOP.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(2)
+        _SEMAPHORES_BY_LOOP[loop] = sem
+    return sem
 _COMPILE_TIMEOUT_SEC = 15.0
 
 ExportView = Literal["subject", "table", "group"]
@@ -365,7 +377,13 @@ async def render_stage_pdf(
             len(missing),
             ",".join(f"{c}(U+{ord(c):04X})" for c in missing[:10]),
         )
-    async with _PDF_SEMAPHORE:
+    # 信号量按事件循环懒绑定: 模块级 Semaphore 在被 await 时会绑定到「当时的」循环,
+    # 若同一进程出现多个事件循环 (多线程 TestClient / gunicorn worker 复用),
+    # 复用同一个 Semaphore 会抛 "attached to a different loop"。
+    # 这里按 running loop 取/建, 保证每个 loop 各有一个独立信号量。
+    loop = asyncio.get_running_loop()
+    sem = _semaphore_for(loop)
+    async with sem:
         pdf_bytes = await asyncio.wait_for(
             asyncio.to_thread(compile_stage_pdf_sync, ctx, view),
             timeout=_COMPILE_TIMEOUT_SEC,

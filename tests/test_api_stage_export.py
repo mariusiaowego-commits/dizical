@@ -268,30 +268,40 @@ def test_export_not_found(fake_db):
 
 
 def test_export_concurrent_no_data_mix(fake_db):
-    """并发 4 路：stage 1 与 stage -1 各 2 次，校验字节按 stage 一致（不串数据）。"""
-    from fastapi.testclient import TestClient
+    """并发 4 路：stage 1 与 stage -1 各 2 次，校验字节按 stage 一致（不串数据）。
+
+    实现说明: 在**同一个事件循环内**并发调用 render_stage_pdf。
+    不能用 ThreadPoolExecutor + 多 TestClient —— TestClient 是同步的, 每个线程
+    各起一个 portal 事件循环, 会互相争抢而死锁 (实测挂死), 且那样测的是
+    TestClient 自身而非我们的限流/传参逻辑。
+    """
+    import asyncio
+
+    from src.kid_app import export_stage_pdf as _exp
     from src.kid_app import app as _kid_app
 
-    def fetch(order):
-        with TestClient(_kid_app.app) as c:
-            r = c.get(f"/api/practices/stage-export?stage_order={order}&view=subject")
-            return order, r.status_code, hashlib.sha256(r.content).hexdigest(), r.headers.get("content-disposition", "")
+    def payload_for(order):
+        stage = _kid_app.db.get_stage_by_order(order)
+        assert stage, f"fixture 应有 stage {order}"
+        return _kid_app._build_stage_detail_payload(stage)
 
-    # 串行基线
-    _, s1, h1, _ = fetch(1)
-    _, s_1, h_1, _ = fetch(-1)
-    assert s1 == 200 and s_1 == 200
-    assert h1 != h_1
+    async def run():
+        # 串行基线
+        base = {}
+        for order in (1, -1):
+            pdf, _ = await _exp.render_stage_pdf(payload_for(order), view="subject")
+            base[order] = hashlib.sha256(pdf).hexdigest()
+        assert base[1] != base[-1], "两个 stage 的 PDF 应不同"
 
-    # 并发（线程池模拟 4 路）
-    import concurrent.futures
-    orders = [1, -1, 1, -1]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        results = list(ex.map(fetch, orders))
-    for order, status, h, cd in results:
-        assert status == 200
-        if order == 1:
-            assert h == h1
-            assert "260720-260802" in cd or "Dizical-Practice-Detail-" in cd
-        else:
-            assert h == h_1
+        # 同一事件循环内并发 4 路 (Semaphore(2) 限流应排队而非报错)
+        orders = [1, -1, 1, -1]
+        results = await asyncio.gather(
+            *[_exp.render_stage_pdf(payload_for(o), view="subject") for o in orders]
+        )
+        for order, (pdf, missing) in zip(orders, results):
+            assert missing == [], f"并发下不应有缺字: {missing}"
+            assert hashlib.sha256(pdf).hexdigest() == base[order], (
+                f"并发下 stage {order} 的 PDF 字节串了 (限流/传参被交叉污染)"
+            )
+
+    asyncio.run(run())
