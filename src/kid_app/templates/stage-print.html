@@ -72,12 +72,17 @@
     /* 练习日勾选条 */
     .day-filter {
       display: none;
-      flex-wrap: wrap; align-items: center; gap: 8px 10px;
-      padding: 8px 16px 10px;
+      padding: 0;
       background: #faf6ee;
       border-bottom: 1px solid var(--line);
     }
-    .day-filter.visible { display: flex; }
+    .day-filter.visible { display: block; }
+    /* inner 承担 flex (Phase 1 引入的包裹层, 原本 .day-filter 直接是 flex 容器) */
+    .day-filter-inner {
+      display: flex;
+      flex-wrap: wrap; align-items: center; gap: 8px 10px;
+      padding: 8px 16px 10px;
+    }
     .day-filter .df-label {
       font-size: 12px; font-weight: 600; color: #8b6914; flex-shrink: 0;
     }
@@ -594,6 +599,88 @@
     }
   </style>
   <style>
+    /* ── 顶部两行栏 (Phase 1): 主条 + 副条 ── */
+    .topbar {
+      position: sticky; top: 0; z-index: 60;
+      background: rgba(255,253,248,.96);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(6px);
+    }
+    .topbar-inner {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 16px;
+    }
+    /* SVG 图标必须显式给尺寸: 无 width/height 属性的 inline svg 会按 viewBox 撑满父容器 */
+    .topbar svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .nav-back {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 12px; border-radius: 8px;
+      background: #ede8e0; color: var(--ink);
+      font-size: 13px; text-decoration: none; flex: 0 0 auto;
+    }
+    .stage-control-wrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+    .stepper-group {
+      display: inline-flex; align-items: center; gap: 4px;
+      max-width: 100%; min-width: 0;
+    }
+    .step-btn {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 auto;
+    }
+    .step-btn:disabled { opacity: .35; cursor: default; }
+    .stage-trigger {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; gap: 6px;
+      min-width: 0; max-width: 100%;
+      font-size: 13px;
+    }
+    .stage-trigger .trigger-stage { font-weight: 700; }
+    .stage-trigger .trigger-sep { color: var(--muted); }
+    .stage-trigger .trigger-dates { color: var(--muted); }
+    .stage-trigger .trigger-chevron { color: var(--muted); }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .btn-primary {
+      appearance: none; border: none; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 8px;
+      background: var(--accent); color: #fff; font-weight: 600; font-size: 13px;
+    }
+    .subbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      padding: 8px 16px;
+      background: #faf6ee;
+      border-bottom: 1px solid var(--line);
+    }
+    .subbar .view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+    .subbar .view-toggle button {
+      appearance: none; border: none; background: transparent; cursor: pointer;
+      padding: 6px 12px; font-size: 12px; color: var(--muted);
+      border-right: 1px solid var(--line);
+    }
+    .subbar .view-toggle button:last-child { border-right: none; }
+    .subbar .view-toggle button.active { background: #3d2e1e; color: #fffef9; font-weight: 600; }
+    /* 数字等宽: 天数/时长/日期对齐靠它 (原型的 tabular-nums 要点) */
+    .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+    .subbar .status { font-size: 12px; color: var(--muted); }
+    .subbar .hint { font-size: 12px; color: var(--muted); }
+    .subbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+    .filter-toggle {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+    }
+    .filter-toggle svg { width: 15px; height: 15px; flex: 0 0 auto; }
+    .filter-toggle[aria-expanded="true"] { background: #f5f0e8; }
+    /* 兼容旧 JS/测试的隐藏 select: 必须真隐藏, 否则会跟新选择器并存 */
+    .sr-only-select {
+      position: absolute !important;
+      width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
     /* Stage picker panel (Phase 1) */
     .picker-backdrop {
       position: fixed; inset: 0; background: rgba(28,22,14,.35);
@@ -615,6 +702,7 @@
     .sp-head { padding: 12px 14px 10px; border-bottom: 1px solid #e5d9c5; background: #fffef9; flex-shrink: 0; }
     .sp-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     .sp-title { margin: 0; font-size: 17px; font-weight: 700; color: #2c2416; }
+    .sp-close svg { width: 16px; height: 16px; }
     .sp-close {
       appearance: none; border: none; background: #faf6ee; width: 30px; height: 30px;
       border-radius: 999px; cursor: pointer; color: #7a6a5a;
