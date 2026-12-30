@@ -19,6 +19,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dizical 练习助手 · 练习票夹与练习仪表盘</title>
 <style>
+  @property --cz-blur {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
   :root {
     /* ── S6 时序与插槽规范 tokens ── */
     --s6-enter-ticket-dur: 0.28s;
@@ -287,12 +292,29 @@
     position: fixed; inset: 0; z-index: 100000;
     display: flex; align-items: center; justify-content: center;
     padding: 20px; box-sizing: border-box;
+    visibility: visible; pointer-events: auto;
+    transition: visibility 0s linear 0s;
   }
-  .cz-layout-guard[hidden] { display: none !important; }
+  .cz-layout-guard[hidden] {
+    display: flex !important;
+    visibility: hidden; pointer-events: none;
+    transition: visibility 0s linear 150ms;
+  }
   .cz-layout-guard-mask {
     position: absolute; inset: 0;
-    background: rgba(28, 30, 33, 0.46);
-    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    --cz-blur: 3px;
+    background-color: rgba(28, 30, 33, 0.46);
+    backdrop-filter: blur(var(--cz-blur)); -webkit-backdrop-filter: blur(var(--cz-blur));
+    transition:
+      --cz-blur 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cz-layout-guard[hidden] .cz-layout-guard-mask {
+    --cz-blur: 0px;
+    background-color: transparent;
+    transition:
+      --cz-blur 150ms ease-out,
+      background-color 150ms ease-out;
   }
   .cz-layout-guard-box {
     position: relative; width: min(360px, 100%);
@@ -300,6 +322,14 @@
     background: var(--dash-white); color: var(--dash-text);
     border: 1px solid var(--dash-ink-a16);
     box-shadow: 0 22px 60px var(--dash-shell-shadow);
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity 180ms ease-out, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cz-layout-guard[hidden] .cz-layout-guard-box {
+    opacity: 0;
+    transform: scale(0.97);
+    transition: opacity 150ms ease-out, transform 150ms ease-out;
   }
   :root[data-skin="ink"] .cz-layout-guard-box { background: var(--dash-surface-soft); }
   .cz-layout-guard-box h3 { margin: 0; font-size: 16px; line-height: 1.35; }
@@ -323,6 +353,19 @@
     max-height: 46vh; overflow: auto;
   }
   .audit-nofx, .audit-nofx * { transition-duration: 0s !important; animation-duration: 0s !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cz-layout-guard,
+    .cz-layout-guard[hidden] { transition: none !important; }
+    .cz-layout-guard-mask,
+    .cz-layout-guard[hidden] .cz-layout-guard-mask { transition: none !important; }
+    .cz-layout-guard-box,
+    .cz-layout-guard[hidden] .cz-layout-guard-box { transition: none !important; transform: none !important; }
+    .popout-backdrop,
+    .popout-backdrop.is-open { transition: none !important; }
+    .popout-backdrop .popout-panel,
+    .popout-backdrop.is-open .popout-panel { transition: none !important; }
+  }
 </style>
 <script src="/static/js/duration-fmt.js"></script>
 </head>
@@ -426,6 +469,11 @@
 <!-- 生产页真样式（逐字抽取自 main 44fe6c1，包含 60 格刻度尺、三档 tick、红针、卷草纹、气泡等完整定义） -->
 <link rel="stylesheet" href="/static/practice-dsh-assets/practice-skeleton-260920/real-practice.css?v={{ dsh_v }}">
 <style>
+  @property --cz-blur {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
   /* ══════ Token（严格限定 dizicute 6 色及 alpha 派生，无任何新增 hex）══════ */
   :root {
     --c-primary: #FF6B6B;
@@ -3281,7 +3329,7 @@
   /* ══════ 点击露出部分弹出的完整卡片覆盖层 ══════
      261229 需求1：容器只做「可视带定位壳」——position: fixed 锚定 --cz-band-t/--cz-band-h
      （宿主按浏览器可见带实时刷新），铺满整个可视带、无圆角无背景；
-     暗层 + 毛玻璃统一由 .cz-card-overlay-backdrop 承担（纯 opacity 淡入淡出）。
+     暗层 + 毛玻璃统一由 .cz-card-overlay-backdrop 承担（--cz-blur + background-color 连续过渡，visibility 延迟隐藏兜底）。
      对齐同页 .pk-subject-stats-modal / .pk-tempo-modal 的全视口模态规范。 */
   .cz-card-overlay {
     position: fixed !important;
@@ -3300,13 +3348,17 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-sizing: border-box !important;
-    opacity: 0;
+    opacity: 1 !important;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity .24s ease !important;
+    transition: visibility 0s linear 260ms !important;
     transform: none !important;
   }
   .cz-card-overlay.is-open {
-    opacity: 1 !important;
+    visibility: visible;
+    transition: visibility 0s linear 0s !important;
+  }
+  .cz-card-overlay.is-open {
     pointer-events: auto !important;
   }
   .cz-card-overlay-backdrop {
@@ -3315,13 +3367,23 @@
     z-index: 1;
     cursor: pointer;
     border-radius: 0;
-    background: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    opacity: 0;
-    transition: opacity 240ms ease;
+    --cz-blur: 0px;
+    background-color: transparent;
+    backdrop-filter: blur(var(--cz-blur));
+    -webkit-backdrop-filter: blur(var(--cz-blur));
+    opacity: 1;
+    transform: translateZ(0);
+    transition:
+      --cz-blur 260ms cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 260ms cubic-bezier(0.4, 0, 0.2, 1);
   }
-  .cz-card-overlay.is-open .cz-card-overlay-backdrop { opacity: 1; }
+  .cz-card-overlay.is-open .cz-card-overlay-backdrop {
+    --cz-blur: 8px;
+    background-color: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
+    transition:
+      --cz-blur 320ms cubic-bezier(0.16, 0.84, 0.24, 1),
+      background-color 320ms cubic-bezier(0.16, 0.84, 0.24, 1);
+  }
   .cz-card-popup {
     position: relative;
     z-index: 2;
@@ -4711,17 +4773,39 @@
     position: fixed;
     inset: 0;
     z-index: 120;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
     padding: 18px;
-    background: rgba(44, 62, 80, 0.38);
-    backdrop-filter: blur(3px);
+    --cz-blur: 0px;
+    background-color: transparent;
+    backdrop-filter: blur(var(--cz-blur));
+    -webkit-backdrop-filter: blur(var(--cz-blur));
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      --cz-blur 160ms ease-out,
+      background-color 160ms ease-out,
+      visibility 0s linear 160ms;
   }
-  [data-theme="dizicute"][data-skin="ink"] .pk-finish-modal {
-    background: rgba(10, 13, 16, 0.62);
+  .pk-finish-modal.open {
+    --cz-blur: 3px;
+    background-color: rgba(44, 62, 80, 0.38);
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      --cz-blur 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 0s;
   }
-  .pk-finish-modal.open { display: flex; }
+  [data-theme="dizicute"][data-skin="ink"] .pk-finish-modal.open {
+    background-color: rgba(10, 13, 16, 0.62);
+  }
+  .pk-finish-modal.open .pk-finish-box {
+    opacity: 1;
+    transform: scale(1);
+    transition: opacity 200ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
   .pk-finish-box {
     width: min(420px, 100%);
     max-height: calc(100vh - 36px);
@@ -4733,6 +4817,9 @@
     background: var(--dash-modal-surface);
     border: 1px solid var(--dash-modal-line);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 24px 60px -12px rgba(44, 62, 80, 0.24);
+    opacity: 0;
+    transform: scale(0.97);
+    transition: opacity 160ms ease-out, transform 160ms ease-out;
   }
   [data-theme="dizicute"][data-skin="ink"] .pk-finish-box {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px -12px rgba(0, 0, 0, 0.62);
@@ -5156,20 +5243,38 @@
   .pk-subject-stats-modal {
     position: fixed;
     inset: 0;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
     z-index: 320;
     padding: 20px;
     box-sizing: border-box;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear 200ms;
   }
-  .pk-subject-stats-modal.open { display: flex; }
+  .pk-subject-stats-modal.open {
+    visibility: visible;
+    pointer-events: auto;
+    transition: visibility 0s linear 0s;
+  }
   .pk-subject-stats-backdrop {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    --cz-blur: 0px;
+    background-color: transparent;
+    backdrop-filter: blur(var(--cz-blur));
+    -webkit-backdrop-filter: blur(var(--cz-blur));
+    transition:
+      --cz-blur 200ms ease-out,
+      background-color 200ms ease-out;
+  }
+  .pk-subject-stats-modal.open .pk-subject-stats-backdrop {
+    --cz-blur: 8px;
+    background-color: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
+    transition:
+      --cz-blur 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .pk-subject-stats-box {
     position: relative;
@@ -5187,7 +5292,16 @@
     flex-direction: column;
     gap: 14px;
     overflow: hidden;
-    animation: pkPopIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    transition: opacity 200ms ease-out, transform 200ms ease-out;
+  }
+  .pk-subject-stats-modal.open .pk-subject-stats-box {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 240ms ease-out,
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .pk-subject-stats-head {
     display: flex;
@@ -5296,20 +5410,38 @@
   .pk-tempo-modal {
     position: fixed;
     inset: 0;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
     z-index: 330;
     padding: 20px;
     box-sizing: border-box;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear 180ms;
   }
-  .pk-tempo-modal.open { display: flex; }
+  .pk-tempo-modal.open {
+    visibility: visible;
+    pointer-events: auto;
+    transition: visibility 0s linear 0s;
+  }
   .pk-tempo-backdrop {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    --cz-blur: 0px;
+    background-color: transparent;
+    backdrop-filter: blur(var(--cz-blur));
+    -webkit-backdrop-filter: blur(var(--cz-blur));
+    transition:
+      --cz-blur 180ms ease-out,
+      background-color 180ms ease-out;
+  }
+  .pk-tempo-modal.open .pk-tempo-backdrop {
+    --cz-blur: 8px;
+    background-color: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);
+    transition:
+      --cz-blur 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .pk-tempo-box {
     position: relative;
@@ -5325,7 +5457,16 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    animation: pkPopIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+  }
+  .pk-tempo-modal.open .pk-tempo-box {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity 200ms ease-out,
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .pk-tempo-head {
     display: flex;
@@ -5591,6 +5732,29 @@
       opacity: 1;
       pointer-events: none;
     }
+    .cz-card-overlay,
+    .cz-card-overlay.is-open,
+    .cz-card-overlay.is-closing { transition: none !important; }
+    .cz-card-overlay-backdrop,
+    .cz-card-overlay.is-open .cz-card-overlay-backdrop { transition: none !important; }
+    .pk-subject-stats-modal,
+    .pk-subject-stats-modal.open { transition: none !important; }
+    .pk-subject-stats-backdrop,
+    .pk-subject-stats-modal.open .pk-subject-stats-backdrop { transition: none !important; }
+    .pk-subject-stats-box { transition: none !important; transform: none !important; }
+    .pk-tempo-modal,
+    .pk-tempo-modal.open { transition: none !important; }
+    .pk-tempo-backdrop,
+    .pk-tempo-modal.open .pk-tempo-backdrop { transition: none !important; }
+    .pk-tempo-box { transition: none !important; transform: none !important; }
+    .pk-finish-modal,
+    .pk-finish-modal.open { transition: none !important; }
+    .pk-finish-box,
+    .pk-finish-modal.open .pk-finish-box { transition: none !important; transform: none !important; }
+    .popout-backdrop,
+    .popout-backdrop.is-open { transition: none !important; }
+    .popout-backdrop .popout-panel,
+    .popout-backdrop.is-open .popout-panel { transition: none !important; }
   }
 
   .pk-drawer-inner {
@@ -8434,7 +8598,6 @@ function openCardOverlay() {
 
   const slotStage = cd.getElementById('czTicketStage');
   const popup = overlay.querySelector('.cz-card-popup');
-  const backdrop = overlay.querySelector('.cz-card-overlay-backdrop');
 
   if (slotStage && popup) {
     const r1 = slotStage.getBoundingClientRect();
@@ -8450,17 +8613,14 @@ function openCardOverlay() {
     popup.style.transformOrigin = 'top left';
     popup.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
     popup.style.opacity = '0.9';
-    if (backdrop) backdrop.style.opacity = '0';
 
     void popup.offsetWidth;
 
     const dur = 320;
     popup.style.transition = `transform ${dur}ms cubic-bezier(0.16, 0.84, 0.24, 1), opacity ${dur - 60}ms ease`;
-    if (backdrop) backdrop.style.transition = `opacity ${dur - 40}ms ease`;
 
     popup.style.transform = 'translate(0px, 0px) scale(1, 1)';
     popup.style.opacity = '1';
-    if (backdrop) backdrop.style.opacity = '1';
     overlay.classList.add('is-open');
 
     setTimeout(() => {
@@ -8497,10 +8657,10 @@ function closeCardOverlay() {
   const cd = (typeof canvasDoc === 'function' ? canvasDoc() : null) || document;
   let overlay = cd.getElementById('czCardOverlay');
   if (!overlay) return;
+  if (overlay.classList.contains('is-closing')) return;
 
   const slotStage = cd.getElementById('czTicketStage');
   const popup = overlay.querySelector('.cz-card-popup');
-  const backdrop = overlay.querySelector('.cz-card-overlay-backdrop');
 
   /* 只有弹窗真的开着才做「收缩回卡片 + 落位回弹」；否则会把结束练习的上升动画顶掉。 */
   if (overlay.classList.contains('is-open') && slotStage && popup && !overlay.classList.contains('is-closing')) {
@@ -8517,11 +8677,9 @@ function closeCardOverlay() {
     const dur = 260;
     popup.style.transformOrigin = 'top left';
     popup.style.transition = `transform ${dur}ms cubic-bezier(0.55, 0, 0.86, 0.35), opacity ${dur - 40}ms ease`;
-    if (backdrop) backdrop.style.transition = `opacity ${dur}ms ease`;
 
     popup.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
     popup.style.opacity = '0';
-    if (backdrop) backdrop.style.opacity = '0';
     overlay.classList.remove('is-open');
 
     setTimeout(() => {
@@ -8532,22 +8690,19 @@ function closeCardOverlay() {
       popup.style.transform = '';
       popup.style.transformOrigin = '';
       popup.style.opacity = '';
-      if (backdrop) {
-        backdrop.style.transition = '';
-        backdrop.style.opacity = '';
-      }
       playCardSettle(false);
     }, dur + 30);
   } else {
     overlay.classList.remove('is-open');
-    window.setTimeout(() => {
-      if (!overlay.classList.contains('is-open')) {
-        overlay.style.display = 'none';
-        overlay.style.pointerEvents = '';
-        if (popup) { popup.style.transition = ''; popup.style.transform = ''; popup.style.transformOrigin = ''; popup.style.opacity = ''; }
-        if (backdrop) { backdrop.style.transition = ''; backdrop.style.opacity = ''; }
-      }
-    }, 250);
+    overlay.classList.remove('is-closing');
+    overlay.style.display = 'none';
+    overlay.style.pointerEvents = 'none';
+    if (popup) {
+      popup.style.transition = '';
+      popup.style.transform = '';
+      popup.style.transformOrigin = '';
+      popup.style.opacity = '';
+    }
   }
 }
 
@@ -24866,10 +25021,17 @@ window.__CZ_CSS = [
   ':root[data-skin="ink"] .card-records-mini .mini-target-track, :root[data-skin="ink"] .card-records-mini .mini-multi-bar, :root[data-skin="ink"] .card-records-mini .mini-divider { background: rgba(222,215,205,0.20) !important; }',
   ':root[data-skin="ink"] .mini-streak-tag { color: #FF6B6B !important; background: rgba(255,107,107,0.15) !important; border-color: rgba(255,107,107,0.30) !important; }',
   '/* ── 记录明细 popout（261015b · z 9999 · blur 12 · 水平居中） ── */',
-  '.popout-backdrop { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center;',
-  '  padding: 0; background: color-mix(in srgb, var(--dash-panel) 65%, transparent);',
-  '  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }',
-  '.popout-backdrop.is-open { display: flex; }',
+  '.popout-backdrop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;',
+  '  padding: 0; --cz-blur: 0px; background-color: transparent;',
+  '  backdrop-filter: blur(var(--cz-blur)); -webkit-backdrop-filter: blur(var(--cz-blur));',
+  '  visibility: hidden; pointer-events: none;',
+  '  transition: --cz-blur 200ms ease-out, background-color 200ms ease-out, visibility 0s linear 200ms; }',
+  '.popout-backdrop.is-open { --cz-blur: 12px;',
+  '  background-color: color-mix(in srgb, var(--dash-panel) 65%, transparent);',
+  '  visibility: visible; pointer-events: auto;',
+  '  transition: --cz-blur 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 260ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }',
+  '.popout-backdrop .popout-panel { opacity: 0; transition: opacity 180ms ease-out; }',
+  '.popout-backdrop.is-open .popout-panel { opacity: 1; transition: opacity 240ms ease-out; }',
   /* S15 批注2（dad 261025）：弹窗窄但 iframe 里内容实际 1133px 宽——弹窗宽度抬高到 min(880px, 94vw)，
      卡内 rec 布局随容器查询自动降列，右侧「总时长/占比」不再被裁掉 */
   '.popout-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(880px, 94vw); height: min(620px, 84vh); max-height: 84vh; display: flex; flex-direction: column;',
@@ -24965,10 +25127,17 @@ window.__CZ_CSS = [
      画布 iframe 被宿主按 scale() 等比缩小，画布里的 position:fixed 会跟着缩，
      backdrop-filter 还会被放大成一片糊（dad 261103 手机视口截图）。只抽弹层规则注入标签页文档。 */
   window.__CZ_POP_CSS = [
-    '.popout-backdrop { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center;',
-    '  padding: 0; background: color-mix(in srgb, var(--dash-panel) 65%, transparent);',
-    '  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }',
-    '.popout-backdrop.is-open { display: flex; }',
+    '.popout-backdrop { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;',
+    '  padding: 0; --cz-blur: 0px; background-color: transparent;',
+    '  backdrop-filter: blur(var(--cz-blur)); -webkit-backdrop-filter: blur(var(--cz-blur));',
+    '  visibility: hidden; pointer-events: none;',
+    '  transition: --cz-blur 200ms ease-out, background-color 200ms ease-out, visibility 0s linear 200ms; }',
+    '.popout-backdrop.is-open { --cz-blur: 12px;',
+    '  background-color: color-mix(in srgb, var(--dash-panel) 65%, transparent);',
+    '  visibility: visible; pointer-events: auto;',
+    '  transition: --cz-blur 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 260ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s; }',
+    '.popout-backdrop .popout-panel { opacity: 0; transition: opacity 180ms ease-out; }',
+    '.popout-backdrop.is-open .popout-panel { opacity: 1; transition: opacity 240ms ease-out; }',
     '.popout-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(880px, 94vw); height: min(620px, 84vh); max-height: 84vh; display: flex; flex-direction: column;',
     '  background: var(--dash-surface-soft); color: var(--dash-text); border: 1px solid var(--dash-ink-a16);',
     '  border-radius: 28px; box-shadow: 0 24px 64px var(--dash-shell-shadow); overflow: hidden; z-index: 10000; }',
@@ -31577,7 +31746,7 @@ window.__CZ_CSS = [
   }
   window.__czIsBusyProxy = function () { try { var w = canvasWin(); return !!(w && w.__czIsPracticeBusy && w.__czIsPracticeBusy()); } catch (e) { return false; } };
   window.__czRequestFinishProxy = function (done) { try { var w = canvasWin(); if (w && typeof w.__czRequestFinishFromCardA === 'function') { return w.__czRequestFinishFromCardA({ done: !!done, seconds: 0 }); } } catch (e) {} return false; };
-  window.__cz = { refreshTCardNow: function () { var cd = canvasDoc(); var t = cd && cd.querySelector('.cz-tcard'); if (t) { refreshTCard(cd, t); return true; } return false; }, isBusy: window.__czIsBusyProxy, requestFinish: window.__czRequestFinishProxy, abandon: function () { try { var w = canvasWin(); if (w && typeof w.exitRun === 'function') { w.exitRun(); return true; } } catch (e) {} return false; }, clearSelection: function () { var cd = canvasDoc(), w = canvasWin(); if (w && typeof w.clearTicketSelection === 'function') { w.clearTicketSelection(); } }, state: state, applyLayoutMode: applyLayoutMode, measure: measureCombo, runAudit: runAudit, setMods: setMods, setVp: setVp, setSkin: setSkin, canvasDoc: canvasDoc, syncAll: syncAll, relayout: relayoutAll, remeasureNarrow: scheduleNarrowRemeasure, setCanvasStage: setCanvasStage, setCardAMode: setCardAMode, togglePractice: togglePractice, openRecordsPop: openRecordsPop, closeRecordsPop: closeRecordsPop, syncTopBarFromCard: syncTopBarFromCard, cardAMode: cardAMode, canvasRunning: canvasRunning, syncRailBudget: syncRailBudget, bus: bus, setCombo: setCombo, buildCombo: buildCombo, applyComboSizes: applyComboSizes, comboEl: comboEl, syncSlotMode: syncSlotMode, slotMode: slotMode, mountSlot: mountSlot, popEl: popEl, refreshPopSummary: refreshPopSummary, runR2Pass: runR2Pass, openCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.openCardOverlay === 'function') { cd.defaultView.openCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } if (cd.body && o.parentElement !== cd.body) { cd.body.appendChild(o); } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); if (s && p) { var r1 = s.getBoundingClientRect(); o.style.display = 'flex'; o.style.pointerEvents = 'auto'; var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0.9'; if (b) b.style.opacity = '0'; void p.offsetWidth; p.style.transition = 'transform 320ms cubic-bezier(0.16, 0.84, 0.24, 1), opacity 260ms ease'; if (b) b.style.transition = 'opacity 280ms ease'; p.style.transform = 'translate(0px, 0px) scale(1, 1)'; p.style.opacity = '1'; if (b) b.style.opacity = '1'; o.classList.add('is-open'); setTimeout(function () { p.style.transition = ''; p.style.transformOrigin = ''; }, 350); } else { o.style.display = 'flex'; o.style.pointerEvents = 'auto'; void o.offsetWidth; o.classList.add('is-open'); } } }, closeCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.closeCardOverlay === 'function') { cd.defaultView.closeCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); var b = o.querySelector('.cz-card-overlay-backdrop'); if (o.classList.contains('is-open') && s && p && !o.classList.contains('is-closing')) { o.classList.add('is-closing'); o.style.pointerEvents = 'none'; var r1 = s.getBoundingClientRect(); var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transition = 'transform 260ms cubic-bezier(0.55, 0, 0.86, 0.35), opacity 220ms ease'; if (b) b.style.transition = 'opacity 260ms ease'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0'; if (b) b.style.opacity = '0'; o.classList.remove('is-open'); setTimeout(function () { o.style.display = 'none'; o.style.pointerEvents = ''; o.classList.remove('is-closing'); p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; if (b) { b.style.transition = ''; b.style.opacity = ''; } }, 280); } else { o.classList.remove('is-open'); setTimeout(function () { if (!o.classList.contains('is-open')) { o.style.display = 'none'; o.style.pointerEvents = ''; if (p) { p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; } if (b) { b.style.transition = ''; b.style.opacity = ''; } } }, 250); } } }, toggleCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.toggleCardOverlay === 'function') { cd.defaultView.toggleCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (o && o.classList.contains('is-open')) { window.__cz.closeCardOverlay(); } else { window.__cz.openCardOverlay(); } } }, busApi: function () { var cd = canvasDoc(); return cd && cd.defaultView ? cd.defaultView.DizicalPracticeBus : null; } };
+  window.__cz = { refreshTCardNow: function () { var cd = canvasDoc(); var t = cd && cd.querySelector('.cz-tcard'); if (t) { refreshTCard(cd, t); return true; } return false; }, isBusy: window.__czIsBusyProxy, requestFinish: window.__czRequestFinishProxy, abandon: function () { try { var w = canvasWin(); if (w && typeof w.exitRun === 'function') { w.exitRun(); return true; } } catch (e) {} return false; }, clearSelection: function () { var cd = canvasDoc(), w = canvasWin(); if (w && typeof w.clearTicketSelection === 'function') { w.clearTicketSelection(); } }, state: state, applyLayoutMode: applyLayoutMode, measure: measureCombo, runAudit: runAudit, setMods: setMods, setVp: setVp, setSkin: setSkin, canvasDoc: canvasDoc, syncAll: syncAll, relayout: relayoutAll, remeasureNarrow: scheduleNarrowRemeasure, setCanvasStage: setCanvasStage, setCardAMode: setCardAMode, togglePractice: togglePractice, openRecordsPop: openRecordsPop, closeRecordsPop: closeRecordsPop, syncTopBarFromCard: syncTopBarFromCard, cardAMode: cardAMode, canvasRunning: canvasRunning, syncRailBudget: syncRailBudget, bus: bus, setCombo: setCombo, buildCombo: buildCombo, applyComboSizes: applyComboSizes, comboEl: comboEl, syncSlotMode: syncSlotMode, slotMode: slotMode, mountSlot: mountSlot, popEl: popEl, refreshPopSummary: refreshPopSummary, runR2Pass: runR2Pass, openCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.openCardOverlay === 'function') { cd.defaultView.openCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } if (cd.body && o.parentElement !== cd.body) { cd.body.appendChild(o); } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); if (s && p) { var r1 = s.getBoundingClientRect(); o.style.display = 'flex'; o.style.pointerEvents = 'auto'; var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0.9'; void p.offsetWidth; p.style.transition = 'transform 320ms cubic-bezier(0.16, 0.84, 0.24, 1), opacity 260ms ease'; p.style.transform = 'translate(0px, 0px) scale(1, 1)'; p.style.opacity = '1'; o.classList.add('is-open'); setTimeout(function () { p.style.transition = ''; p.style.transformOrigin = ''; }, 350); } else { o.style.display = 'flex'; o.style.pointerEvents = 'auto'; void o.offsetWidth; o.classList.add('is-open'); } } }, closeCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.closeCardOverlay === 'function') { cd.defaultView.closeCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (!o) { return; } if (o.classList.contains('is-closing')) { return; } var s = cd.getElementById('czTicketStage'); var p = o.querySelector('.cz-card-popup'); if (o.classList.contains('is-open') && s && p && !o.classList.contains('is-closing')) { o.classList.add('is-closing'); o.style.pointerEvents = 'none'; var r1 = s.getBoundingClientRect(); var r2 = p.getBoundingClientRect(); var dx = r1.left - r2.left, dy = r1.top - r2.top; var sx = Math.max(0.08, r1.width / (r2.width || 1)), sy = Math.max(0.08, r1.height / (r2.height || 1)); p.style.transformOrigin = 'top left'; p.style.transition = 'transform 260ms cubic-bezier(0.55, 0, 0.86, 0.35), opacity 220ms ease'; p.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(' + sx.toFixed(3) + ', ' + sy.toFixed(3) + ')'; p.style.opacity = '0'; o.classList.remove('is-open'); setTimeout(function () { o.style.display = 'none'; o.style.pointerEvents = ''; o.classList.remove('is-closing'); p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; }, 290); } else { o.classList.remove('is-open'); o.classList.remove('is-closing'); o.style.display = 'none'; o.style.pointerEvents = 'none'; if (p) { p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = ''; } } } }, toggleCardOverlay: function () { var cd = canvasDoc(); if (cd && cd.defaultView && typeof cd.defaultView.toggleCardOverlay === 'function') { cd.defaultView.toggleCardOverlay(); } else if (cd) { var o = cd.getElementById('czCardOverlay'); if (o && o.classList.contains('is-open')) { window.__cz.closeCardOverlay(); } else { window.__cz.openCardOverlay(); } } }, busApi: function () { var cd = canvasDoc(); return cd && cd.defaultView ? cd.defaultView.DizicalPracticeBus : null; } };
 })();
 </script>
 </body>
