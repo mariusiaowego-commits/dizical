@@ -46,13 +46,23 @@ def test_overlay_container_is_fixed_band_shell_without_paint():
 
 
 def test_backdrop_owns_dim_and_blur():
-    css = _block("  .cz-card-overlay-backdrop {", "  }")
-    assert "background: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);" in css
-    assert "backdrop-filter: blur(8px);" in css
-    assert "-webkit-backdrop-filter: blur(8px);" in css
-    assert "opacity: 0;" in css
-    assert "transition: opacity 240ms ease;" in css
-    assert ".cz-card-overlay.is-open .cz-card-overlay-backdrop { opacity: 1; }" in HTML
+    css = _block("  .cz-card-overlay-backdrop {\n", "  }\n")
+    assert "--cz-blur: 0px;" in css
+    assert "background-color: transparent;" in css
+    assert "backdrop-filter: blur(var(--cz-blur));" in css
+    assert "-webkit-backdrop-filter: blur(var(--cz-blur));" in css
+    assert "opacity: 1;" in css
+    assert "transform: translateZ(0);" in css
+    assert "--cz-blur 260ms cubic-bezier(0.4, 0, 0.2, 1)," in css
+    assert "background-color 260ms cubic-bezier(0.4, 0, 0.2, 1);" in css
+    open_css = _block("  .cz-card-overlay.is-open .cz-card-overlay-backdrop {\n", "  }\n")
+    assert "--cz-blur: 8px;" in open_css
+    assert "background-color: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);" in open_css
+    assert "--cz-blur 320ms cubic-bezier(0.16, 0.84, 0.24, 1)," in open_css
+    assert "background-color 320ms cubic-bezier(0.16, 0.84, 0.24, 1);" in open_css
+    ov = _block("  .cz-card-overlay {\n", "  }\n")
+    assert "visibility: hidden;" in ov
+    assert "transition: visibility 0s linear 260ms" in ov
 
 
 def test_overlay_is_registered_in_band_anchor_selector_group():
@@ -84,8 +94,7 @@ def test_canvas_open_and_close_mount_overlay_on_body_and_keep_flip():
     assert "getBoundingClientRect()" in close_fn and "scale(" in close_fn
     # 关闭后清干净 inline style
     for prop in ("popup.style.transition = ''", "popup.style.transform = ''", "popup.style.transformOrigin = ''",
-                 "popup.style.opacity = ''", "backdrop.style.transition = ''", "backdrop.style.opacity = ''",
-                 "overlay.style.display = 'none'", "overlay.style.pointerEvents = ''"):
+                 "popup.style.opacity = ''", "overlay.style.display = 'none'", "overlay.style.pointerEvents = ''"):
         assert prop in close_fn, prop
 
 
@@ -100,7 +109,6 @@ def test_cz_fallback_mirrors_canvas_overlay_semantics():
     assert seg.count("getBoundingClientRect()") >= 4
     assert "o.style.display = 'none'; o.style.pointerEvents = '';" in seg
     assert "p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = '';" in seg
-    assert "b.style.transition = ''; b.style.opacity = '';" in seg
 
 
 def test_overlay_click_closes_only_on_backdrop_close_button_or_esc():
