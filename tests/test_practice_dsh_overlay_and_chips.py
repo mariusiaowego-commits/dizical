@@ -63,6 +63,8 @@ def test_backdrop_owns_dim_and_blur():
     ov = _block("  .cz-card-overlay {\n", "  }\n")
     assert "visibility: hidden;" in ov
     assert "transition: visibility 0s linear 260ms" in ov
+    # 不能再靠 is-closing 维持可见（否则清 inline 后 popup 会闪回）
+    assert ".cz-card-overlay.is-closing" not in HTML.split(".cz-card-overlay.is-open {", 1)[1].split(".cz-card-overlay-backdrop {", 1)[0]
 
 
 def test_overlay_is_registered_in_band_anchor_selector_group():
@@ -90,12 +92,60 @@ def test_canvas_open_and_close_mount_overlay_on_body_and_keep_flip():
     open_fn = _block("function openCardOverlay() {", "/* 卡片归位的小回弹")
     assert "if (cd.body && overlay.parentElement !== cd.body) { cd.body.appendChild(overlay); }" in open_fn
     assert "getBoundingClientRect()" in open_fn and "scale(" in open_fn
+    # 不再用内联 backdrop.style.* 驱动过渡，交给 CSS .is-open
+    for bad in ("backdrop.style.opacity", "backdrop.style.transition", "b.style.opacity", "b.style.transition"):
+        assert bad not in open_fn, bad
     close_fn = _block("function closeCardOverlay() {", "function toggleCardOverlay() {")
     assert "getBoundingClientRect()" in close_fn and "scale(" in close_fn
-    # 关闭后清干净 inline style
+    # 关闭后清干净 inline style（只清 popup/overlay，不碰 backdrop）
     for prop in ("popup.style.transition = ''", "popup.style.transform = ''", "popup.style.transformOrigin = ''",
                  "popup.style.opacity = ''", "overlay.style.display = 'none'", "overlay.style.pointerEvents = ''"):
         assert prop in close_fn, prop
+    for bad in ("backdrop.style.opacity", "backdrop.style.transition", "b.style.opacity", "b.style.transition"):
+        assert bad not in close_fn, bad
+    # 关闭路径不能靠 is-closing 续命 visibility（会造成 popup 闪回），且必须清掉 is-closing
+    assert "is-closing" not in _block("  .cz-card-overlay.is-open {", "  .cz-card-overlay-backdrop {")
+    assert "overlay.classList.remove('is-closing')" in close_fn
+    # 关闭清理定时器与 visibility delay 对齐：280~320ms 窗口（dur 260 + 30 缓冲）
+    assert "}, 280)" in close_fn or "}, 290)" in close_fn or "}, dur + 30)" in close_fn
+
+
+def test_close_overlay_clears_popup_after_animation_window():
+    """回归：关闭后清理 inline style 时不得把 popup 闪回（容器 visibility 已延迟隐藏）。"""
+    close_fn = "function closeCardOverlay() {" + _block("function closeCardOverlay() {", "function toggleCardOverlay() {")
+    script = close_fn + r"""
+const classes = new Set(['is-open']);
+const overlay = {
+  classList: { contains(c){ return classes.has(c); }, add(c){ classes.add(c); }, remove(c){ classes.delete(c); } },
+  style: { display: 'flex', pointerEvents: 'auto' },
+  querySelector(sel){ if (sel === '.cz-card-popup') return popup; return null; }
+};
+const popup = { style: { transform:'translate(0px, 0px) scale(1, 1)', opacity:'1' }, getBoundingClientRect(){ return {left:100,top:100,width:400,height:300}; } };
+const slotStage = { getBoundingClientRect(){ return {left:10,top:500,width:120,height:80}; } };
+function canvasDoc(){ return { getElementById(id){ if (id==='czCardOverlay') return overlay; if (id==='czTicketStage') return slotStage; return null; } }; }
+function playCardSettle(){}
+closeCardOverlay();
+// 关闭动画进行中：popup 正在缩回且透明度降到 0，overlay 仍显示
+if (popup.style.opacity !== '0') { console.error('mid-opacity:' + popup.style.opacity); process.exit(1); }
+if (overlay.style.display === 'none') { console.error('mid-display-none-too-early'); process.exit(1); }
+if (classes.has('is-open')) { console.error('mid-still-open'); process.exit(1); }
+setTimeout(function(){
+  // t=310ms：清理完成，overlay 已隐藏，popup inline style 已清空（不能残留 opacity:1）
+  const errs = [];
+  if (overlay.style.display !== 'none') errs.push('late-display:' + overlay.style.display);
+  if (overlay.style.pointerEvents !== '') errs.push('late-pe:' + overlay.style.pointerEvents);
+  if (popup.style.opacity !== '') errs.push('late-opacity:' + popup.style.opacity);
+  if (popup.style.transform !== '') errs.push('late-transform:' + popup.style.transform);
+  if (popup.style.transformOrigin !== '') errs.push('late-origin:' + popup.style.transformOrigin);
+  if (classes.has('is-open') || classes.has('is-closing')) errs.push('late-classes:' + [...classes].join(','));
+  if (errs.length) { console.error(errs.join('|')); process.exit(1); }
+  console.log('close_timing_ok');
+  process.exit(0);
+}, 310);
+"""
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr or run.stdout
+    assert "close_timing_ok" in run.stdout
 
 
 def test_cz_fallback_mirrors_canvas_overlay_semantics():
@@ -109,6 +159,10 @@ def test_cz_fallback_mirrors_canvas_overlay_semantics():
     assert seg.count("getBoundingClientRect()") >= 4
     assert "o.style.display = 'none'; o.style.pointerEvents = '';" in seg
     assert "p.style.transition = ''; p.style.transform = ''; p.style.transformOrigin = ''; p.style.opacity = '';" in seg
+    for bad in ("b.style.opacity", "b.style.transition", "backdrop.style.opacity", "backdrop.style.transition"):
+        assert bad not in seg, bad
+    # fallback 关闭路径也必须去掉 is-closing 续命并做清理
+    assert "o.classList.remove('is-closing')" in seg
 
 
 def test_overlay_click_closes_only_on_backdrop_close_button_or_esc():
