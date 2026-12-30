@@ -1,0 +1,297 @@
+"""Stage export PDF (Phase 2 / stage-export) 集成测试。
+
+覆盖：三视图 PDF 头/非空、days 过滤、浮点/负序 stage_order、include_assign、
+download=1、无 missing glyph 头（正常路径）、并发 4 路不串数据负控。
+"""
+import asyncio
+import hashlib
+import os
+import sqlite3
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+TMP_DIR = Path(tempfile.mkdtemp(prefix="dizical-stage-export-test-"))
+TMP_DB = TMP_DIR / "dizi.db"
+TMP_DB.touch()
+
+
+def _setup_test_db():
+    conn = sqlite3.connect(str(TMP_DB))
+    conn.executescript(
+        """
+        CREATE TABLE assignments (
+            id INTEGER PRIMARY KEY,
+            lesson_date TEXT,
+            stage_order INTEGER,
+            stage_start TEXT,
+            stage_end TEXT,
+            notes TEXT,
+            items_json TEXT
+        );
+        CREATE TABLE practice_items (
+            item_id INTEGER PRIMARY KEY,
+            item_name TEXT
+        );
+        CREATE TABLE practice_sessions (
+            id INTEGER PRIMARY KEY,
+            practice_date TEXT,
+            item_id INTEGER,
+            item_name TEXT,
+            duration_minutes INTEGER,
+            duration_seconds INTEGER,
+            tempo_note TEXT,
+            tempo_bpm INTEGER,
+            content TEXT,
+            content_source TEXT,
+            is_extra INTEGER,
+            started_at TEXT,
+            created_at TEXT,
+            reps INTEGER
+        );
+        CREATE TABLE weekly_assignments (
+            id INTEGER PRIMARY KEY,
+            week TEXT,
+            stage_order INTEGER
+        );
+        """
+    )
+    # Stage 1（正序）
+    conn.execute(
+        "INSERT INTO assignments (lesson_date, stage_order, stage_start, stage_end, notes, items_json) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        ("2026-08-02", 1, "2026-07-20", "2026-08-02", "备注1", '[{"item_id":1,"item":"长音","metronome":"♩=60","requirements":"稳住气"}]'),
+    )
+    # Stage -1（负序早期大课）
+    conn.execute(
+        "INSERT INTO assignments (lesson_date, stage_order, stage_start, stage_end, notes, items_json) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        ("2025-11-08", -1, "2025-11-09", "2025-11-15", "", '[{"item_id":2,"item":"持笛"}]'),
+    )
+    # Stage 2.5（浮点）
+    conn.execute(
+        "INSERT INTO assignments (lesson_date, stage_order, stage_start, stage_end, notes, items_json) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        ("2026-09-01", 2.5, "2026-09-02", "2026-09-08", "", "[]"),
+    )
+    conn.execute("INSERT INTO practice_items (item_id, item_name) VALUES (1, '长音')")
+    conn.execute("INSERT INTO practice_items (item_id, item_name) VALUES (2, '持笛')")
+    # Stage 1 sessions (2 days)
+    conn.execute(
+        "INSERT INTO practice_sessions (practice_date, item_id, item_name, duration_minutes, duration_seconds, tempo_note, tempo_bpm, content, content_source, is_extra, started_at, reps) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("2026-07-25", 1, "长音", 20, 1200, "♩", 60, "吐音练习 2̇ 3̇", "manual", 0, "2026-07-25 10:00:00", 3),
+    )
+    conn.execute(
+        "INSERT INTO practice_sessions (practice_date, item_id, item_name, duration_minutes, duration_seconds, tempo_note, tempo_bpm, content, content_source, is_extra, started_at, reps) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("2026-07-27", 1, "长音", 30, 1800, "♩", 80, "低八度练习 ♩♪", "manual", 0, "2026-07-27 10:00:00", None),
+    )
+    # Stage -1 session
+    conn.execute(
+        "INSERT INTO practice_sessions (practice_date, item_id, item_name, duration_minutes, duration_seconds, tempo_note, tempo_bpm, content, content_source, is_extra, started_at, reps) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("2025-11-10", 2, "持笛", 15, 900, "♪", 72, "姿势", "manual", 0, "2025-11-10 10:00:00", None),
+    )
+    conn.commit()
+    conn.close()
+
+
+_setup_test_db()
+
+
+def _patched_get_conn_with_row():
+    conn = sqlite3.connect(str(TMP_DB))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+class _FakeDB:
+    def get_stage_by_order(self, stage_order):
+        conn = sqlite3.connect(str(TMP_DB))
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT lesson_date, stage_order, stage_start, stage_end, notes, items_json "
+            "FROM assignments WHERE stage_order=? ORDER BY id DESC LIMIT 1",
+            (stage_order,),
+        ).fetchone()
+        conn.close()
+        if not row:
+            return None
+        import json as _json
+        return {
+            "lesson_date": row["lesson_date"],
+            "stage_order": row["stage_order"],
+            "stage_start": row["stage_start"],
+            "stage_end": row["stage_end"],
+            "notes": row["notes"],
+            "items": _json.loads(row["items_json"] or "[]"),
+        }
+
+    def get_stage_containing_date(self, day):
+        conn = sqlite3.connect(str(TMP_DB))
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT lesson_date, stage_order, stage_start, stage_end, notes, items_json "
+            "FROM assignments WHERE stage_start<=? AND (stage_end IS NULL OR stage_end>=?) "
+            "ORDER BY id DESC LIMIT 1",
+            (day.isoformat(), day.isoformat()),
+        ).fetchone()
+        conn.close()
+        if not row:
+            return None
+        import json as _json
+        return {
+            "lesson_date": row["lesson_date"],
+            "stage_order": row["stage_order"],
+            "stage_start": row["stage_start"],
+            "stage_end": row["stage_end"],
+            "notes": row["notes"],
+            "items": _json.loads(row["items_json"] or "[]"),
+        }
+
+    def get_practice_sessions_in_range(self, start_d, end_d, item_id=None):
+        conn = sqlite3.connect(str(TMP_DB))
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM practice_sessions WHERE practice_date>=? AND practice_date<=? ORDER BY practice_date, started_at, id",
+            (start_d.isoformat(), end_d.isoformat()),
+        ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+
+@pytest.fixture
+def fake_db(monkeypatch):
+    from src import database as _db_mod
+    from src.kid_app import app as _kid_app
+
+    fake = _FakeDB()
+    monkeypatch.setattr(_db_mod.db, "get_stage_by_order", fake.get_stage_by_order)
+    monkeypatch.setattr(_db_mod.db, "get_stage_containing_date", fake.get_stage_containing_date)
+    monkeypatch.setattr(_db_mod.db, "get_practice_sessions_in_range", fake.get_practice_sessions_in_range)
+    monkeypatch.setattr(_kid_app.db, "get_stage_by_order", fake.get_stage_by_order)
+    monkeypatch.setattr(_kid_app.db, "get_stage_containing_date", fake.get_stage_containing_date)
+    monkeypatch.setattr(_kid_app.db, "get_practice_sessions_in_range", fake.get_practice_sessions_in_range)
+    monkeypatch.setattr(_db_mod.db, "_get_connection", _patched_get_conn_with_row)
+    monkeypatch.setattr(_kid_app.db, "_get_connection", _patched_get_conn_with_row)
+    return fake
+
+
+def _client():
+    from fastapi.testclient import TestClient
+    from src.kid_app import app as _kid_app
+    return TestClient(_kid_app.app)
+
+
+def _assert_pdf(resp, expect_disposition_substr: str):
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/pdf")
+    cd = resp.headers.get("content-disposition", "")
+    assert expect_disposition_substr in cd
+    assert resp.content[:5] == b"%PDF-"
+    assert len(resp.content) > 1000
+    # 正常 smoke 数据不应缺字
+    assert resp.headers.get("x-pdf-missing-glyphs") in (None, "0")
+
+
+def test_export_subject_pdf(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=1&view=subject")
+    _assert_pdf(r, "inline;")
+    assert "Subject" in r.headers["content-disposition"]
+    assert "Dizical-Practice-Detail-" in r.headers["content-disposition"]
+
+
+def test_export_table_pdf(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=1&view=table")
+    _assert_pdf(r, "inline;")
+    assert "Table" in r.headers["content-disposition"]
+
+
+def test_export_group_pdf(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=1&view=group")
+    _assert_pdf(r, "inline;")
+    assert "Grouped" in r.headers["content-disposition"]
+
+
+def test_export_download_attachment(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=1&download=1")
+    _assert_pdf(r, "attachment;")
+
+
+def test_export_days_filter_changes_content(fake_db):
+    c = _client()
+    r_all = c.get("/api/practices/stage-export?stage_order=1&view=subject")
+    r_one = c.get("/api/practices/stage-export?stage_order=1&view=subject&days=2026-07-25")
+    _assert_pdf(r_all, "inline;")
+    _assert_pdf(r_one, "inline;")
+    # 不同过滤应产出不同 PDF（字节不同）
+    assert r_all.content != r_one.content
+    assert "-1days" in r_one.headers["content-disposition"]
+
+
+def test_export_include_assign(fake_db):
+    c = _client()
+    r0 = c.get("/api/practices/stage-export?stage_order=1&view=subject&include_assign=0")
+    r1 = c.get("/api/practices/stage-export?stage_order=1&view=subject&include_assign=1")
+    _assert_pdf(r0, "inline;")
+    _assert_pdf(r1, "inline;")
+    # 包含老师要求的 PDF 通常更大/不同
+    assert r0.content != r1.content
+
+
+def test_export_negative_stage_order(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=-1&view=subject")
+    _assert_pdf(r, "inline;")
+
+
+def test_export_float_stage_order(fake_db):
+    # 2.5 在 fixture 中没有 sessions，但 stage 存在且 payload 可构建
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=2.5&view=subject")
+    _assert_pdf(r, "inline;")
+
+
+def test_export_not_found(fake_db):
+    c = _client()
+    r = c.get("/api/practices/stage-export?stage_order=999")
+    assert r.status_code == 404
+    assert r.json()["ok"] is False
+
+
+def test_export_concurrent_no_data_mix(fake_db):
+    """并发 4 路：stage 1 与 stage -1 各 2 次，校验字节按 stage 一致（不串数据）。"""
+    from fastapi.testclient import TestClient
+    from src.kid_app import app as _kid_app
+
+    def fetch(order):
+        with TestClient(_kid_app.app) as c:
+            r = c.get(f"/api/practices/stage-export?stage_order={order}&view=subject")
+            return order, r.status_code, hashlib.sha256(r.content).hexdigest(), r.headers.get("content-disposition", "")
+
+    # 串行基线
+    _, s1, h1, _ = fetch(1)
+    _, s_1, h_1, _ = fetch(-1)
+    assert s1 == 200 and s_1 == 200
+    assert h1 != h_1
+
+    # 并发（线程池模拟 4 路）
+    import concurrent.futures
+    orders = [1, -1, 1, -1]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(fetch, orders))
+    for order, status, h, cd in results:
+        assert status == 200
+        if order == 1:
+            assert h == h1
+            assert "260720-260802" in cd or "Dizical-Practice-Detail-" in cd
+        else:
+            assert h == h_1

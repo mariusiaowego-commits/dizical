@@ -642,12 +642,43 @@
     .stage-trigger .trigger-dates { color: var(--muted); white-space: nowrap; }
     .stage-trigger .trigger-chevron { color: var(--muted); flex: 0 0 auto; }
     .topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .export-wrap { position: relative; display: inline-flex; align-items: stretch; }
     .btn-primary {
       appearance: none; border: none; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
       padding: 7px 14px; border-radius: 8px;
       background: var(--accent); color: #fff; font-weight: 600; font-size: 13px;
     }
+    .btn-primary:hover { background: #a94e1f; }
+    .btn-primary svg { width: 15px; height: 15px; }
+    .btn-export-toggle {
+      padding: 7px 8px; margin-left: 1px;
+      border-top-left-radius: 0; border-bottom-left-radius: 0;
+      border-left: 1px solid rgba(255,255,255,0.28);
+    }
+    #btnExportPdf { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .export-menu {
+      position: absolute; right: 0; top: calc(100% + 8px);
+      width: 260px; background: #fffef9; border: 1px solid #d8ccb8;
+      border-radius: 10px; box-shadow: 0 10px 28px rgba(44,36,22,.14);
+      padding: 8px; display: none; z-index: 60;
+    }
+    .export-menu.open { display: block; }
+    .export-menu-title { font-size: 11px; color: #8c7d6b; padding: 4px 6px 6px; font-weight: 600; }
+    .export-menu-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 8px; border-radius: 7px; text-decoration: none; color: #2c2416; font-size: 13px;
+    }
+    .export-menu-item:hover { background: #faf6ee; }
+    .export-menu-item .em-tag { font-size: 11px; color: #8c7d6b; }
+    .export-menu-sep { height: 1px; background: #eadfcd; margin: 6px 2px; }
+    .export-menu-check { display: flex; align-items: center; gap: 8px; padding: 8px 6px; font-size: 13px; color: #3d2e1e; cursor: pointer; }
+    .export-menu-check input { accent-color: #c45c26; width: 15px; height: 15px; }
+    .export-menu-weak {
+      width: 100%; text-align: left; appearance: none; border: none; background: transparent;
+      padding: 8px 6px; font-size: 12px; color: #7a6a5a; cursor: pointer; border-radius: 6px;
+    }
+    .export-menu-weak:hover { background: #faf6ee; color: #2c2416; }
     .subbar {
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
       padding: 8px 16px;
@@ -837,10 +868,25 @@
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="btn-primary" id="btnPrint" title="浏览器打印 / 另存为 PDF">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>打印 / PDF</span>
-        </button>
+        <div class="export-wrap" id="exportWrap">
+          <button type="button" class="btn-primary" id="btnExportPdf" title="导出 PDF（矢量）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+            <span>导出 PDF</span>
+          </button>
+          <button type="button" class="btn-primary btn-export-toggle" id="btnExportToggle" aria-haspopup="menu" aria-expanded="false" aria-label="导出选项">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="export-menu" id="exportMenu" role="menu" aria-label="导出选项">
+            <div class="export-menu-title">PDF 板式</div>
+            <a class="export-menu-item" role="menuitem" data-export-view="subject" href="#"><span class="em-name">按科目 · A4 竖版</span><span class="em-tag">默认</span></a>
+            <a class="export-menu-item" role="menuitem" data-export-view="table" href="#"><span class="em-name">全周总表 · A3 横版</span><span class="em-tag">矩阵</span></a>
+            <a class="export-menu-item" role="menuitem" data-export-view="group" href="#"><span class="em-name">按天 · A4 竖版</span><span class="em-tag">按日</span></a>
+            <div class="export-menu-sep"></div>
+            <label class="export-menu-check"><input type="checkbox" id="exportIncludeAssign"> <span>附本周老师要求</span></label>
+            <div class="export-menu-sep"></div>
+            <button type="button" class="export-menu-weak" id="btnNativePrint">浏览器原生打印…</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -1788,18 +1834,6 @@
   syncViewToggle();
   syncPaperMode();
 
-  document.getElementById('btnPrint').addEventListener('click', function () {
-    syncPaperMode();
-    // sprint 26080103: 打印前 fillMatrixForPrint (不清行高, 让浏览器自然分页)
-    if (viewMode === 'table') fillMatrixForPrint();
-    var scale = preparePrintZoom();
-    statusMsg.style.color = '';
-    statusMsg.textContent = scale < 0.999
-      ? '打印缩放 ' + Math.round(scale * 100) + '% · 自然分页'
-      : (viewMode === 'table' ? '打印 100% · A3 横向' : '打印 100% · A4 竖向');
-    setTimeout(function () { window.print(); }, 120);
-  });
-
   // sprint-26080801: iPad Safari WKWebView 忽略 @page A3 landscape, 实际渲染走 A4 portrait.
   // 兜底: beforeprint 直接改 paper 元素 width/height, 让 iOS 物理渲染时按 paper 实际尺寸出图.
   function applyPrintPaperFix() {
@@ -1840,13 +1874,107 @@
     window.addEventListener('afterprint', clearPrintPaperFix);
   }
 
-  // ── 导出图片 (sprint 26080103): Phase 1 暂停入口，保留浏览器打印/PDF。
-  // TODO(Phase 2): 接 /api/practices/stage-export 并替换为真正的 PDF 导出入口。
-  var __btnImage = document.getElementById('btnImage');
-  if (__btnImage) {
-    __btnImage.addEventListener('click', function () {
+  // ── 导出 PDF (Phase 2: stage-export Typst 矢量直出) + 浏览器原生打印兜底 ──
+  function buildExportUrl(opts) {
+    var order = stageSelect.value || (lastPayload && lastPayload.stage_order);
+    if (order == null || order === '') return null;
+    var params = new URLSearchParams();
+    params.set('stage_order', String(order));
+    var view = (opts && opts.view) || 'subject';
+    params.set('view', view);
+    var includeAssign = !!(opts && opts.includeAssign);
+    if (includeAssign) params.set('include_assign', '1');
+    if (opts && opts.download) params.set('download', '1');
+    // 当前确认展示的日期过滤（与页面一致）
+    if (appliedDays) {
+      var keys = Object.keys(appliedDays).filter(function (k) { return appliedDays[k]; }).sort();
+      if (keys.length) params.set('days', keys.join(','));
+    }
+    return '/api/practices/stage-export?' + params.toString();
+  }
+
+  function syncExportMenu() {
+    var menu = document.getElementById('exportMenu');
+    var chk = document.getElementById('exportIncludeAssign');
+    var includeAssign = !!(chk && chk.checked);
+    var currentView = (viewMode === 'table') ? 'table' : 'subject';
+    // 主按钮默认：按科目 A4；若当前在表格视图则导出表格
+    var primary = document.getElementById('btnExportPdf');
+    if (primary) primary.setAttribute('data-view', currentView);
+    menu && menu.querySelectorAll('[data-export-view]').forEach(function (a) {
+      var v = a.getAttribute('data-export-view');
+      var url = buildExportUrl({ view: v, includeAssign: includeAssign, download: false });
+      if (url) a.setAttribute('href', url);
+    });
+  }
+
+  var exportMenu = document.getElementById('exportMenu');
+  var exportToggle = document.getElementById('btnExportToggle');
+  var btnExportPdf = document.getElementById('btnExportPdf');
+  if (btnExportPdf) {
+    btnExportPdf.addEventListener('click', function () {
+      if (!lastPayload) { statusMsg.textContent = '请先加载阶段'; statusMsg.style.color = '#b23a48'; return; }
+      var v = btnExportPdf.getAttribute('data-view') || ((viewMode === 'table') ? 'table' : 'subject');
+      var chk = document.getElementById('exportIncludeAssign');
+      var url = buildExportUrl({ view: v, includeAssign: !!(chk && chk.checked), download: false });
+      if (!url) { statusMsg.textContent = '缺少 stage_order'; statusMsg.style.color = '#b23a48'; return; }
       statusMsg.style.color = '';
-      statusMsg.textContent = '图片导出已下线，请使用右上角「打印 / PDF」';
+      statusMsg.textContent = '正在生成 PDF…';
+      window.location.href = url;
+      setTimeout(function () { if (statusMsg.textContent === '正在生成 PDF…') statusMsg.textContent = ''; }, 2500);
+    });
+  }
+  if (exportToggle && exportMenu) {
+    exportToggle.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      syncExportMenu();
+      exportMenu.classList.toggle('open');
+      exportToggle.setAttribute('aria-expanded', exportMenu.classList.contains('open') ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) {
+      if (!exportMenu.classList.contains('open')) return;
+      if (exportMenu.contains(e.target) || exportToggle.contains(e.target) || (btnExportPdf && btnExportPdf.contains(e.target))) return;
+      exportMenu.classList.remove('open');
+      exportToggle.setAttribute('aria-expanded', 'false');
+    });
+  }
+  var includeAssignChk = document.getElementById('exportIncludeAssign');
+  if (includeAssignChk) includeAssignChk.addEventListener('change', syncExportMenu);
+  // 菜单里的链接点击后收起
+  if (exportMenu) {
+    exportMenu.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-export-view]');
+      if (!a) return;
+      // 让默认跳转发生，同时收起菜单
+      syncExportMenu();
+      exportMenu.classList.remove('open');
+      if (exportToggle) exportToggle.setAttribute('aria-expanded', 'false');
+      statusMsg.style.color = '';
+      statusMsg.textContent = '正在生成 PDF…';
+      setTimeout(function () { if (statusMsg.textContent === '正在生成 PDF…') statusMsg.textContent = ''; }, 2500);
+    });
+  }
+  var nativePrintBtn = document.getElementById('btnNativePrint');
+  if (nativePrintBtn) {
+    nativePrintBtn.addEventListener('click', function () {
+      exportMenu && exportMenu.classList.remove('open');
+      syncPaperMode();
+      // sprint 26080103: 打印前 fillMatrixForPrint (不清行高, 让浏览器自然分页)
+      if (viewMode === 'table') fillMatrixForPrint();
+      var scale = preparePrintZoom();
+      statusMsg.style.color = '';
+      statusMsg.textContent = scale < 0.999
+        ? '打印缩放 ' + Math.round(scale * 100) + '% · 自然分页'
+        : (viewMode === 'table' ? '打印 100% · A3 横向' : '打印 100% · A4 竖向');
+      setTimeout(function () { window.print(); }, 120);
+    });
+  }
+  // 兼容旧测试锚点（btnPrint）: 若存在则等价触发原生打印
+  var btnPrintCompat = document.getElementById('btnPrint');
+  if (btnPrintCompat) {
+    btnPrintCompat.addEventListener('click', function () {
+      if (nativePrintBtn) nativePrintBtn.click(); else window.print();
     });
   }
 

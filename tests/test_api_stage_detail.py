@@ -1,11 +1,9 @@
-"""Stage 维 report 图片 API 集成测试 (mock subprocess, 不真跑 hermes).
+"""Stage detail/export 集成测试（Phase 2：stage-image 已退役）。
 
-TDD red → green: 先写测试, 再让 _build_stage_detail_payload / _resolve_stage / _filter_payload_by_days
-保持现有行为 + 改 app.py 加新 endpoint.
-
-⚠️ 测试隔离: 用 pytest monkeypatch fixture, 不手动 setattr 全局 db 方法 (teardown 还原),
-避免污染后续 test (test_cli_ux_review 看到的 db 状态).
+保留：_resolve_stage / _filter_payload_by_days / _build_stage_detail_payload 的核心单测。
+新增：stage-image 三路由 404/405 负控（确保退役干净）。
 """
+
 import sys
 import os
 import sqlite3
@@ -268,139 +266,19 @@ def test_filter_payload_by_days_no_match_returns_empty(fake_db):
     assert filtered["summary"]["total_minutes"] == 0
 
 
-# === 集成测试: POST /api/practices/stage-image (mock subprocess) ===
+# === 负控：stage-image 已退役（Phase 2）===
 
-def _setup_dummy_png(tmpdir: Path, name: str = "test.png") -> Path:
-    p = tmpdir / name
-    _make_png(p, w=64, h=64)  # ~12KB
-    return p
-
-
-def test_stage_image_endpoint_not_found(fake_db):
-    """stage 不存在 → 404 (在 spawn 之前, 不调 subprocess)."""
+def test_stage_image_endpoints_removed(fake_db):
+    """stage-image 三路由必须退役：POST 405/404, GET file/history 404."""
     from fastapi.testclient import TestClient
     from src.kid_app import app as _kid_app
     client = TestClient(_kid_app.app)
-    r = client.post("/api/practices/stage-image?stage_order=999")
+
+    r = client.post("/api/practices/stage-image?stage_order=1")
+    assert r.status_code in (404, 405)
+
+    r = client.get("/api/practices/stage-image/file/1")
     assert r.status_code == 404
-    assert r.json()["ok"] is False
 
-
-def test_stage_image_endpoint_sse_happy_path(tmp_path, fake_db, monkeypatch):
-    """happy: subprocess 返 MEDIA 路径 → 写盘 + 写表 + done event."""
-    from fastapi.testclient import TestClient
-    from src.kid_app import app as _kid_app
-    fake_png = _setup_dummy_png(tmp_path, "media_output.png")
-    import subprocess as _subprocess
-    fake_proc = MagicMock()
-    fake_proc.stdout = iter([f"MEDIA:{fake_png}\n"])
-    fake_proc.wait.return_value = 0
-    fake_proc.returncode = 0
-
-    def fake_popen(*a, **kw):
-        return fake_proc
-
-    client = TestClient(_kid_app.app)
-    monkeypatch.setattr(_subprocess, "Popen", fake_popen)
-    r = client.post("/api/practices/stage-image?stage_order=1")
-    assert r.status_code == 200
-    assert r.headers["content-type"].startswith("text/event-stream")
-    body = r.text
-    assert "data: " in body
-    import json as _json
-    events = []
-    for chunk in body.split("\n\n"):
-        chunk = chunk.strip()
-        if not chunk:
-            continue
-        for line in chunk.split("\n"):
-            if line.startswith("data: "):
-                events.append(_json.loads(line[6:]))
-    types = [e.get("type") for e in events]
-    assert "status" in types
-    assert "done" in types
-    done_evts = [e for e in events if e["type"] == "done"]
-    assert len(done_evts) == 1
-    assert done_evts[0]["data"]["ok"] is True
-    saved = done_evts[0]["data"]["image_path"]
-    assert "/data/reports/stage-1-" in saved
-    project_report_dir = ROOT / "data" / "reports"
-    assert project_report_dir.exists()
-    pngs = list(project_report_dir.glob("stage-1-*.png"))
-    assert len(pngs) >= 1
-    cur = sqlite3.connect(str(TMP_DB)).cursor()
-    cur.execute("SELECT kind, ref_id, image_path FROM report_artifacts ORDER BY id DESC LIMIT 1")
-    row = cur.fetchone()
-    assert row is not None
-    assert row[0] == "stage_image"
-    assert row[1] == "1"
-    for p in pngs:
-        p.unlink(missing_ok=True)
-
-
-def test_stage_image_endpoint_no_image_in_output(tmp_path, fake_db, monkeypatch):
-    """hermes 没返 MEDIA → error event, 不写盘不写表."""
-    from fastapi.testclient import TestClient
-    from src.kid_app import app as _kid_app
-    import subprocess as _subprocess
-    fake_proc = MagicMock()
-    fake_proc.stdout = iter(["some random line\n", "no media here\n"])
-    fake_proc.wait.return_value = 0
-    fake_proc.returncode = 0
-
-    client = TestClient(_kid_app.app)
-    monkeypatch.setattr(_subprocess, "Popen", fake_proc)
-    r = client.post("/api/practices/stage-image?stage_order=1")
-    assert r.status_code == 200
-    import json as _json
-    events = []
-    for chunk in r.text.split("\n\n"):
-        chunk = chunk.strip()
-        if not chunk:
-            continue
-        for line in chunk.split("\n"):
-            if line.startswith("data: "):
-                events.append(_json.loads(line[6:]))
-    types = [e.get("type") for e in events]
-    assert "error" in types
-    err = [e for e in events if e["type"] == "error"][0]
-    assert "未找到图片" in err["message"]
-
-
-def test_stage_image_endpoint_with_days_filter(tmp_path, fake_db, monkeypatch):
-    """days 参数过滤后, prompt 应该用过滤后的 days 数据."""
-    from fastapi.testclient import TestClient
-    from src.kid_app import app as _kid_app
-    fake_png = _setup_dummy_png(tmp_path, "media_days.png")
-    import subprocess as _subprocess
-    captured = {}
-
-    class FakePopen:
-        def __init__(self, *a, **kw):
-            self.stdout = iter([f"MEDIA:{fake_png}\n"])
-            self.returncode = 0
-        def wait(self, *a, **kw):
-            return 0
-
-    def fake_popen(*a, **kw):
-        cmd = a[0] if a else kw.get("args", "")
-        import re as _re
-        m = _re.search(r"\$\(cat (\S+)\)", cmd)
-        if m:
-            tmpfile = m.group(1)
-            try:
-                captured["query"] = Path(tmpfile).read_text(encoding="utf-8")
-            except Exception:
-                pass
-        return FakePopen()
-
-    client = TestClient(_kid_app.app)
-    monkeypatch.setattr(_subprocess, "Popen", fake_popen)
-    r = client.post("/api/practices/stage-image?stage_order=1&days=2026-07-25")
-    assert r.status_code == 200
-    if "query" in captured:
-        assert "2026-07-25" in captured["query"]
-        assert "2026-07-27" not in captured["query"]
-    project_report_dir = ROOT / "data" / "reports"
-    for p in project_report_dir.glob("stage-1-*.png"):
-        p.unlink(missing_ok=True)
+    r = client.get("/api/practices/stage-image/history")
+    assert r.status_code == 404
