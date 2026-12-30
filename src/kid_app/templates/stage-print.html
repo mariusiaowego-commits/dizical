@@ -637,10 +637,10 @@
       min-width: 0; max-width: 100%;
       font-size: 13px;
     }
-    .stage-trigger .trigger-stage { font-weight: 700; }
+    .stage-trigger .trigger-stage { font-weight: 700; white-space: nowrap; }
     .stage-trigger .trigger-sep { color: var(--muted); }
-    .stage-trigger .trigger-dates { color: var(--muted); }
-    .stage-trigger .trigger-chevron { color: var(--muted); }
+    .stage-trigger .trigger-dates { color: var(--muted); white-space: nowrap; }
+    .stage-trigger .trigger-chevron { color: var(--muted); flex: 0 0 auto; }
     .topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
     .btn-primary {
       appearance: none; border: none; cursor: pointer;
@@ -792,7 +792,11 @@
       .trigger-stage { font-size: 13px; }
       .trigger-dates { font-size: 12px; }
       .btn-primary { padding: 0 10px; }
+      /* 手机端: 练习日按钮只留图标 (文字换行会把副条撑高) */
+      .filter-toggle { padding: 6px 8px; }
+      .filter-toggle .num { display: none; }
       .subbar { padding: 8px 10px 4px; gap: 8px; }
+      .subbar-right { gap: 6px; }
       .day-filter { padding: 0 10px; }
       .stage-picker {
         left: 0 !important; right: 0 !important; top: auto !important; bottom: 0;
