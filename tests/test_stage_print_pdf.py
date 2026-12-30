@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-HTML_PATH = Path("/Users/mt16/dev/dizical/src/kid_app/templates/stage-print.html")
+HTML_PATH = Path(__file__).resolve().parent.parent / "src/kid_app/templates/stage-print.html"
 
 
 def _read_html() -> str:
@@ -187,3 +187,30 @@ def test_T16_title_english_for_ios_safari_pdf_filename():
     assert "Dizical-Practice-Detail-Stage-" not in html
     # PDF 内容标题保留中文
     assert "竹笛练习明细 · Stage " in html
+
+def test_T17_print_color_adjust_exact_present():
+    """sprint-26123003: iPhone 打印必须显式声明 print-color-adjust: exact。
+
+    iOS 的 UIPrintInteractionController 默认按省墨模式剥离全部 CSS background,
+    且 iOS 打印面板没有桌面端那样的「打印背景图形」勾选框 →
+    不声明 exact 则表头 #3d2e1e 变白 (白字几乎消失)、暖白底纹与斑马纹全丢。
+    """
+    html = _read_html()
+    assert "-webkit-print-color-adjust: exact" in html
+    assert "print-color-adjust: exact" in html
+
+
+def test_T18_beforeprint_no_minheight_but_keep_width_420mm():
+    """sprint-26123003: 删 minHeight 消 iPhone 空白第 2 页, 但必须保留 width='420mm'。
+
+    width=420mm 是 sprint-26080801 (commit c3d1930) 为「iPad Safari 忽略 @page A3 landscape
+    导致 6 天矩阵只印出 4 天」加的兜底; minHeight='297mm' 超出 iPhone 美信纸高 279.4mm
+    才导致纯白第 2 页。两者不可混为一谈。
+    """
+    html = _read_html()
+    fn = html.split("function applyPrintPaperFix", 1)[1].split("function clearPrintPaperFix", 1)[0]
+    # minHeight 已被移除
+    assert "paper.style.minHeight" not in fn
+    # width 兜底仍在
+    assert "paper.style.width = wMm + 'mm'" in fn
+    assert "420mm" in html

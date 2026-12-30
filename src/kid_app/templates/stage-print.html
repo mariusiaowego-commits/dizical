@@ -537,6 +537,14 @@
        - 去掉: 阴影剥除, 暖白→纯白, padding/margin/transform 归零, min-height 强制
     */
     @media print {
+      /* sprint-26123003: iPhone Safari / Chrome iOS 的 UIPrintInteractionController 默认按省墨模式
+         剥离全部 CSS background-color / background-image, 且 iOS 打印面板【不提供】桌面端那样的
+         「打印背景图形」勾选框 → 表头 #3d2e1e 变白 (白字消失)、暖白底纹与斑马纹全丢。
+         必须显式声明 print-color-adjust: exact, 否则浏览器原生打印永远出不来底纹。 */
+      *, *::before, *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
       html, body {
         background: #e8e4dc !important;  /* 屏上 body 灰色背景 (line 29), PDF 保持所见即所得 */
         margin: 0 !important;
@@ -560,6 +568,9 @@
         margin: 0 auto !important;
         width: 100% !important;
         box-sizing: border-box;
+        /* sprint-26123003: WebKit 打印时 <body> 根背景与 .paper 自身背景的表现不一致,
+           显式补暖纸底色, 避免底纹整块丢失 (配合上面的 print-color-adjust: exact) */
+        background: var(--paper) !important;
         zoom: var(--print-zoom, 1) !important;
       }
       .paper:not(.is-landscape) {
@@ -1475,9 +1486,12 @@
     if (viewMode !== 'table') return;
     var isLs = true;
     var wMm = isLs ? 420 : 210;
-    var hMm = isLs ? 297 : 297;
+    // sprint-26123003: 删掉 minHeight 赋值 (原 '297mm')。
+    // 起因: iPhone Safari / Chrome iOS 的打印输出是美信纸竖排 (MediaBox 612x792pt = 279.4mm 高),
+    // 强制 min-height 297mm 会超出 17.6mm → 稳定溢出 1 张纯白第 2 页。
+    // 保留 paper.style.width = '420mm': 那是 sprint-26080801 (commit c3d1930) 为「iPad Safari
+    // 忽略 @page A3 landscape 导致 6 天矩阵只印出 4 天」专门加的兜底, 不能动。
     paper.style.width = wMm + 'mm';
-    paper.style.minHeight = hMm + 'mm';
     paper.style.maxWidth = 'none';
     paper.style.maxHeight = 'none';
     paper.style.margin = '0';

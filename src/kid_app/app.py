@@ -1467,7 +1467,7 @@ def api_practices_stages():
 @app.get("/api/practices/stage-detail")
 def api_practices_stage_detail(
     date: Optional[str] = None,
-    stage_order: Optional[int] = None,
+    stage_order: Optional[float] = None,
 ):
     """Stage 维 session 明细 (按日→科目→session). 打印页数据源.
 
@@ -1502,7 +1502,7 @@ def api_practices_stage_detail(
 # 落盘到 data/reports/stage-{order}-{timestamp}.png, 写 report_artifacts 表 (新表)
 
 
-def _resolve_stage(stage_order: Optional[int], date: Optional[str]) -> Optional[dict]:
+def _resolve_stage(stage_order: Optional[float], date: Optional[str]) -> Optional[dict]:
     """复用 api_practices_stage_detail 内部 stage 查询逻辑 (提取为共用 helper)."""
     if stage_order is not None:
         # Sprint 26081001: stage_order 可能是浮点 (0.01-0.12 早期大课), 不再 int() 强制转
@@ -1565,7 +1565,7 @@ def _filter_payload_by_days(payload: dict, days_csv: Optional[str]) -> dict:
 
 @app.post("/api/practices/stage-image")
 async def api_practices_stage_image(
-    stage_order: Optional[int] = None,
+    stage_order: Optional[float] = None,
     date: Optional[str] = None,
     days: Optional[str] = None,
 ):
