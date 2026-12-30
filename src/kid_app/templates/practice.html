@@ -1545,6 +1545,89 @@
       }
     }
 
+    /* R13 窄屏抽屉（<1100px）：抽屉打开时 .mobile-open.expanded 同时存在，
+       镜像 >=1100px 展开态的控制台样式，避免按钮退回浏览器默认样式。 */
+    @media (max-width: 1099px) {
+      body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck {
+        color: var(--muted, #666666);
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck::before {
+        content: ''; display: block; height: 1px; margin: 0 0 8px;
+        background: rgba(44, 62, 80, 0.08);
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; min-height: 44px; margin-bottom: 8px;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-title {
+        min-width: 0; font-size: 12px; font-weight: 500; line-height: 1.2;
+        color: var(--muted, #666666); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-ver {
+        position: relative; flex: 0 0 auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums;
+        font-size: 12px; font-weight: 600; color: var(--muted, #666666);
+        background: transparent; border: 1px solid rgba(44, 62, 80, 0.12); border-radius: 999px;
+        padding: 4px 9px; line-height: 1.2; cursor: pointer;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-ver::after { content: ''; position: absolute; inset: -10px -6px; }
+      body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck button:focus-visible {
+        outline: 2px solid #FF6B6B; outline-offset: 2px;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-ic {
+        display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-row {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-btn {
+        position: relative; min-height: 36px; box-sizing: border-box;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 0 6px; border-radius: 10px;
+        border: 1px solid rgba(44, 62, 80, 0.12); background: rgba(44, 62, 80, 0.04);
+        color: #2C3E50; font-size: 12px; font-weight: 600;
+        font-family: inherit; white-space: nowrap; cursor: pointer;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-btn .sdk-lbl {
+        min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-btn::after { content: ''; position: absolute; inset: -5px 0; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-btn .sdk-ic svg { width: 16px; height: 16px; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-records {
+        grid-column: 1 / -1; order: -1; justify-content: flex-start; gap: 8px;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-badge,
+      body.practice-dsh-on .sidebar.mobile-open .sdk-dot { display: none; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-state.is-on .sdk-ic-play { display: none; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-state.is-on .sdk-ic-stop { display: inline-flex; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-rec-label { flex: 0 0 auto; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-rec-sum {
+        flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 12px; font-weight: 600; color: var(--muted, #666666); font-variant-numeric: tabular-nums;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-rec-caret {
+        flex: 0 0 auto; margin-left: auto; font-size: 11px; color: var(--muted, #666666);
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-cards.is-open {
+        border-color: #FF6B6B; background: rgba(255, 107, 107, 0.08);
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-records.is-open { border-color: #FF6B6B; }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-state.is-on {
+        background: #FF6B6B; border-color: #FF6B6B; color: #fff;
+      }
+      body.practice-dsh-on .sidebar.mobile-open .sdk-ver.is-open { color: #2C3E50; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck { color: #8B949E; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sidebar-dsh-deck::before { background: rgba(255, 255, 255, 0.10); }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-title,
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-rec-caret { color: #8B949E; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-ver { color: #8B949E; border-color: #30363D; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-btn {
+        background: rgba(255, 255, 255, 0.06); border-color: #30363D; color: #F0F6FC;
+      }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-rec-sum { color: #F0F6FC; }
+      html[data-skin="ink"] body.practice-dsh-on .sidebar.mobile-open .sdk-btn .sdk-ic { color: #8B949E; }
+    }
+
 
     @media (min-width: 1100px) {
       /* 裁决 P2-4：侧栏安全区/防溢出只作用在 practice-dsh-on，不改全站 */
