@@ -1447,12 +1447,93 @@ def _build_stage_detail_payload(stage: dict) -> dict:
     }
 
 
-@app.get("/api/practices/stages")
-def api_practices_stages():
-    """历史 stage 列表 (打印页切换器用). 字段全字符串, JSON 安全."""
-    stages = db.list_stages()
-    out = []
-    for s in stages:
+def _safe_iso_date(v) -> Optional[str]:
+    s = _iso_date_field(v)
+    if not s:
+        return None
+    try:
+        dt.date.fromisoformat(s)
+    except Exception:
+        return None
+    return s
+
+
+def _stage_order_num(v) -> float:
+    try:
+        return float(v)
+    except Exception:
+        return 0.0
+
+
+def _aggregate_stage_rows(stages: List[dict], daily_rows: List[dict], today: dt.date) -> List[dict]:
+    """给 list_stages() 结果补齐练习聚合字段，并修正负序早期大课窗口/排序。"""
+    by_day: Dict[str, List[dict]] = {}
+    for row in daily_rows or []:
+        day = str(row.get("practice_date") or "")[:10]
+        if not day:
+            continue
+        by_day.setdefault(day, []).append(row)
+
+    def _window_agg(win_start: Optional[str], win_end: Optional[str]) -> Dict[str, object]:
+        start_s = _safe_iso_date(win_start)
+        end_s = _safe_iso_date(win_end)
+        if not start_s or not end_s or end_s < start_s:
+            return {
+                "practice_days": 0,
+                "total_seconds": 0,
+                "total_minutes": 0,
+                "session_count": 0,
+                "practiced_item_count": 0,
+                "top_items": [],
+            }
+        day_set = set()
+        total_seconds = 0
+        total_minutes = 0
+        session_count = 0
+        item_totals: Dict[str, int] = {}  # name -> seconds
+        for day, rows in by_day.items():
+            if day < start_s or day > end_s:
+                continue
+            day_set.add(day)
+            for r in rows:
+                sec = int(r.get("total_seconds") or 0)
+                mins = int(r.get("total_minutes") or 0)
+                cnt = int(r.get("session_count") or 0)
+                name = str(r.get("item_name") or "").strip() or f"科目#{r.get('item_id')}"
+                total_seconds += sec
+                total_minutes += mins
+                session_count += cnt
+                item_totals[name] = item_totals.get(name, 0) + sec
+        top_items = [name for name, _sec in sorted(item_totals.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+        return {
+            "practice_days": len(day_set),
+            "total_seconds": total_seconds,
+            "total_minutes": total_minutes,
+            "session_count": session_count,
+            "practiced_item_count": len(item_totals),
+            "top_items": top_items,
+        }
+
+    pos = [s for s in stages if _stage_order_num(s.get("stage_order")) > 0]
+    legacy = [s for s in stages if _stage_order_num(s.get("stage_order")) < 0]
+
+    # 正序：保持 list_stages() 的 DESC（通常已是按 stage_order DESC, id DESC）
+    pos.sort(key=lambda s: (_stage_order_num(s.get("stage_order")), int(s.get("id") or 0)), reverse=True)
+
+    # 负序：先按 lesson_date ASC 推算非重叠窗口，再反转为 lesson_date DESC 输出
+    legacy.sort(key=lambda s: (_safe_iso_date(s.get("lesson_date")) or "9999-12-31", int(s.get("id") or 0)))
+
+    today_s = today.isoformat()
+    out: List[dict] = []
+
+    for s in pos:
+        start_s = _safe_iso_date(s.get("stage_start"))
+        raw_end = _safe_iso_date(s.get("stage_end"))
+        end_s = raw_end or today_s
+        if end_s > today_s:
+            end_s = today_s
+        agg = _window_agg(start_s, end_s)
+        top_items = agg["top_items"] or list(s.get("assigned_items") or [])[:3]
         out.append({
             "id": s["id"],
             "stage_order": s.get("stage_order"),
@@ -1460,7 +1541,79 @@ def api_practices_stages():
             "stage_start": _iso_date_field(s.get("stage_start")),
             "stage_end": _iso_date_field(s.get("stage_end")),
             "item_count": s.get("item_count") or 0,
+            "assigned_items": list(s.get("assigned_items") or []),
+            "practice_days": agg["practice_days"],
+            "total_seconds": agg["total_seconds"],
+            "total_minutes": agg["total_minutes"],
+            "session_count": agg["session_count"],
+            "practiced_item_count": agg["practiced_item_count"],
+            "top_items": top_items,
+            "is_legacy": False,
+            "is_current": bool(start_s and start_s <= today_s and (raw_end is None or raw_end >= today_s)),
         })
+
+    legacy_out: List[dict] = []
+    legacy_cap = "2026-03-14"
+    for i, s in enumerate(legacy):
+        start_s = _safe_iso_date(s.get("stage_start"))
+        # 下一期 lesson_date 前一天
+        if i + 1 < len(legacy):
+            next_lesson = _safe_iso_date(legacy[i + 1].get("lesson_date"))
+            if next_lesson:
+                try:
+                    win_end = (dt.date.fromisoformat(next_lesson) - dt.timedelta(days=1)).isoformat()
+                except Exception:
+                    win_end = legacy_cap
+            else:
+                win_end = legacy_cap
+        else:
+            raw_end = _safe_iso_date(s.get("stage_end")) or legacy_cap
+            win_end = raw_end if raw_end <= legacy_cap else legacy_cap
+        if start_s and win_end < start_s:
+            win_end = start_s
+        agg = _window_agg(start_s, win_end)
+        top_items = agg["top_items"] or list(s.get("assigned_items") or [])[:3]
+        legacy_out.append({
+            "id": s["id"],
+            "stage_order": s.get("stage_order"),
+            "lesson_date": _iso_date_field(s.get("lesson_date")),
+            "stage_start": _iso_date_field(s.get("stage_start")),
+            "stage_end": None,  # 负序阶段隐藏重叠 end，前端按 is_legacy 展示
+            "item_count": s.get("item_count") or 0,
+            "assigned_items": list(s.get("assigned_items") or []),
+            "practice_days": agg["practice_days"],
+            "total_seconds": agg["total_seconds"],
+            "total_minutes": agg["total_minutes"],
+            "session_count": agg["session_count"],
+            "practiced_item_count": agg["practiced_item_count"],
+            "top_items": top_items,
+            "is_legacy": True,
+            "is_current": False,
+            "_lesson_date_sort": _safe_iso_date(s.get("lesson_date")) or "",
+        })
+
+    # 负序输出：lesson_date DESC（最新 #12 在前）
+    legacy_out.sort(key=lambda x: (x.get("_lesson_date_sort") or "", int(x.get("id") or 0)), reverse=True)
+    for x in legacy_out:
+        x.pop("_lesson_date_sort", None)
+
+    # is_current 兜底：若没有任何正序阶段覆盖今天，则把最新正序阶段标记为 current
+    if pos and not any(x.get("is_current") for x in out):
+        out[0]["is_current"] = True
+
+    return out + legacy_out
+
+
+@app.get("/api/practices/stages")
+def api_practices_stages():
+    """历史 stage 列表 (打印页切换器用). 字段全字符串/基础类型, JSON 安全."""
+    stages = db.list_stages()
+    try:
+        daily_rows = db.get_daily_item_practice_summary()
+    except Exception:
+        # 兜底：聚合失败不阻断旧字段（保持向后兼容）
+        daily_rows = []
+    out = _aggregate_stage_rows(stages, daily_rows, dt.date.today())
     return JSONResponse({"ok": True, "count": len(out), "stages": out})
 
 

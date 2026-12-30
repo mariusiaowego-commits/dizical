@@ -72,12 +72,15 @@ def test_T5_prepare_print_zoom_floor_0_95():
     assert "isLs ? 0.65 : 0.70" not in html
 
 
-def test_T6_sync_paper_mode_hint_text():
-    """syncPaperMode 文案不再"打印一页约 X%"误导, 改 "屏上可横滑 · 打印按内容自动分页"."""
+def test_T6_sync_paper_mode_no_toolbar_hint_text():
+    """Phase 1: 顶栏精简后不再通过 .toolbar .hint 写入模式文案；状态仍由 statusMsg 提示."""
     html = _read_html()
-    assert "表格 · A3 横向 · 屏上可横滑 · 打印按内容自动分页" in html
-    # 不能再含旧的 "打印一页" 误导
+    # 旧 toolbar hint 文案不应再出现
     assert "表格 · A4 横向 · 科目×日期矩阵 · 打印一页" not in html
+    # 顶栏 hint 节点已移除，不再写 hint.textContent
+    assert "var hint = document.querySelector('.toolbar .hint');" not in html
+    # 打印状态文案仍保留（由 updatePreviewStatus / print 按钮写入 statusMsg）
+    assert "屏上可横滑 · 打印按内容自动分页" in html
 
 
 def test_T7_regression_sprint_26080103_preserved():
@@ -152,12 +155,13 @@ def test_T13_pf_no_generated_time():
     assert "分组 · A4 竖向" not in html
 
 
-def test_T14_ph_sub_no_redundant_period():
-    """sprint-26080802: ph-sub 不含 '周期 X ~ Y · 上课日 · 截止' 冗余."""
+def test_T14_ph_sub_period_optional():
+    """Phase 1: 周期副标题恢复为可读信息（按科目/按天审阅更清楚），不再锁死‘必须无周期’."""
     html = _read_html()
-    assert "html += '<div class=\"ph-sub\">周期 ' + esc(data.stage_start || '')" not in html
-    assert "html += ' · 上课日 '" not in html
-    assert "html += ' · 截止 '" not in html
+    assert "periodParts.push('周期 ' + (data.stage_start || '') + ' ~ ' + (data.stage_end || '…'));" in html
+    assert "periodParts.push('上课日 ' + data.lesson_date);" in html
+    assert "periodParts.push('截止 ' + data.effective_end);" in html
+    assert "html += '<div class=\"ph-sub\">' + esc(periodParts.join(' · ')) + '</div>';" in html
 
 
 def test_T15_dash_chars_unaffected_css():

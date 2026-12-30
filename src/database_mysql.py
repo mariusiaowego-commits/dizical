@@ -1384,6 +1384,11 @@ class MySQLBackend(BaseBackend):
                 "stage_end": str(row.get("stage_end") or ""),
                 "item_count": len(items),
                 "notes": row.get("notes") or "",
+                "assigned_items": [
+                    str(it.get("item") or it.get("item_name") or "").strip()
+                    for it in items
+                    if isinstance(it, dict) and (it.get("item") or it.get("item_name"))
+                ],
             })
         return out
 
@@ -1497,6 +1502,40 @@ class MySQLBackend(BaseBackend):
             if r.get('is_extra') is not None:
                 r['is_extra'] = int(r['is_extra'])
         return rows
+
+    def get_daily_item_practice_summary(self) -> List[Dict]:
+        """按日×科目聚合全量练习 session（轻量，供 /stages 列表用）。
+
+        返回字段全部归一化为原生 Python 类型（int/str），避免 JSON 序列化问题。
+        """
+        with self._get_connection() as conn:
+            with conn.cursor(DatetimeSafeDictCursor) as cur:
+                cur.execute(
+                    """
+                    SELECT practice_date,
+                           item_id,
+                           MAX(item_name) AS item_name,
+                           COUNT(*) AS session_count,
+                           SUM(duration_minutes) AS total_minutes,
+                           SUM(CASE WHEN COALESCE(duration_seconds, 0) > 0
+                                    THEN duration_seconds
+                                    ELSE COALESCE(duration_minutes, 0) * 60 END) AS total_seconds
+                    FROM practice_sessions
+                    GROUP BY practice_date, item_id
+                    """
+                )
+                rows = list(cur.fetchall())
+        out: List[Dict] = []
+        for r in rows:
+            out.append({
+                "practice_date": str(r.get("practice_date") or "")[:10],
+                "item_id": int(r.get("item_id") or 0),
+                "item_name": str(r.get("item_name") or ""),
+                "session_count": int(r.get("session_count") or 0),
+                "total_minutes": int(r.get("total_minutes") or 0),
+                "total_seconds": int(r.get("total_seconds") or 0),
+            })
+        return out
 
     def get_latest_session_tempo(self, item_id: int) -> Optional[Dict]:
         """读 practice_items 冗余列 (Q1=B). NULL → 回退查 sessions 表."""
