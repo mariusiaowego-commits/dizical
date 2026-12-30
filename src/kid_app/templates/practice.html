@@ -3310,7 +3310,15 @@
       modal.classList.remove('open');
       if (box && typeof gsap !== 'undefined') {
         gsap.killTweensOf(box);
-        gsap.to(box, { opacity: 0, scale: 0.97, y: 10, duration: 0.15, ease: 'power2.in', overwrite: 'auto', clearProps: 'opacity,transform' });
+        gsap.to(box, {
+          opacity: 0, scale: 0.97, y: 10, duration: 0.15, ease: 'power2.in', overwrite: 'auto',
+          onComplete: () => {
+            // 等 CSS visibility(160ms) 真隐藏后再清 inline，避免 clearProps 抢在 hidden 前把 opacity 清回 1 闪一帧
+            setTimeout(() => {
+              if (!modal.classList.contains('open')) gsap.set(box, { clearProps: 'opacity,transform' });
+            }, 170);
+          }
+        });
       } else if (box) {
         box.style.opacity = '';
         box.style.transform = '';

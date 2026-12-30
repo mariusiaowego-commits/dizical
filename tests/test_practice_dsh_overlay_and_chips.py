@@ -60,11 +60,11 @@ def test_backdrop_owns_dim_and_blur():
     assert "background-color: color-mix(in srgb, var(--ink, #1f2937) 42%, transparent);" in open_css
     assert "--cz-blur 320ms cubic-bezier(0.16, 0.84, 0.24, 1)," in open_css
     assert "background-color 320ms cubic-bezier(0.16, 0.84, 0.24, 1);" in open_css
-    ov = _block("  .cz-card-overlay {\n", "  }\n")
+    ov = _block("  .cz-card-overlay {", "  .cz-card-overlay-backdrop {")
     assert "visibility: hidden;" in ov
     assert "transition: visibility 0s linear 260ms" in ov
     # 不能再靠 is-closing 维持可见（否则清 inline 后 popup 会闪回）
-    assert ".cz-card-overlay.is-closing" not in HTML.split(".cz-card-overlay.is-open {", 1)[1].split(".cz-card-overlay-backdrop {", 1)[0]
+    assert ".cz-card-overlay.is-closing" not in ov
 
 
 def test_overlay_is_registered_in_band_anchor_selector_group():
@@ -104,7 +104,8 @@ def test_canvas_open_and_close_mount_overlay_on_body_and_keep_flip():
     for bad in ("backdrop.style.opacity", "backdrop.style.transition", "b.style.opacity", "b.style.transition"):
         assert bad not in close_fn, bad
     # 关闭路径不能靠 is-closing 续命 visibility（会造成 popup 闪回），且必须清掉 is-closing
-    assert "is-closing" not in _block("  .cz-card-overlay.is-open {", "  .cz-card-overlay-backdrop {")
+    overlay_css = _block("  .cz-card-overlay {", "  .cz-card-overlay-backdrop {")
+    assert ".cz-card-overlay.is-closing" not in overlay_css
     assert "overlay.classList.remove('is-closing')" in close_fn
     # 关闭清理定时器与 visibility delay 对齐：280~320ms 窗口（dur 260 + 30 缓冲）
     assert "}, 280)" in close_fn or "}, 290)" in close_fn or "}, dur + 30)" in close_fn
