@@ -848,6 +848,261 @@
     }
   </style>
   <style id="printPageRule">@page { size: A4 portrait; margin: 0; }</style>  <!-- sprint 26080103 v2: 表格视图走 A3 横向 (JS 动态改) -->
+  <style>
+    /* ── Phase 3 (sprint-26123003): 方案 A-Strict 三视图 + 占比横条 + 折叠老师要求 ── */
+
+    /* A-Strict: <768px 隐藏「表格」Tab (JS 侧同时不渲染矩阵 DOM) */
+    @media screen and (max-width: 767px) {
+      .view-toggle #viewTable { display: none; }
+    }
+
+    /* 手机端顶栏日期被裁 (Stage 18 08/09–08/1): 收紧 + 省略号, 不撑破顶栏 */
+    @media screen and (max-width: 767px) {
+      .stage-trigger { overflow: hidden; }
+      .stage-trigger .trigger-dates {
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    /* 视图切换提示 (手机端自动降级) */
+    .view-hint {
+      font-size: 11px;
+      color: #8a6a3a;
+      background: #fdf6e6;
+      border-radius: 6px;
+      padding: 4px 8px;
+      line-height: 1.45;
+    }
+    .view-hint[hidden] { display: none; }
+
+    /* 科目时长占比横条 (对齐 Typst _common.typ render-dist-bar: 8pt 圆角条 + 图例) */
+    .dist-bar {
+      display: flex;
+      height: 8pt;
+      border-radius: 4pt;
+      overflow: hidden;
+      background: #ece3d4;
+      margin: 0 0 1.2mm;
+    }
+    .dist-bar .dist-seg { height: 100%; }
+
+    /* ── 按天视图: 日卡流 (手机端零横滑) ── */
+    .dayview { display: flex; flex-direction: column; gap: 2.5mm; }
+    .dv-day { break-inside: avoid; page-break-inside: avoid; }
+    .dv-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      background: #3d2e1e; color: #fffef9;
+      padding: 1.4mm 2.5mm; border-radius: 4px 4px 0 0;
+    }
+    .dv-date { font-weight: 600; font-size: 9.5pt; }
+    .dv-meta { font-size: 7.5pt; opacity: .88; }
+    .dv-groups { padding: 1mm 0; }
+    .dv-group {
+      border-left: 2.5pt solid #c9a030;
+      padding: 1mm 0 1.5mm 2.5mm; margin-bottom: 1.5mm;
+    }
+    .dv-group-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; margin-bottom: 0.8mm;
+    }
+    .dv-gname { font-weight: 600; font-size: 9.5pt; color: var(--ink); }
+    .dv-gmeta { font-size: 7.5pt; color: var(--muted); white-space: nowrap; }
+    /* 每条明细一行: 时长 / 速度 / 遍数 / 内容 —— 不用表格, 天然不横滑 */
+    .dv-sess {
+      display: flex; align-items: baseline; gap: 2mm;
+      font-size: 9pt; line-height: 1.5; padding: 0.4mm 0;
+    }
+    .dv-dur { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; min-width: 30pt; }
+    .dv-tempo { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 600; min-width: 38pt; }
+    .dv-reps { font-size: 8pt; color: var(--muted); }
+    .dv-content { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+    /* ── 本周老师要求 (折叠) ── */
+    .assign-fold { margin: 0 0 2mm; }
+    .assign-fold-btn {
+      appearance: none; border: 1px solid #d9c9a8; background: #fdf8ec;
+      border-radius: 6px; padding: 1.4mm 2.5mm; cursor: pointer;
+      font-size: 8.5pt; color: #6b5320; font-weight: 600; text-align: left;
+      width: 100%;
+    }
+    .af-caret { display: inline-block; margin-right: 1.5mm; transition: transform .15s ease; }
+    .assign-fold-btn[aria-expanded="true"] .af-caret { transform: rotate(90deg); }
+    .assign-fold-body { margin-top: 1.5mm; }
+    .assign-fold-body[hidden] { display: none; }
+    .af-item {
+      border-left: 2pt solid #c9a030; padding: 1mm 0 1.5mm 2.5mm; margin-bottom: 1.5mm;
+    }
+    .af-name { font-size: 9pt; font-weight: 600; color: var(--ink); }
+    .af-metro { font-size: 8pt; color: var(--gold); font-weight: 600; margin-top: 0.4mm; }
+    .af-req { font-size: 8pt; color: var(--muted); line-height: 1.5; margin-top: 0.6mm; }
+    .overview {
+      display: flex; flex-wrap: wrap; gap: 1.5mm 3mm;
+      margin-bottom: 2mm; font-size: 7pt; color: var(--muted);
+    }
+    .overview .ov {
+      background: #f3efe6; border-radius: 3px; padding: 0.6mm 1.5mm;
+      display: inline-flex; align-items: center; gap: 1mm;
+    }
+    .overview .ov b { color: var(--ink); font-weight: 600; }
+    .overview .ov .ov-dot {
+      width: 4pt; height: 4pt; border-radius: 1pt;
+      display: inline-block; flex: 0 0 auto;
+    }
+
+    /* 折叠「本周老师要求」 (默认折叠, 点击展开) */
+    .req-fold {
+      border: 0.6pt solid var(--gold);
+      background: #fdf8ec;
+      border-radius: 4px;
+      padding: 1.6mm 2mm;
+      margin-bottom: 2.5mm;
+      break-inside: avoid;
+    }
+    .req-fold > summary {
+      cursor: pointer;
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.3px;
+      list-style: none;
+      display: flex; align-items: center; gap: 1.5mm;
+    }
+    .req-fold > summary::-webkit-details-marker { display: none; }
+    .req-fold > summary::before {
+      content: '▸';
+      font-size: 8pt;
+      transition: transform 0.15s ease;
+    }
+    .req-fold[open] > summary::before { transform: rotate(90deg); }
+    .req-fold[open] > summary { margin-bottom: 1.5mm; }
+    .req-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5mm 3mm;
+    }
+    .req-item {
+      border-left: 2pt solid var(--gold);
+      padding-left: 1.5mm;
+      min-width: 0;
+    }
+    .req-item-head {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 1.5mm;
+      flex-wrap: wrap;
+    }
+    .req-item-metro {
+      color: var(--gold);
+      font-weight: 600;
+      font-size: 8pt;
+    }
+    .req-text {
+      font-size: 7.8pt;
+      color: #4a3f32;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-top: 0.5mm;
+      line-height: 1.35;
+    }
+
+    /* 周期副标题 (页眉区补回「这周从哪天到哪天」, 与 PDF range_zh 同口径) */
+    .ovw-period {
+      font-size: 8pt;
+      color: var(--muted);
+      margin-bottom: 1.5mm;
+    }
+    .ovw-period b { color: var(--ink); font-weight: 600; }
+
+    /* ── 按科目视图: 科目卡 (同曲各天纵向叠放 + 提速跨度) ── */
+    .subj-list { display: flex; flex-direction: column; gap: 2.5mm; }
+    .subj-card {
+      border-left: 2.5pt solid var(--accent);
+      padding-left: 2mm;
+      break-inside: avoid;
+    }
+    .subj-head {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 1mm 2mm; margin-bottom: 0.8mm;
+    }
+    .subj-name { font-size: 10pt; font-weight: 700; color: var(--ink); }
+    .subj-meta {
+      font-size: 8pt; color: var(--muted);
+      display: inline-flex; align-items: baseline; gap: 2mm; flex-wrap: wrap;
+    }
+    .subj-tempo { color: var(--gold); font-weight: 700; }
+    .subj-dur { color: var(--accent); font-weight: 700; }
+    .subj-rows { display: flex; flex-direction: column; }
+    .subj-row {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 0.5mm 2.5mm;
+      padding: 0.5mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt;
+      min-width: 0;
+    }
+    .subj-row .s-date { color: var(--muted); white-space: nowrap; }
+    .subj-row .s-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .subj-row .s-reps { font-weight: 600; white-space: nowrap; }
+    .subj-row .s-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .subj-row .s-note {
+      color: var(--ink);
+      flex: 1 1 12mm;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    /* ── 按天视图: 日卡 (深棕日期条 → 科目 → 明细行) ── */
+    .ovw { margin-bottom: 1mm; }
+    .day-list { display: flex; flex-direction: column; gap: 2.5mm; }
+    .day-card { break-inside: avoid; }
+    .day-banner {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; flex-wrap: wrap;
+      background: #3d2e1e; color: #fffef9;
+      padding: 0.8mm 1.8mm; border-radius: 2px;
+      font-size: 9.5pt; font-weight: 600;
+    }
+    .day-banner .dh-meta { font-weight: 400; opacity: 0.9; font-size: 8.5pt; }
+    .day-subject {
+      margin: 1mm 0 0 0.5mm;
+      padding: 0.8mm 0 1mm 1.5mm;
+      border-left: 2pt solid var(--accent);
+      break-inside: avoid;
+    }
+    .day-subject-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; flex-wrap: wrap;
+      font-size: 9.2pt; font-weight: 700; color: var(--ink);
+    }
+    .day-subject-head .dsh-meta { font-weight: 500; color: var(--muted); font-size: 8pt; }
+    .day-sess {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 0.5mm 2.5mm;
+      padding: 0.4mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt;
+      min-width: 0;
+    }
+    .day-sess .ds-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .day-sess .ds-reps { font-weight: 600; white-space: nowrap; }
+    .day-sess .ds-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .day-sess .ds-note {
+      flex: 1 1 12mm; min-width: 0;
+      color: var(--ink); overflow-wrap: anywhere;
+    }
+
+    /* 手机端: 卡片流收紧 (保证 390px 零横滑) */
+    @media screen and (max-width: 767px) {
+      .req-list { grid-template-columns: 1fr; }
+      .subj-row, .day-sess { font-size: 8pt; }
+      .subj-name { font-size: 9.5pt; }
+    }
+  </style>
 </head>
 <body>
   <header class="topbar no-print">
@@ -902,7 +1157,8 @@
 
   <div class="subbar no-print">
     <div class="view-toggle" role="group" aria-label="展示样式">
-      <button type="button" id="viewGroup" class="active" data-view="group">按科目</button>
+      <button type="button" id="viewSubject" class="active" data-view="subject">按科目</button>
+      <button type="button" id="viewDay" data-view="day">按天</button>
       <button type="button" id="viewTable" data-view="table">表格</button>
     </div>
     <div class="subbar-right">
@@ -983,16 +1239,52 @@
     } catch (e) { return null; }
   }
 
-  // view: group | table  默认分组；URL ?view= 与 localStorage 可记
-  var viewMode = (function () {
-    var fromUrl = qsInit('view');
-    if (fromUrl === 'table' || fromUrl === 'group') return fromUrl;
+  /* ── 视图路由 (方案 A-Strict, sprint-26123003 Phase 3) ──────────────────
+     视口分流:
+       <768px  → 只给「按科目 | 按天」两个 Tab, 隐藏「表格」, 且**不渲染** 36 列矩阵 DOM
+       >=768px → 「按科目 | 按天 | 表格」三个 Tab, 记住上次选择 (首次默认 按科目)
+     手机端带 ?view=table 打开 → 自动降级为「按科目」+ 一行轻提示.
+     页面 view id: subject=按科目, day=按天, table=表格
+       (导出 PDF 的 API view 参数是 subject|group|table, 见 buildExportUrl 映射)
+  */
+  var VIEW_SUBJECT = 'subject';
+  var VIEW_DAY = 'day';
+  var VIEW_TABLE = 'table';
+  var VIEW_PREF_KEY = 'stage-print-view';
+  // <768px 判定: 与 CSS 断点 767px 对齐 (768px 起算桌面端)
+  function isMobileLayout() { return (window.innerWidth || 0) <= 767; }
+  function normalizeView(v) {
+    if (v === VIEW_SUBJECT || v === VIEW_DAY || v === VIEW_TABLE) return v;
+    // 旧值 'group' = 旧「按科目」Tab, 迁移到 subject
+    if (v === 'group') return VIEW_SUBJECT;
+    return null;
+  }
+  // 用户偏好 (记住上次选择): 与实际渲染的 viewMode 分开,
+  // 手机端降级只改 viewMode, 不覆盖偏好 (桌面端下次仍回到原选择)
+  var preferredView = (function () {
+    var fromUrl = normalizeView(qsInit('view'));
+    if (fromUrl) return fromUrl;
     try {
-      var ls = localStorage.getItem('stage-print-view');
-      if (ls === 'table' || ls === 'group') return ls;
+      var ls = normalizeView(localStorage.getItem(VIEW_PREF_KEY));
+      if (ls) return ls;
     } catch (e) {}
-    return 'group';
+    return VIEW_SUBJECT;
   })();
+  // 实际渲染的视图 (手机端 table → subject 降级)
+  var viewMode = preferredView;
+  var viewDowngraded = false;   // 手机端自动降级 (提示用)
+
+  function resolveViewMode() {
+    viewDowngraded = false;
+    if (isMobileLayout() && preferredView === VIEW_TABLE) {
+      viewMode = VIEW_SUBJECT;
+      viewDowngraded = true;
+    } else {
+      viewMode = preferredView;
+    }
+    return viewMode;
+  }
+  resolveViewMode();
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -1232,10 +1524,24 @@
   }
 
   function syncViewToggle() {
-    var g = document.getElementById('viewGroup');
+    var s = document.getElementById('viewSubject');
+    var d = document.getElementById('viewDay');
     var t = document.getElementById('viewTable');
-    if (g) g.classList.toggle('active', viewMode === 'group');
-    if (t) t.classList.toggle('active', viewMode === 'table');
+    if (s) s.classList.toggle('active', viewMode === VIEW_SUBJECT);
+    if (d) d.classList.toggle('active', viewMode === VIEW_DAY);
+    if (t) t.classList.toggle('active', viewMode === VIEW_TABLE);
+    // A-Strict: 手机端隐藏「表格」Tab (CSS 兜底 + JS 属性, 保证无障碍树里也不出现)
+    if (t) {
+      if (isMobileLayout()) {
+        t.setAttribute('aria-hidden', 'true');
+        t.setAttribute('tabindex', '-1');
+        t.classList.add('is-mobile-hidden');
+      } else {
+        t.removeAttribute('aria-hidden');
+        t.removeAttribute('tabindex');
+        t.classList.remove('is-mobile-hidden');
+      }
+    }
   }
 
   /** 分组=竖向；表格=横向矩阵 */
@@ -1265,7 +1571,8 @@
     paperScale.style.transform = '';
     var a3px = a3PageHeightPx();  /* sprint 26080103 v2: A3 横向 */
     var contentH = paper.scrollHeight;
-    var modeLabel = viewMode === 'table' ? '表格·横向' : '分组·竖向';
+    var modeLabel = viewMode === 'table' ? '表格·横向'
+                 : (viewMode === 'day' ? '按天·竖向' : '按科目·竖向');
     var nDays = (lastPayload && appliedDays)
       ? Object.keys(appliedDays).filter(function (k) { return appliedDays[k]; }).length
       : ((lastPayload && lastPayload.days) ? lastPayload.days.length : 0);
@@ -1313,8 +1620,27 @@
     // 分组视图保留科目小计；表格视图靠表内数据
     var byItem = data.by_item || [];
     if (byItem.length && !isTable) {
-      html += '<div class="overview">';
+      // 科目时长占比横条 (对齐 Typst _common.typ 的 render-dist-bar):
+      // 一眼看出本周重心, 老师 2 秒判断练了什么
+      var palette = ['#c45c26', '#8b6914', '#3d6b59', '#4b6073', '#7c5366',
+                     '#a8763e', '#5b7a6b', '#946b4a', '#6b8f3d', '#b04a6b'];
+      var totalMin = 0;
       byItem.forEach(function (it) {
+        totalMin += DizicalDur.pick(it.seconds, it.minutes);
+      });
+      if (totalMin > 0) {
+        html += '<div class="dist-bar">';
+        byItem.forEach(function (it, i) {
+          var sec = DizicalDur.pick(it.seconds, it.minutes);
+          var w = (sec / totalMin * 100).toFixed(2);
+          if (parseFloat(w) <= 0) return;
+          html += '<span class="dist-seg" style="width:' + w + '%;background:' +
+                  palette[i % palette.length] + '"></span>';
+        });
+        html += '</div>';
+      }
+      html += '<div class="overview">';
+      byItem.forEach(function (it, i) {
         var pct = sum.total_minutes ? Math.round(it.minutes / sum.total_minutes * 100) : 0;
         // 2026-09-28 FIX-4: 字段名统一成 reps (跟后端 _filter_payload_by_days 一致).
         // 原来读 it.total_reps, 后端 payload 里根本没有这个 key, 靠 undefined 兜底
@@ -1323,12 +1649,90 @@
         var repsPart = rSum != null ? (rSum + '遍') : '—';
         // 26093002: 0 不可达。科目小计来自 duration_minutes>0 的 session，pick 后秒>0，chip 不会空出时长。
         var itDur = DizicalDur.fmt(DizicalDur.pick(it.seconds, it.minutes));
-        html += '<span class="ov"><b>' + esc(it.item_name) + '</b> ' + esc(itDur) + '/' + esc(it.session_count) + '次/' + repsPart + ' ' + pct + '%</span>';
+        html += '<span class="ov"><span class="ov-dot" style="background:' +
+                palette[i % palette.length] + '"></span><b>' + esc(it.item_name) +
+                '</b> ' + esc(itDur) + '/' + esc(it.session_count) + '次/' + repsPart + ' ' + pct + '%</span>';
       });
       html += '</div>';
     }
 
+    // 本周老师要求 (默认折叠; 数据源 = /stage-detail 已返回的 assignment_items)
+    var assigns = data.assignment_items || [];
+    if (assigns.length && !isTable) {
+      html += '<div class="assign-fold" id="assignFold">';
+      html += '<button type="button" class="assign-fold-btn" id="assignFoldBtn" aria-expanded="false">';
+      html += '<span class="af-caret">▸</span> 本周老师要求（' + assigns.length + ' 项）';
+      html += '</button>';
+      html += '<div class="assign-fold-body" id="assignFoldBody" hidden>';
+      assigns.forEach(function (a) {
+        var req = a.requirements || a.requirement || '';
+        html += '<div class="af-item">';
+        html += '<div class="af-name">' + esc(a.item || a.item_name || '未知') + '</div>';
+        if (a.metronome) {
+          html += '<div class="af-metro">' + esc(a.metronome) + '</div>';
+        }
+        if (req) {
+          html += '<div class="af-req">' + esc(req).replace(/\n/g, '<br>') + '</div>';
+        }
+        html += '</div>';
+      });
+      html += '</div></div>';
+    }
+
     if (isTable) html += '</div>'; // .table-chrome
+    return html;
+  }
+
+  /**
+   * 按天视图: 日卡流（深棕日期条 → 科目 → 明细行）
+   * 手机端零横滑的主力视图: 不用 36 列矩阵, 也不用六列窄表,
+   * 每条明细一行 flex 展示, 天然不产生横向滚动。
+   * (类名与 CSS 对齐: .day-list / .day-card / .day-banner / .day-subject / .day-sess)
+   */
+  function renderBodyDay(data) {
+    var days = data.days || [];
+    if (!days.length) {
+      return '<div class="err" style="padding:12px;">本阶段暂无练习明细 (session)</div>';
+    }
+    var html = '<div class="day-list">';
+    days.forEach(function (day) {
+      var dayDur = DizicalDur.fmt(DizicalDur.pick(day.total_seconds, day.total_minutes));
+      var dayMeta = (dayDur ? dayDur + ' · ' : '') + (day.session_count || 0) + ' 次';
+      html += '<section class="day-card">';
+      html += '<div class="day-banner">';
+      html += '<span class="day-banner-title num">' + esc(fmtCnDate(day.date)) + ' · ' + esc(day.date) + '</span>';
+      html += '<span class="dh-meta num">' + esc(dayMeta) + '</span>';
+      html += '</div>';
+      (day.groups || []).forEach(function (g) {
+        var gReps = null;
+        (g.sessions || []).forEach(function (s) {
+          if (s.reps != null) gReps = (gReps == null ? 0 : gReps) + s.reps;
+        });
+        var gDur = DizicalDur.fmt(DizicalDur.pick(g.seconds, g.minutes));
+        var gMeta = (gDur ? gDur + ' · ' : '') + (g.sessions || []).length + ' 次' +
+                    (gReps != null ? ' · ' + gReps + ' 遍' : '');
+        html += '<div class="day-subject">';
+        html += '<div class="day-subject-head">';
+        html += '<span class="subj-name">' + esc(g.item_name) + '</span>';
+        html += '<span class="dsh-meta num">' + esc(gMeta) + '</span>';
+        html += '</div>';
+        (g.sessions || []).forEach(function (s) {
+          var sessSec = DizicalDur.pick(s.duration_seconds, s.duration_minutes);
+          var tempo = s.tempo_bpm ? ((s.tempo_note || '') + '=' + s.tempo_bpm) : '';
+          var content = s.content ? esc(s.content) : '<span class="empty-content">（未填写）</span>';
+          html += '<div class="day-sess">';
+          html += '<span class="ds-dur num">' + esc(DizicalDur.short(sessSec)) + '</span>';
+          if (tempo) html += '<span class="ds-tempo num">' + esc(tempo) + '</span>';
+          if (s.reps != null) html += '<span class="ds-reps num">' + esc(s.reps) + '遍</span>';
+          html += '<span class="ds-note">' + content +
+                  (s.is_extra ? ' <span class="tag-extra">额外</span>' : '') + '</span>';
+          html += '</div>';
+        });
+        html += '</div>';
+      });
+      html += '</section>';
+    });
+    html += '</div>';
     return html;
   }
 
@@ -1610,6 +2014,8 @@
       } else {
         html += renderBodyTable(viewData);
       }
+    } else if (viewMode === VIEW_DAY) {
+      html += nShow ? renderBodyDay(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     } else {
       html += nShow ? renderBodyGroup(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     }
@@ -1617,6 +2023,7 @@
 
     paper.innerHTML = html;
     syncViewToggle();
+    bindAssignFold();
     if (viewMode === 'table' && nShow) {
       requestAnimationFrame(function () {
         fillMatrixToPaper();
@@ -1626,6 +2033,18 @@
     } else {
       updatePreviewStatus();
     }
+  }
+
+  /** 本周老师要求折叠栏的展开/收起 */
+  function bindAssignFold() {
+    var btn = document.getElementById('assignFoldBtn');
+    var body = document.getElementById('assignFoldBody');
+    if (!btn || !body) return;
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      body.hidden = open;
+    });
   }
 
   /** 屏上: 矩阵可撑高, 不强制 fit. 打印前由 fillMatrixForPrint 处理. */
@@ -1683,7 +2102,7 @@
   }
 
   function setViewMode(mode) {
-    if (mode !== 'group' && mode !== 'table') return;
+    if (mode !== VIEW_SUBJECT && mode !== VIEW_DAY && mode !== VIEW_TABLE) return;
     viewMode = mode;
     try { localStorage.setItem('stage-print-view', mode); } catch (e) {}
     var order = stageSelect.value || (lastPayload && lastPayload.stage_order);
@@ -1811,11 +2230,14 @@
     if (v) loadDetail({ stage_order: v });
   });
 
-  document.getElementById('viewGroup').addEventListener('click', function () {
-    setViewMode('group');
+  document.getElementById('viewSubject').addEventListener('click', function () {
+    setViewMode(VIEW_SUBJECT);
+  });
+  document.getElementById('viewDay').addEventListener('click', function () {
+    setViewMode(VIEW_DAY);
   });
   document.getElementById('viewTable').addEventListener('click', function () {
-    setViewMode('table');
+    setViewMode(VIEW_TABLE);
   });
 
   // 练习日筛选：即选即生效（不需要“确认展示”）
@@ -1906,7 +2328,7 @@
     var menu = document.getElementById('exportMenu');
     var chk = document.getElementById('exportIncludeAssign');
     var includeAssign = !!(chk && chk.checked);
-    var currentView = (viewMode === 'table') ? 'table' : 'subject';
+    var currentView = (viewMode === 'table') ? 'table' : (viewMode === 'day' ? 'day' : 'subject');
     // 主按钮默认：按科目 A4；若当前在表格视图则导出表格
     var primary = document.getElementById('btnExportPdf');
     if (primary) primary.setAttribute('data-view', currentView);
@@ -1940,7 +2362,7 @@
   if (btnExportPdf) {
     btnExportPdf.addEventListener('click', function () {
       if (!lastPayload) { statusMsg.textContent = '请先加载阶段'; statusMsg.style.color = '#b23a48'; return; }
-      var v = btnExportPdf.getAttribute('data-view') || ((viewMode === 'table') ? 'table' : 'subject');
+      var v = btnExportPdf.getAttribute('data-view') || ((viewMode === 'table') ? 'table' : (viewMode === 'day' ? 'day' : 'subject'));
       var chk = document.getElementById('exportIncludeAssign');
       var url = buildExportUrl({ view: v, includeAssign: !!(chk && chk.checked), download: false });
       if (!url) { statusMsg.textContent = '缺少 stage_order'; statusMsg.style.color = '#b23a48'; return; }

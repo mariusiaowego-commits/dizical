@@ -44,7 +44,10 @@ def _semaphore_for(loop: Any) -> asyncio.Semaphore:
     return sem
 _COMPILE_TIMEOUT_SEC = 15.0
 
-ExportView = Literal["subject", "table", "group"]
+ExportView = Literal["subject", "table", "group", "day"]
+
+# 前端「按天」视图 id = day, Typst 模板文件名 = stage_group.typ
+_VIEW_TEMPLATE = {"subject": "subject", "table": "table", "group": "group", "day": "group"}
 
 # ── cmap_ranges 加载（运行期零 fontTools 依赖，纯 JSON 二分查找） ──
 _CMAP_RANGES: Optional[List[Tuple[int, int]]] = None
@@ -383,7 +386,7 @@ def compile_stage_pdf_sync(
         不传则用当前时间 —— PDF 里的 /CreationDate 会随秒变化, 导致同一份数据
         两次编译的字节不同 (并发负控测试会跨秒 Flaky)。单测传固定值即可复现。
     """
-    tpl = TYPST_DIR / f"stage_{view}.typ"
+    tpl = TYPST_DIR / f"stage_{_VIEW_TEMPLATE.get(view, view)}.typ"
     if not tpl.exists():
         raise FileNotFoundError(f"Typst 模板不存在: {tpl}")
     kwargs: Dict[str, Any] = {}

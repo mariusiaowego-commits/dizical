@@ -1658,7 +1658,7 @@ async def api_practices_stage_export(
     stage_order: Optional[float] = None,
     date: Optional[str] = None,
     days: Optional[str] = None,
-    view: Literal["subject", "table", "group"] = "subject",
+    view: Literal["subject", "table", "group", "day"] = "subject",
     include_assign: bool = False,
     download: bool = False,
 ):
@@ -1689,7 +1689,7 @@ async def api_practices_stage_export(
     def _yy(s: str) -> str:
         s = (s or "").replace("-", "")
         return s[2:8] if len(s) >= 8 else "000000"
-    view_label = {"subject": "Subject", "table": "Table", "group": "Grouped"}.get(view, "Subject")
+    view_label = {"subject": "Subject", "table": "Table", "group": "Grouped", "day": "Grouped"}.get(view, "Subject")
     fname = f"Dizical-Practice-Detail-{_yy(start)}-{_yy(end)}-{view_label}"
     # days 过滤时追加 -Ndays
     if days:
