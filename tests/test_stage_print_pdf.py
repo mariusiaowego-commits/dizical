@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-HTML_PATH = Path("/Users/mt16/dev/dizical/src/kid_app/templates/stage-print.html")
+HTML_PATH = Path(__file__).resolve().parent.parent / "src/kid_app/templates/stage-print.html"
 
 
 def _read_html() -> str:
@@ -72,12 +72,15 @@ def test_T5_prepare_print_zoom_floor_0_95():
     assert "isLs ? 0.65 : 0.70" not in html
 
 
-def test_T6_sync_paper_mode_hint_text():
-    """syncPaperMode 文案不再"打印一页约 X%"误导, 改 "屏上可横滑 · 打印按内容自动分页"."""
+def test_T6_sync_paper_mode_no_toolbar_hint_text():
+    """Phase 1: 顶栏精简后不再通过 .toolbar .hint 写入模式文案；状态仍由 statusMsg 提示."""
     html = _read_html()
-    assert "表格 · A3 横向 · 屏上可横滑 · 打印按内容自动分页" in html
-    # 不能再含旧的 "打印一页" 误导
+    # 旧 toolbar hint 文案不应再出现
     assert "表格 · A4 横向 · 科目×日期矩阵 · 打印一页" not in html
+    # 顶栏 hint 节点已移除，不再写 hint.textContent
+    assert "var hint = document.querySelector('.toolbar .hint');" not in html
+    # 打印状态文案仍保留（由 updatePreviewStatus / print 按钮写入 statusMsg）
+    assert "屏上可横滑 · 打印按内容自动分页" in html
 
 
 def test_T7_regression_sprint_26080103_preserved():
@@ -152,12 +155,25 @@ def test_T13_pf_no_generated_time():
     assert "分组 · A4 竖向" not in html
 
 
-def test_T14_ph_sub_no_redundant_period():
-    """sprint-26080802: ph-sub 不含 '周期 X ~ Y · 上课日 · 截止' 冗余."""
+def test_T14_ph_sub_period_optional():
+    """sprint-26123003: 周期信息统一由 .ovw-period 呈现, .ph-sub 只留备注 (不再重复两处)。
+
+    Stage 2 审计 P2-1: 原来 .ph-sub 拼 '周期 X ~ Y'、下面又出 .ovw-period 的
+    '本周 X ~ Y' → 同一信息显示两遍。现在周期只在 .ovw-period, 且负序早期大课
+    (stage_order < 0) 不显示库里重叠的 2026-03-14 截止日。
+    """
     html = _read_html()
-    assert "html += '<div class=\"ph-sub\">周期 ' + esc(data.stage_start || '')" not in html
-    assert "html += ' · 上课日 '" not in html
-    assert "html += ' · 截止 '" not in html
+    # .ph-sub 只承载备注
+    assert "periodParts.push('备注：' + data.notes);" in html
+    # 周期走 .ovw-period
+    assert "ovw-period" in html
+    assert "本周 <b>" in html
+    # 负序大课走 '早期大课' 分支, 不显示重叠截止日
+    assert "早期大课" in html
+    assert "isLegacyStage" in html
+    # 旧的重复拼接必须已移除
+    assert "periodParts.push('周期 '" not in html
+    assert "periodParts.push('截止 '" not in html
 
 
 def test_T15_dash_chars_unaffected_css():
@@ -187,3 +203,30 @@ def test_T16_title_english_for_ios_safari_pdf_filename():
     assert "Dizical-Practice-Detail-Stage-" not in html
     # PDF 内容标题保留中文
     assert "竹笛练习明细 · Stage " in html
+
+def test_T17_print_color_adjust_exact_present():
+    """sprint-26123003: iPhone 打印必须显式声明 print-color-adjust: exact。
+
+    iOS 的 UIPrintInteractionController 默认按省墨模式剥离全部 CSS background,
+    且 iOS 打印面板没有桌面端那样的「打印背景图形」勾选框 →
+    不声明 exact 则表头 #3d2e1e 变白 (白字几乎消失)、暖白底纹与斑马纹全丢。
+    """
+    html = _read_html()
+    assert "-webkit-print-color-adjust: exact" in html
+    assert "print-color-adjust: exact" in html
+
+
+def test_T18_beforeprint_no_minheight_but_keep_width_420mm():
+    """sprint-26123003: 删 minHeight 消 iPhone 空白第 2 页, 但必须保留 width='420mm'。
+
+    width=420mm 是 sprint-26080801 (commit c3d1930) 为「iPad Safari 忽略 @page A3 landscape
+    导致 6 天矩阵只印出 4 天」加的兜底; minHeight='297mm' 超出 iPhone 美信纸高 279.4mm
+    才导致纯白第 2 页。两者不可混为一谈。
+    """
+    html = _read_html()
+    fn = html.split("function applyPrintPaperFix", 1)[1].split("function clearPrintPaperFix", 1)[0]
+    # minHeight 已被移除
+    assert "paper.style.minHeight" not in fn
+    # width 兜底仍在
+    assert "paper.style.width = wMm + 'mm'" in fn
+    assert "420mm" in html

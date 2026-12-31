@@ -1,0 +1,2313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>竹笛练习明细 · Stage 选择器与报告交互原型</title>
+  <style>
+    :root {
+      /* Warm archival paper & ink tokens aligned with Dizical stage-print */
+      --canvas: #EFEBE2;
+      --paper: #FFFEF9;
+      --surface: #FAF6EE;
+      --surface-hover: #F3EDE0;
+      --surface-active: #FDF1EB;
+      --ink: #2C2416;
+      --ink-deep: #3D2E1E;
+      --muted: #665848;      /* WCAG AA >= 5.7:1 on #FFFEF9 */
+      --subtle: #8C7D6B;
+      --line: #E5D9C5;
+      --line-strong: #D2C0A3;
+      --accent: #C45C26;     /* Terracotta vermilion */
+      --accent-dark: #A14619;
+      --gold: #8B6914;       /* Metronome / musical brass */
+      --sage: #3D6B59;       /* Secondary data bar */
+      --slate: #4B6073;      /* Tertiary data bar */
+      --ochre: #C98B2E;      /* Fourth data bar */
+      --plum: #7C5366;       /* Fifth data bar */
+
+      /* 2-family typography discipline */
+      --font-sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+
+      /* 3-step body scale (+ 1 compact matrix step) */
+      --text-h: 17px;
+      --text-body: 14px;
+      --text-sm: 13px;
+      --text-table: 12px;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 18px;
+      --shadow-pop: 0 18px 48px rgba(44, 36, 22, 0.16), 0 2px 8px rgba(44, 36, 22, 0.08);
+      --shadow-sheet: 0 -10px 40px rgba(44, 36, 22, 0.2);
+      --shadow-paper: 0 4px 24px rgba(44, 36, 22, 0.08);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: var(--text-body);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .num { font-variant-numeric: tabular-nums; }
+
+    button, input {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ── Sticky Top Header (Single Compact Line) ── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 254, 249, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+      padding-top: env(safe-area-inset-top);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nav-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      background: transparent;
+      border: 1px solid transparent;
+      transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+      flex-shrink: 0;
+    }
+    .nav-back:hover {
+      background: var(--surface);
+      border-color: var(--line);
+    }
+    .nav-back svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* ── Stage Stepper + Picker Trigger ── */
+    .stage-control-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 auto;
+      justify-content: center;
+      min-width: 0;
+      max-width: 440px;
+    }
+
+    .stepper-group {
+      display: inline-flex;
+      align-items: stretch;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      box-shadow: 0 1px 2px rgba(44, 36, 22, 0.05);
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    .step-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 36px;
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--ink);
+      flex-shrink: 0;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+    .step-btn:hover:not(:disabled) { background: var(--surface); }
+    .step-btn:active:not(:disabled) { background: var(--surface-hover); }
+    .step-btn:disabled { color: #C5B8A5; cursor: not-allowed; }
+    .step-btn svg { width: 16px; height: 16px; }
+
+    .stage-trigger {
+      appearance: none;
+      border: none;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+      background: transparent;
+      height: 38px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      min-width: 0;
+      transition: background-color 160ms var(--ease);
+    }
+    .stage-trigger:hover { background: var(--surface); }
+    .stage-trigger[aria-expanded="true"] { background: var(--surface-active); }
+
+    .trigger-stage {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .trigger-sep {
+      color: var(--line-strong);
+      flex-shrink: 0;
+    }
+    .trigger-dates {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .trigger-chevron {
+      width: 15px;
+      height: 15px;
+      color: var(--muted);
+      flex-shrink: 0;
+      transition: transform 180ms var(--ease);
+    }
+    .stage-trigger[aria-expanded="true"] .trigger-chevron {
+      transform: rotate(180deg);
+      color: var(--accent);
+    }
+
+    /* ── Topbar Right Action ── */
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: #FFFEF9;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease), transform 140ms var(--ease);
+      white-space: nowrap;
+    }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary svg { width: 15px; height: 15px; }
+
+    /* ── Secondary Subbar (Non-sticky, View Toggle + Day Filter Toggle) ── */
+    .subbar {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 10px 16px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+    .segmented button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 6px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+      white-space: nowrap;
+    }
+    .segmented button:hover:not(.active) { color: var(--ink); }
+    .segmented button.active {
+      background: var(--ink-deep);
+      color: var(--paper);
+      font-weight: 600;
+    }
+
+    .subbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-toggle {
+      appearance: none;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+      white-space: nowrap;
+    }
+    .filter-toggle:hover { background: var(--surface); }
+    .filter-toggle[aria-expanded="true"] {
+      border-color: var(--accent);
+      background: var(--surface-active);
+      color: var(--accent-dark);
+    }
+    .filter-toggle svg { width: 14px; height: 14px; }
+
+    /* Collapsible Day Filter Drawer (Instant-apply, hidden by default) */
+    .day-drawer {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 16px;
+      display: none;
+    }
+    .day-drawer.open { display: block; }
+    .day-drawer-inner {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .day-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-size: var(--text-sm);
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+    .day-chip input {
+      margin: 0;
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+    }
+    .day-chip.checked {
+      background: var(--surface-active);
+      border-color: var(--accent);
+    }
+    .day-chip-dur { color: var(--muted); }
+    .day-reset {
+      margin-left: auto;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      padding: 6px 8px;
+      cursor: pointer;
+    }
+    .day-reset:hover { text-decoration: underline; }
+
+    /* ── Responsive Stage Picker (Desktop Popover / Mobile Bottom Sheet) ── */
+    .picker-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 22, 14, 0.36);
+      z-index: 90;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms var(--ease);
+    }
+    .picker-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .stage-picker {
+      position: fixed;
+      z-index: 100;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-pop);
+      width: 420px;
+      max-height: min(74vh, 640px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.99);
+      pointer-events: none;
+      transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+    }
+    .stage-picker.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .sheet-handle {
+      display: none;
+      justify-content: center;
+      padding: 10px 0 4px;
+      flex-shrink: 0;
+    }
+    .sheet-handle span {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--line-strong);
+    }
+
+    .picker-head {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--line);
+      background: var(--paper);
+      flex-shrink: 0;
+    }
+
+    .picker-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .picker-title {
+      margin: 0;
+      font-size: var(--text-h);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .picker-close {
+      appearance: none;
+      border: none;
+      background: var(--surface);
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--muted);
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .picker-close:hover { background: var(--surface-hover); color: var(--ink); }
+
+    /* Quick Jump Strip */
+    .quick-jumps {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .quick-jump-btn {
+      flex: 1;
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+    .quick-jump-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface-active);
+    }
+    .quick-jump-label {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .quick-jump-meta {
+      font-size: var(--text-sm);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Search Input */
+    .picker-search-wrap {
+      position: relative;
+      margin-bottom: 10px;
+    }
+    .picker-search-icon {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--subtle);
+      pointer-events: none;
+    }
+    .picker-search {
+      width: 100%;
+      height: 36px;
+      padding: 0 32px 0 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      font-size: var(--text-sm);
+      color: var(--ink);
+      transition: border-color 150ms var(--ease);
+    }
+    .picker-search::placeholder { color: var(--subtle); }
+    .picker-search:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .picker-search-clear {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      color: var(--muted);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .picker-search-clear.visible { display: inline-flex; }
+
+    /* Month Jump Strip */
+    .month-tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 0 14px 2px 0;
+      -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+      mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+    }
+    .month-tabs::-webkit-scrollbar { display: none; }
+    .month-tab {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .month-tab:hover:not(.active) { background: var(--surface); color: var(--ink); }
+    .month-tab.active {
+      background: var(--ink-deep);
+      border-color: var(--ink-deep);
+      color: var(--paper);
+      font-weight: 600;
+    }
+
+    /* Scrollable Picker List */
+    .picker-body {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      flex: 1 1 auto;
+      padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+
+    .month-group-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .stage-row {
+      width: 100%;
+      appearance: none;
+      border: none;
+      border-bottom: 1px solid #F0E8DA;
+      border-left: 3px solid transparent;
+      background: var(--paper);
+      padding: 11px 14px 11px 12px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .stage-row:hover { background: var(--surface); }
+    .stage-row.focused { background: var(--surface-hover); }
+    .stage-row.selected {
+      background: var(--surface-active);
+      border-left-color: var(--accent);
+    }
+    .stage-row.is-empty {
+      opacity: 0.72;
+    }
+
+    .sr-main-top {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+    .sr-title {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .sr-current {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .sr-date {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .sr-items {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .sr-metric {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .sr-metric-text {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .sr-metric-empty {
+      font-size: var(--text-sm);
+      color: var(--subtle);
+      white-space: nowrap;
+    }
+    .sr-bar-track {
+      width: 68px;
+      height: 5px;
+      border-radius: 999px;
+      background: #ECE3D4;
+      overflow: hidden;
+    }
+    .sr-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 220ms var(--ease);
+    }
+    .stage-row.selected .sr-bar-fill { background: var(--accent-dark); }
+
+    /* Collapsible Legacy Archive Drawer inside Picker */
+    .legacy-drawer {
+      border-top: 1px solid var(--line-strong);
+      background: var(--surface);
+    }
+    .legacy-toggle {
+      width: 100%;
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--muted);
+      transition: background-color 150ms var(--ease), color 150ms var(--ease);
+    }
+    .legacy-toggle:hover { background: var(--surface-hover); color: var(--ink); }
+    .legacy-toggle svg {
+      width: 16px;
+      height: 16px;
+      transition: transform 180ms var(--ease);
+    }
+    .legacy-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+    .legacy-list { display: none; }
+    .legacy-list.open { display: block; }
+    .legacy-note {
+      padding: 6px 14px 8px;
+      font-size: var(--text-sm);
+      color: var(--subtle);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .picker-empty {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: var(--text-body);
+    }
+
+    /* ── Document Sheet Container ── */
+    .page-stage {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 8px 16px 48px;
+    }
+
+    .sheet {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-paper);
+      padding: 24px 28px 20px;
+    }
+
+    /* Sheet Header */
+    .sheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--ink-deep);
+    }
+    .sheet-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+    .sheet-dates {
+      margin: 4px 0 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .kpi-row {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      flex-shrink: 0;
+    }
+    .kpi-item { text-align: right; }
+    .kpi-val {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .kpi-val.primary { color: var(--accent); }
+    .kpi-label {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Subject Distribution Bar */
+    .dist-section {
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .dist-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--surface);
+      gap: 2px;
+      margin-bottom: 10px;
+    }
+    .dist-seg { height: 100%; border-radius: 2px; }
+    .dist-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+    .dist-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--text-sm);
+      color: var(--ink);
+    }
+    .dist-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .dist-legend-meta { color: var(--muted); }
+
+    /* Optional Collapsible Teacher Requirements */
+    .req-panel {
+      border-bottom: 1px solid var(--line);
+    }
+    .req-toggle {
+      width: 100%;
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--gold);
+    }
+    .req-toggle svg {
+      width: 16px;
+      height: 16px;
+      transition: transform 180ms var(--ease);
+    }
+    .req-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+    .req-body {
+      display: none;
+      padding-bottom: 14px;
+    }
+    .req-body.open { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px; }
+    .req-item {
+      border-left: 2px solid var(--line-strong);
+      padding-left: 10px;
+    }
+    .req-item-head {
+      font-size: var(--text-body);
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .req-item-metro {
+      color: var(--gold);
+      margin-left: 6px;
+      font-size: var(--text-sm);
+      font-weight: 600;
+    }
+    .req-item-text {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── View 1: By Subject (Teacher-First, Zero Horizontal Scroll) ── */
+    .subject-list {
+      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .subject-section {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 16px;
+    }
+    .subject-section:last-child { border-bottom: none; padding-bottom: 4px; }
+
+    .subject-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      padding-left: 10px;
+      border-left: 3px solid var(--accent);
+    }
+    .subject-name {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: var(--text-h);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .subject-summary {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+    .subject-tempo-span {
+      color: var(--gold);
+      font-weight: 700;
+    }
+    .subject-total {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .session-rows {
+      display: flex;
+      flex-direction: column;
+    }
+    .session-row {
+      display: grid;
+      grid-template-columns: 74px 76px 52px 62px 1fr;
+      align-items: baseline;
+      gap: 4px 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+    }
+    .session-row:nth-child(even) { background: var(--surface); }
+    .s-date { font-size: var(--text-sm); color: var(--muted); font-weight: 500; }
+    .s-tempo { font-size: var(--text-sm); color: var(--gold); font-weight: 600; }
+    .s-reps { font-size: var(--text-sm); color: var(--ink); font-weight: 600; }
+    .s-dur { font-size: var(--text-sm); color: var(--accent); font-weight: 700; text-align: right; }
+    .s-note { font-size: var(--text-body); color: var(--ink); }
+
+    /* ── View 2: By Day (Group View) ── */
+    .day-list {
+      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .day-banner {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      background: var(--ink-deep);
+      color: var(--paper);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 10px;
+    }
+    .day-banner-title { font-size: var(--text-body); font-weight: 700; }
+    .day-banner-meta { font-size: var(--text-sm); opacity: 0.9; }
+
+    .day-subject {
+      padding: 8px 0 10px;
+      border-bottom: 1px dashed var(--line);
+    }
+    .day-subject:last-child { border-bottom: none; }
+    .day-subject-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+    .day-subject-name {
+      font-weight: 700;
+      font-size: var(--text-body);
+      color: var(--ink);
+    }
+    .day-subject-dur {
+      font-size: var(--text-sm);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .day-sess-line {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 4px 0;
+      font-size: var(--text-body);
+    }
+    .day-sess-meta {
+      display: inline-flex;
+      gap: 10px;
+      flex-shrink: 0;
+      font-size: var(--text-sm);
+    }
+
+    /* ── View 3: Matrix Table (Desktop/iPad Full Week Grid) ── */
+    .matrix-scroll-note {
+      display: none;
+      font-size: var(--text-sm);
+      color: var(--muted);
+      padding: 10px 0 6px;
+    }
+    .matrix-wrap {
+      margin-top: 14px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+    }
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--text-table);
+      min-width: 720px;
+    }
+    table.matrix th {
+      background: var(--ink-deep);
+      color: var(--paper);
+      font-weight: 600;
+      padding: 7px 6px;
+      border: 1px solid #2A2015;
+      text-align: center;
+      white-space: nowrap;
+    }
+    table.matrix th.th-sub {
+      background: #5A4835;
+      font-weight: 500;
+      padding: 5px 6px;
+    }
+    table.matrix th.th-item,
+    table.matrix td.m-item {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+    }
+    table.matrix th.th-item { background: #2A2015; z-index: 3; }
+    table.matrix td {
+      border: 1px solid var(--line);
+      padding: 7px 6px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    table.matrix tbody tr:nth-child(even) td:not(.m-item) { background: var(--surface); }
+    table.matrix td.m-item {
+      background: #F4EFE4;
+      font-weight: 700;
+      font-family: var(--font-serif);
+      font-size: var(--text-sm);
+      min-width: 96px;
+      box-shadow: 1px 0 0 #C9A030;
+    }
+    table.matrix td.m-total { color: var(--accent); font-weight: 700; background: #FFF8F0; }
+    table.matrix td.m-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    table.matrix td.m-detail { text-align: left; min-width: 120px; }
+    table.matrix td.m-empty { background: #F8F5EE; color: #C2B6A4; }
+    table.matrix tfoot td {
+      background: #F2ECE0;
+      font-weight: 700;
+      text-align: center;
+    }
+    table.matrix tfoot td.m-summary { text-align: left; font-weight: 600; padding: 8px 10px; }
+
+    .sheet-foot {
+      margin-top: 18px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      font-size: var(--text-sm);
+      color: var(--subtle);
+    }
+
+    /* ── Export Preview Modal (Unified Typst PDF + PNG Demo) ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 22, 14, 0.48);
+      z-index: 120;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-pop);
+      width: 100%;
+      max-width: 440px;
+      padding: 20px;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .modal-title {
+      margin: 0;
+      font-size: var(--text-h);
+      font-weight: 700;
+    }
+    .export-mode-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .export-choice {
+      flex: 1;
+      appearance: none;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+    }
+    .export-choice.active {
+      border-color: var(--accent);
+      background: var(--surface-active);
+    }
+    .export-choice-title { font-size: var(--text-body); font-weight: 700; color: var(--ink); }
+    .export-choice-desc { font-size: var(--text-sm); color: var(--muted); margin-top: 2px; }
+
+    .export-preview-box {
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .preview-mini-sheet {
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      padding: 10px 12px;
+      box-shadow: 0 2px 10px rgba(44, 36, 22, 0.08);
+    }
+    .preview-mini-bar {
+      height: 14px;
+      background: var(--ink-deep);
+      border-radius: 2px;
+      margin-bottom: 8px;
+    }
+    .preview-mini-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .preview-mini-line {
+      height: 7px;
+      border-radius: 2px;
+      background: var(--surface-hover);
+    }
+    .preview-mini-line:nth-child(2) { width: 82%; background: #F5E6DC; }
+    .preview-mini-line:nth-child(3) { width: 92%; }
+    .preview-meta {
+      margin-top: 10px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .modal-actions .btn-primary {
+      flex: 1;
+      justify-content: center;
+      height: 42px;
+    }
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+      height: 42px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: var(--surface); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(16px);
+      background: var(--ink-deep);
+      color: var(--paper);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── Mobile Layout (< 768px): Bottom Sheet Picker + Crisp Vertical Reading ── */
+    @media (max-width: 767px) {
+      .topbar-inner { padding: 8px 8px; gap: 5px; }
+      .nav-back-text { display: none; }
+      .nav-back { padding: 0; width: 32px; justify-content: center; }
+      .step-btn { width: 30px; }
+      .stage-trigger { padding: 0 7px; gap: 5px; }
+      .trigger-sep { display: none; }
+      .trigger-stage { font-size: 13px; }
+      .trigger-dates { font-size: 13px; }
+      .btn-primary { padding: 0 10px; gap: 4px; }
+
+      .subbar { padding: 8px 12px 4px; }
+      .day-drawer { padding: 0 12px; }
+      .page-stage { padding: 6px 0 36px; }
+
+      .sheet {
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        box-shadow: none;
+        padding: 16px 14px 18px;
+      }
+
+      .sheet-head {
+        flex-direction: column;
+        gap: 12px;
+        padding-bottom: 14px;
+      }
+      .sheet-title { font-size: 20px; }
+      .kpi-row {
+        width: 100%;
+        justify-content: space-between;
+        background: var(--surface);
+        border-radius: var(--radius-sm);
+        padding: 10px 14px;
+      }
+      .kpi-item { text-align: left; }
+      .kpi-val { font-size: 18px; }
+
+      /* Mobile Session Row: Clean 2-line readable card */
+      .session-row {
+        grid-template-columns: auto auto auto 1fr;
+        gap: 4px 10px;
+        padding: 10px 8px;
+      }
+      .s-dur { grid-column: 4; }
+      .s-note {
+        grid-column: 1 / -1;
+        margin-top: 2px;
+        line-height: 1.5;
+      }
+
+      .day-sess-line {
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 0;
+      }
+
+      .matrix-scroll-note { display: block; }
+
+      /* Bottom Sheet Transformation */
+      .stage-picker {
+        left: 0 !important;
+        right: 0 !important;
+        top: auto !important;
+        bottom: 0;
+        width: 100%;
+        max-width: 100%;
+        max-height: 82dvh;
+        border-radius: 20px 20px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        box-shadow: var(--shadow-sheet);
+        transform: translateY(100%);
+      }
+      .stage-picker.open { transform: translateY(0); }
+      .sheet-handle { display: flex; }
+      .stage-row { padding: 13px 16px 13px 13px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Compact Single-Row Sticky Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="nav-back" href="#report" aria-label="返回报告">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <span class="nav-back-text">报告</span>
+      </a>
+
+      <!-- New Stage Stepper + Picker Trigger -->
+      <div class="stage-control-wrap" id="stageControlWrap">
+        <div class="stepper-group">
+          <button type="button" class="step-btn" id="btnPrevStage" aria-label="上一个阶段" title="上一阶段 (较早)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <button type="button" class="stage-trigger" id="stageTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="stagePicker">
+            <span class="trigger-stage num" id="triggerStage">Stage 38</span>
+            <span class="trigger-sep" aria-hidden="true">·</span>
+            <span class="trigger-dates num" id="triggerDates">12/27–01/02</span>
+            <svg class="trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="step-btn" id="btnNextStage" aria-label="下一个阶段" title="下一阶段 (较新)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-primary" id="btnExport">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>导出</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Lightweight Subbar: View Switcher + Collapsible Day Filter -->
+  <div class="subbar">
+    <div class="segmented" role="tablist" aria-label="展示视图">
+      <button type="button" role="tab" class="active" data-view="subject" aria-selected="true">按科目</button>
+      <button type="button" role="tab" data-view="group" aria-selected="false">按天</button>
+      <button type="button" role="tab" data-view="table" aria-selected="false">表格</button>
+    </div>
+    <div class="subbar-right">
+      <button type="button" class="filter-toggle" id="dayFilterToggle" aria-expanded="false" aria-controls="dayDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span class="num" id="dayFilterLabel">练习日 4/4</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Collapsible Instant-Apply Day Filter -->
+  <div class="day-drawer" id="dayDrawer">
+    <div class="day-drawer-inner" id="dayDrawerInner"></div>
+  </div>
+
+  <!-- Main Archival Report Sheet -->
+  <main class="page-stage">
+    <article class="sheet" id="reportSheet"></article>
+  </main>
+
+  <!-- Backdrop + Responsive Stage Picker (Popover on Desktop / Bottom Sheet on Mobile) -->
+  <div class="picker-backdrop" id="pickerBackdrop" aria-hidden="true"></div>
+  <section class="stage-picker" id="stagePicker" role="dialog" aria-modal="true" aria-label="选择练习阶段">
+    <div class="sheet-handle" aria-hidden="true"><span></span></div>
+    <div class="picker-head">
+      <div class="picker-head-row">
+        <h2 class="picker-title">选择阶段</h2>
+        <button type="button" class="picker-close" id="pickerClose" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="quick-jumps" id="quickJumps"></div>
+
+      <div class="picker-search-wrap">
+        <svg class="picker-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" class="picker-search" id="pickerSearch" placeholder="搜索阶段号、月份或曲目，如 35 / 小看戏" autocomplete="off">
+        <button type="button" class="picker-search-clear" id="pickerSearchClear" aria-label="清除搜索">×</button>
+      </div>
+
+      <div class="month-tabs" id="monthTabs" role="tablist" aria-label="按月份筛选"></div>
+    </div>
+
+    <div class="picker-body" id="pickerBody"></div>
+  </section>
+
+  <!-- Unified Server Export Preview Modal (PDF + PNG) -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-label="导出给老师">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title">导出给老师</h2>
+        <button type="button" class="picker-close" id="exportClose" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="export-mode-row" role="radiogroup" aria-label="导出格式">
+        <button type="button" class="export-choice active" data-format="pdf">
+          <div class="export-choice-title">矢量 PDF</div>
+          <div class="export-choice-desc">暖纸底纹完整 · 缩放高清</div>
+        </button>
+        <button type="button" class="export-choice" data-format="png">
+          <div class="export-choice-title">高清图片 PNG</div>
+          <div class="export-choice-desc">一键存相册 / 微信直发</div>
+        </button>
+      </div>
+
+      <div class="export-preview-box">
+        <div class="preview-mini-sheet">
+          <div class="preview-mini-bar"></div>
+          <div class="preview-mini-lines">
+            <div class="preview-mini-line"></div>
+            <div class="preview-mini-line"></div>
+            <div class="preview-mini-line"></div>
+          </div>
+        </div>
+        <div class="preview-meta num" id="exportPreviewMeta"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="exportDownload">下载文件</button>
+        <button type="button" class="btn-primary" id="exportShare">分享给老师</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  /* ── 1. Realistic 50-Stage Dataset (38 Positive + 12 Legacy Early Group Classes) ── */
+  var SUBJECT_POOL = [
+    ['吸气长音', '单吐基本练习（四级）', '小看戏', '单吐tuku', '双吐'],
+    ['吸气长音', '小看戏', '春耕曲', '单吐tuku', '双吐'],
+    ['吸气长音', '姑苏行', '春耕曲', '颤音练习', '吐音基本功'],
+    ['吸气长音', '扬鞭催马运粮忙', '姑苏行', '历音与剁音', '双吐'],
+    ['吸气长音', '小放牛', '单吐基本练习', '连音换气']
+  ];
+
+  function addDays(iso, delta) {
+    var d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + delta);
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function shortDate(iso) {
+    var p = iso.split('-');
+    return p[1] + '/' + p[2];
+  }
+
+  function cnDate(iso) {
+    var p = iso.split('-');
+    return parseInt(p[1], 10) + '月' + parseInt(p[2], 10) + '日';
+  }
+
+  function fmtDur(sec) {
+    if (!sec) return '0分';
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
+    if (m > 0 && s > 0) return m + '分' + s + '秒';
+    if (m > 0) return m + '分';
+    return s + '秒';
+  }
+
+  function fmtShort(sec) {
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  // Generate 38 positive stages descending from Stage 38 (2026-12-27 ~ 2027-01-02)
+  var POSITIVE_STAGES = [];
+  var baseStart = '2026-12-27';
+  for (var i = 0; i < 38; i++) {
+    var order = 38 - i;
+    var start = addDays(baseStart, -7 * i);
+    var end = addDays(start, 6);
+    var lesson = addDays(start, -1);
+    var isEmpty = (order === 31 || order === 19);
+    var items = SUBJECT_POOL[i % SUBJECT_POOL.length];
+    var pDays = isEmpty ? 0 : (order === 38 ? 4 : (3 + ((order * 7) % 4)));
+    var totalSec = isEmpty ? 0 : (order === 38 ? 6496 : (pDays * (1400 + ((order * 313) % 1300))));
+    if (order === 37) { pDays = 5; totalSec = 9480; items = SUBJECT_POOL[1]; }
+    POSITIVE_STAGES.push({
+      stage_order: order,
+      label: 'Stage ' + order,
+      stage_start: start,
+      stage_end: end,
+      lesson_date: lesson,
+      month_key: start.slice(0, 7),
+      practice_days: pDays,
+      total_seconds: totalSec,
+      session_count: isEmpty ? 0 : pDays * 5 + (order % 3),
+      top_items: isEmpty ? [] : items.slice(0, 3),
+      all_items: items,
+      is_legacy: false,
+      is_current: order === 38
+    });
+  }
+
+  // 12 Legacy early group classes, sorted NEWEST first (#12 2026-03-07 -> #1 2025-11-08)
+  var LEGACY_DATES = [
+    '2026-03-07', '2026-02-27', '2026-02-13', '2026-01-10',
+    '2025-12-27', '2025-12-20', '2025-12-13', '2025-12-06',
+    '2025-11-29', '2025-11-22', '2025-11-15', '2025-11-08'
+  ];
+  var LEGACY_STAGES = LEGACY_DATES.map(function (ld, idx) {
+    var num = 12 - idx; // #12 newest .. #1 oldest
+    return {
+      stage_order: -num,
+      label: '早期大课 #' + num,
+      stage_start: addDays(ld, 1),
+      stage_end: null,
+      lesson_date: ld,
+      month_key: ld.slice(0, 7),
+      practice_days: 2 + (idx % 3),
+      total_seconds: 2400 + (idx % 4) * 900,
+      session_count: 6 + (idx % 5),
+      top_items: ['持笛与气息', '全按作5指法', '长音稳定'],
+      all_items: ['持笛与气息', '全按作5指法', '长音稳定'],
+      is_legacy: true,
+      is_current: false
+    };
+  });
+
+  var ALL_STAGES = POSITIVE_STAGES.concat(LEGACY_STAGES);
+  var MAX_SECONDS = Math.max.apply(null, POSITIVE_STAGES.map(function (s) { return s.total_seconds; }));
+
+  // Build detailed realistic sessions for any selected stage
+  function buildStageDetail(stage) {
+    if (stage.practice_days === 0) {
+      return {
+        stage: stage,
+        assignments: [
+          { item: '吸气长音', metro: '♩=56', req: '气息平稳不晃，每口长音保持 8 拍。' },
+          { item: '小看戏', metro: '♩=65', req: '慢速背谱第三段，注意附点时值。' }
+        ],
+        days: []
+      };
+    }
+
+    // Special authentic detail for Stage 38 (grounded in user's real PDF!)
+    if (stage.stage_order === 38) {
+      return {
+        stage: stage,
+        assignments: [
+          { item: '吸气长音', metro: '♩=56', req: '正常长音练习，口风集中，低音饱满。' },
+          { item: '单吐基本练习（四级）', metro: '♪=92', req: '方案一（5｜3｜1｜1），吐音颗粒清晰。' },
+          { item: '小看戏', metro: '♩=65–80', req: '前两天背第三段，后两天提速背慢板。' },
+          { item: '单吐tuku & 双吐', metro: '♩=86–94', req: 'ku 音吐实，高音 2̇ / 3̇ 稳住音准。' }
+        ],
+        days: [
+          {
+            date: '2026-12-27',
+            sessions: [
+              { item: '吸气长音', tempo: '♩=56', bpm: 56, reps: null, sec: 600, content: '正常长音练习，前 5 分钟低音区' },
+              { item: '小看戏', tempo: '♩=60', bpm: 60, reps: 4, sec: 520, content: '慢速识谱第三段第 10–14 小节' },
+              { item: '单吐tuku', tempo: '♩=84', bpm: 84, reps: null, sec: 180, content: 'tu / ku 交替慢练' }
+            ]
+          },
+          {
+            date: '2026-12-28',
+            sessions: [
+              { item: '吸气长音', tempo: '♩=56', bpm: 56, reps: null, sec: 600, content: '正常长音练习' },
+              { item: '吸气长音', tempo: '♩=56', bpm: 56, reps: null, sec: 49, content: '正常长音练习' },
+              { item: '单吐基本练习（四级）', tempo: '♪=92', bpm: 92, reps: null, sec: 367, content: '方案一（5｜3｜1｜1）' },
+              { item: '小看戏', tempo: '♩=65', bpm: 65, reps: null, sec: 178, content: '背第三段' },
+              { item: '小看戏', tempo: '♩=80', bpm: 80, reps: null, sec: 162, content: '背慢板' },
+              { item: '单吐tuku', tempo: '♩=86', bpm: 86, reps: null, sec: 120, content: 'ku' },
+              { item: '双吐', tempo: '♩=94', bpm: 94, reps: null, sec: 60, content: '2̇ 练习' },
+              { item: '双吐', tempo: '♩=94', bpm: 94, reps: null, sec: 60, content: '3̇ 练习' }
+            ]
+          },
+          {
+            date: '2026-12-29',
+            sessions: [
+              { item: '吸气长音', tempo: '♩=56', bpm: 56, reps: null, sec: 610, content: '正常长音练习，尾音收稳' },
+              { item: '单吐基本练习（四级）', tempo: '♪=96', bpm: 96, reps: 3, sec: 420, content: '方案一连贯吹 3 遍，提速至 96' },
+              { item: '小看戏', tempo: '♩=76', bpm: 76, reps: 5, sec: 680, content: '第三段合慢板连贯背谱' },
+              { item: '双吐', tempo: '♩=96', bpm: 96, reps: 4, sec: 240, content: '2̇ / 3̇ 交替四十六分音符' }
+            ]
+          },
+          {
+            date: '2026-12-30',
+            sessions: [
+              { item: '吸气长音', tempo: '♩=56', bpm: 56, reps: null, sec: 580, content: '长音强弱变化练习' },
+              { item: '单吐基本练习（四级）', tempo: '♪=96', bpm: 96, reps: 2, sec: 330, content: '方案一巩固，节奏均匀' },
+              { item: '小看戏', tempo: '♩=82', bpm: 82, reps: 4, sec: 560, content: '慢板提速至 82，注意滑音韵味' },
+              { item: '单吐tuku', tempo: '♩=88', bpm: 88, reps: 3, sec: 180, content: 'tuku 提速至 88，保持颗粒感' }
+            ]
+          }
+        ]
+      };
+    }
+
+    // Generate deterministic sessions for other stages
+    var days = [];
+    var items = stage.all_items;
+    var baseDate = stage.stage_start;
+    for (var d = 0; d < stage.practice_days; d++) {
+      var dateStr = addDays(baseDate, d);
+      var sess = [];
+      for (var k = 0; k < Math.min(4, items.length); k++) {
+        var bpm = 60 + k * 8 + d * 4;
+        sess.push({
+          item: items[k],
+          tempo: '♩=' + bpm,
+          bpm: bpm,
+          reps: k === 0 ? null : (2 + ((d + k) % 4)),
+          sec: 300 + ((d * 73 + k * 140) % 420),
+          content: k === 0 ? '长音气息保持，注意音准' : (d === 0 ? '慢速分段巩固难点小节' : '连贯提速合拍练习')
+        });
+      }
+      days.push({ date: dateStr, sessions: sess });
+    }
+    return {
+      stage: stage,
+      assignments: items.slice(0, 3).map(function (it, idx) {
+        return {
+          item: it,
+          metro: '♩=' + (64 + idx * 10),
+          req: idx === 0 ? '每天保证基础长音，口风稳定。' : '按节拍器慢练后逐步提速，保持节奏稳。'
+        };
+      }),
+      days: days
+    };
+  }
+
+  /* ── 2. App State ── */
+  var state = {
+    selectedOrder: 38,
+    view: 'subject',          // 'subject' | 'group' | 'table'
+    activeMonth: 'all',
+    searchQuery: '',
+    legacyOpen: false,
+    pickerOpen: false,
+    dayDrawerOpen: false,
+    reqOpen: false,
+    selectedDays: {},         // date -> boolean
+    exportFormat: 'pdf',      // 'pdf' | 'png'
+    focusedIndex: -1
+  };
+
+  var COLORS = ['#C45C26', '#8B6914', '#3D6B59', '#4B6073', '#7C5366'];
+
+  /* ── 3. DOM Refs ── */
+  var stageTrigger = document.getElementById('stageTrigger');
+  var triggerStage = document.getElementById('triggerStage');
+  var triggerDates = document.getElementById('triggerDates');
+  var btnPrevStage = document.getElementById('btnPrevStage');
+  var btnNextStage = document.getElementById('btnNextStage');
+  var pickerBackdrop = document.getElementById('pickerBackdrop');
+  var stagePicker = document.getElementById('stagePicker');
+  var pickerClose = document.getElementById('pickerClose');
+  var quickJumps = document.getElementById('quickJumps');
+  var pickerSearch = document.getElementById('pickerSearch');
+  var pickerSearchClear = document.getElementById('pickerSearchClear');
+  var monthTabs = document.getElementById('monthTabs');
+  var pickerBody = document.getElementById('pickerBody');
+  var dayFilterToggle = document.getElementById('dayFilterToggle');
+  var dayFilterLabel = document.getElementById('dayFilterLabel');
+  var dayDrawer = document.getElementById('dayDrawer');
+  var dayDrawerInner = document.getElementById('dayDrawerInner');
+  var reportSheet = document.getElementById('reportSheet');
+  var btnExport = document.getElementById('btnExport');
+  var exportModal = document.getElementById('exportModal');
+  var exportClose = document.getElementById('exportClose');
+  var exportPreviewMeta = document.getElementById('exportPreviewMeta');
+  var exportDownload = document.getElementById('exportDownload');
+  var exportShare = document.getElementById('exportShare');
+  var toastEl = document.getElementById('toast');
+
+  function getStageByOrder(order) {
+    for (var i = 0; i < ALL_STAGES.length; i++) {
+      if (ALL_STAGES[i].stage_order === order) return ALL_STAGES[i];
+    }
+    return ALL_STAGES[0];
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  var toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+    }, 2400);
+  }
+
+  /* ── 4. Picker Positioning & Open/Close ── */
+  function positionPicker() {
+    if (window.innerWidth < 768) {
+      stagePicker.style.left = '';
+      stagePicker.style.top = '';
+      return;
+    }
+    var rect = stageTrigger.getBoundingClientRect();
+    var w = 420;
+    var left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
+    stagePicker.style.left = Math.round(left) + 'px';
+    stagePicker.style.top = Math.round(rect.bottom + 8) + 'px';
+  }
+
+  function openPicker() {
+    state.pickerOpen = true;
+    positionPicker();
+    stageTrigger.setAttribute('aria-expanded', 'true');
+    pickerBackdrop.classList.add('open');
+    stagePicker.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    renderPickerList();
+    requestAnimationFrame(function () {
+      var activeRow = pickerBody.querySelector('.stage-row.selected');
+      if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+      if (window.innerWidth >= 768) pickerSearch.focus();
+    });
+  }
+
+  function closePicker() {
+    state.pickerOpen = false;
+    stageTrigger.setAttribute('aria-expanded', 'false');
+    pickerBackdrop.classList.remove('open');
+    stagePicker.classList.remove('open');
+    document.body.style.overflow = '';
+    state.focusedIndex = -1;
+  }
+
+  /* ── 5. Render Picker Content ── */
+  function renderQuickJumps() {
+    var s0 = POSITIVE_STAGES[0];
+    var s1 = POSITIVE_STAGES[1];
+    quickJumps.innerHTML =
+      '<button type="button" class="quick-jump-btn" data-jump="' + s0.stage_order + '">' +
+        '<span class="quick-jump-label">最新阶段</span>' +
+        '<span class="quick-jump-meta num">Stage ' + s0.stage_order + '</span>' +
+      '</button>' +
+      '<button type="button" class="quick-jump-btn" data-jump="' + s1.stage_order + '">' +
+        '<span class="quick-jump-label">上一阶段</span>' +
+        '<span class="quick-jump-meta num">Stage ' + s1.stage_order + '</span>' +
+      '</button>';
+  }
+
+  function renderMonthTabs() {
+    var seen = {};
+    var months = [];
+    POSITIVE_STAGES.forEach(function (s) {
+      if (!seen[s.month_key]) {
+        seen[s.month_key] = true;
+        months.push(s.month_key);
+      }
+    });
+    var html = '<button type="button" role="tab" class="month-tab' + (state.activeMonth === 'all' ? ' active' : '') + '" data-month="all">全部</button>';
+    months.forEach(function (mk) {
+      var parts = mk.split('-');
+      var label = parseInt(parts[1], 10) + '月';
+      html += '<button type="button" role="tab" class="month-tab' + (state.activeMonth === mk ? ' active' : '') + '" data-month="' + mk + '">' + label + '</button>';
+    });
+    monthTabs.innerHTML = html;
+  }
+
+  function matchesSearch(stage, q) {
+    if (!q) return true;
+    var hay = (stage.label + ' ' + stage.stage_start + ' ' + (stage.stage_end || '') + ' ' + stage.lesson_date + ' ' + stage.top_items.join(' ')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function renderStageRow(s) {
+    var isSel = s.stage_order === state.selectedOrder;
+    var isEmpty = s.practice_days === 0;
+    var dateText = s.is_legacy
+      ? ('课 ' + s.lesson_date.replace(/-/g, '/'))
+      : (shortDate(s.stage_start) + '–' + shortDate(s.stage_end));
+    var itemsText = isEmpty ? '本周未记录练习' : s.top_items.join(' · ');
+    var pct = isEmpty ? 0 : Math.max(10, Math.round((s.total_seconds / MAX_SECONDS) * 100));
+
+    var rightHtml = isEmpty
+      ? '<div class="sr-metric"><span class="sr-metric-empty">暂无练习</span></div>'
+      : '<div class="sr-metric">' +
+          '<span class="sr-metric-text num">' + s.practice_days + '天 · ' + fmtDur(s.total_seconds) + '</span>' +
+          '<div class="sr-bar-track" aria-hidden="true"><div class="sr-bar-fill" style="width:' + pct + '%"></div></div>' +
+        '</div>';
+
+    return '<button type="button" class="stage-row' + (isSel ? ' selected' : '') + (isEmpty ? ' is-empty' : '') + '" data-order="' + s.stage_order + '">' +
+      '<div>' +
+        '<div class="sr-main-top">' +
+          '<span class="sr-title num">' + esc(s.label) + '</span>' +
+          (s.is_current ? '<span class="sr-current">本周</span>' : '') +
+          '<span class="sr-date num">' + esc(dateText) + '</span>' +
+        '</div>' +
+        '<div class="sr-items">' + esc(itemsText) + '</div>' +
+      '</div>' +
+      rightHtml +
+    '</button>';
+  }
+
+  function renderPickerList() {
+    var q = state.searchQuery.trim().toLowerCase();
+    var filteredPos = POSITIVE_STAGES.filter(function (s) {
+      if (state.activeMonth !== 'all' && s.month_key !== state.activeMonth) return false;
+      return matchesSearch(s, q);
+    });
+    var filteredLeg = LEGACY_STAGES.filter(function (s) {
+      if (state.activeMonth !== 'all') return false;
+      return matchesSearch(s, q);
+    });
+
+    var html = '';
+    if (filteredPos.length) {
+      var groups = {};
+      var groupOrder = [];
+      filteredPos.forEach(function (s) {
+        if (!groups[s.month_key]) {
+          groups[s.month_key] = [];
+          groupOrder.push(s.month_key);
+        }
+        groups[s.month_key].push(s);
+      });
+      groupOrder.forEach(function (mk) {
+        var p = mk.split('-');
+        var list = groups[mk];
+        html += '<div class="month-group-head">' +
+          '<span>' + p[0] + '年' + parseInt(p[1], 10) + '月</span>' +
+          '<span class="num">' + list.length + ' 期</span>' +
+        '</div>';
+        list.forEach(function (s) { html += renderStageRow(s); });
+      });
+    }
+
+    // Legacy collapsible archive (auto-expands if user searches and hits legacy)
+    if (filteredLeg.length) {
+      var expandLegacy = state.legacyOpen || (q.length > 0 && filteredPos.length === 0) || getStageByOrder(state.selectedOrder).is_legacy;
+      html += '<div class="legacy-drawer">' +
+        '<button type="button" class="legacy-toggle" id="legacyToggle" aria-expanded="' + (expandLegacy ? 'true' : 'false') + '">' +
+          '<span>早期大课档案（2025/11–2026/03 · ' + filteredLeg.length + ' 期）</span>' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>' +
+        '</button>' +
+        '<div class="legacy-list' + (expandLegacy ? ' open' : '') + '" id="legacyList">' +
+          '<div class="legacy-note">按上课时间倒序排列（已隐去重叠截止日）</div>';
+      filteredLeg.forEach(function (s) { html += renderStageRow(s); });
+      html += '</div></div>';
+    }
+
+    if (!filteredPos.length && !filteredLeg.length) {
+      html = '<div class="picker-empty">未找到匹配的阶段，试试搜索阶段号或曲目名</div>';
+    }
+
+    pickerBody.innerHTML = html;
+    state.focusedIndex = -1;
+  }
+
+  /* ── 6. Select Stage & Render Report Sheet ── */
+  function selectStage(order, silent) {
+    state.selectedOrder = order;
+    var stage = getStageByOrder(order);
+    var detail = buildStageDetail(stage);
+    state.selectedDays = {};
+    detail.days.forEach(function (d) { state.selectedDays[d.date] = true; });
+    syncHeader(stage);
+    renderDayDrawer(detail);
+    renderSheet(detail);
+    if (!silent) {
+      showToast('已切换至 ' + stage.label);
+    }
+  }
+
+  function syncHeader(stage) {
+    triggerStage.textContent = stage.label;
+    triggerDates.textContent = stage.is_legacy
+      ? ('课 ' + stage.lesson_date.slice(5).replace('-', '/'))
+      : (shortDate(stage.stage_start) + '–' + shortDate(stage.stage_end));
+
+    var idx = ALL_STAGES.findIndex(function (s) { return s.stage_order === stage.stage_order; });
+    // ALL_STAGES is newest-first: Next (newer) = idx - 1, Prev (older) = idx + 1
+    btnNextStage.disabled = idx <= 0;
+    btnPrevStage.disabled = idx >= ALL_STAGES.length - 1;
+  }
+
+  function renderDayDrawer(detail) {
+    var days = detail.days;
+    var selectedCount = days.filter(function (d) { return state.selectedDays[d.date]; }).length;
+    dayFilterLabel.textContent = days.length ? ('练习日 ' + selectedCount + '/' + days.length) : '无练习日';
+    dayFilterToggle.disabled = !days.length;
+
+    if (!days.length) {
+      dayDrawer.classList.remove('open');
+      state.dayDrawerOpen = false;
+      dayFilterToggle.setAttribute('aria-expanded', 'false');
+      dayDrawerInner.innerHTML = '';
+      return;
+    }
+
+    var html = '';
+    days.forEach(function (d) {
+      var dur = d.sessions.reduce(function (a, s) { return a + s.sec; }, 0);
+      var checked = !!state.selectedDays[d.date];
+      html += '<label class="day-chip' + (checked ? ' checked' : '') + '">' +
+        '<input type="checkbox" value="' + d.date + '"' + (checked ? ' checked' : '') + '>' +
+        '<span class="num">' + cnDate(d.date) + '</span>' +
+        '<span class="day-chip-dur num">' + fmtDur(dur) + '</span>' +
+      '</label>';
+    });
+    if (selectedCount < days.length) {
+      html += '<button type="button" class="day-reset" id="dayResetBtn">全选</button>';
+    }
+    dayDrawerInner.innerHTML = html;
+  }
+
+  function renderSheet(detail) {
+    var stage = detail.stage;
+    var activeDays = detail.days.filter(function (d) { return state.selectedDays[d.date]; });
+
+    // Aggregate metrics
+    var totalSec = 0;
+    var sessCount = 0;
+    var byItem = {};
+    var itemOrder = [];
+
+    activeDays.forEach(function (d) {
+      d.sessions.forEach(function (s) {
+        totalSec += s.sec;
+        sessCount += 1;
+        if (!byItem[s.item]) {
+          byItem[s.item] = { name: s.item, sec: 0, reps: 0, hasReps: false, bpms: [], rows: [] };
+          itemOrder.push(s.item);
+        }
+        var b = byItem[s.item];
+        b.sec += s.sec;
+        if (s.reps != null) { b.reps += s.reps; b.hasReps = true; }
+        if (s.bpm) b.bpms.push(s.bpm);
+        b.rows.push({ date: d.date, tempo: s.tempo, reps: s.reps, sec: s.sec, content: s.content });
+      });
+    });
+
+    itemOrder.sort(function (a, b) { return byItem[b].sec - byItem[a].sec; });
+
+    var dateSubtitle = stage.is_legacy
+      ? ('上课日 ' + stage.lesson_date + ' · 早期大课阶段')
+      : (cnDate(stage.stage_start) + '至' + cnDate(stage.stage_end) + ' · 上课日 ' + cnDate(stage.lesson_date));
+
+    var html = '<div class="sheet-head">' +
+      '<div>' +
+        '<h1 class="sheet-title">竹笛练习明细 · ' + esc(stage.label) + '</h1>' +
+        '<p class="sheet-dates num">' + esc(dateSubtitle) + '</p>' +
+      '</div>' +
+      '<div class="kpi-row">' +
+        '<div class="kpi-item"><div class="kpi-val primary num">' + esc(fmtDur(totalSec)) + '</div><div class="kpi-label">总时长</div></div>' +
+        '<div class="kpi-item"><div class="kpi-val num">' + activeDays.length + ' 天</div><div class="kpi-label">练习天数</div></div>' +
+        '<div class="kpi-item"><div class="kpi-val num">' + sessCount + ' 次 · ' + itemOrder.length + ' 科</div><div class="kpi-label">练习频次</div></div>' +
+      '</div>' +
+    '</div>';
+
+    // Distribution Bar
+    if (itemOrder.length && totalSec > 0) {
+      html += '<div class="dist-section"><div class="dist-bar" aria-label="各科目时长占比">';
+      itemOrder.forEach(function (name, idx) {
+        var pct = (byItem[name].sec / totalSec) * 100;
+        html += '<div class="dist-seg" style="width:' + pct.toFixed(1) + '%;background:' + COLORS[idx % COLORS.length] + '"></div>';
+      });
+      html += '</div><div class="dist-legend">';
+      itemOrder.forEach(function (name, idx) {
+        var it = byItem[name];
+        var pct = Math.round((it.sec / totalSec) * 100);
+        html += '<span class="dist-legend-item">' +
+          '<span class="dist-dot" style="background:' + COLORS[idx % COLORS.length] + '"></span>' +
+          '<span>' + esc(name) + '</span>' +
+          '<span class="dist-legend-meta num">' + esc(fmtDur(it.sec)) + ' (' + pct + '%)</span>' +
+        '</span>';
+      });
+      html += '</div></div>';
+    }
+
+    // Collapsible Teacher Requirements
+    if (detail.assignments && detail.assignments.length) {
+      html += '<div class="req-panel">' +
+        '<button type="button" class="req-toggle" id="reqToggle" aria-expanded="' + (state.reqOpen ? 'true' : 'false') + '">' +
+          '<span>本周老师要求（' + detail.assignments.length + ' 科，点击对照节拍目标）</span>' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>' +
+        '</button>' +
+        '<div class="req-body' + (state.reqOpen ? ' open' : '') + '" id="reqBody">';
+      detail.assignments.forEach(function (a) {
+        html += '<div class="req-item">' +
+          '<div class="req-item-head">' + esc(a.item) + '<span class="req-item-metro num">' + esc(a.metro) + '</span></div>' +
+          '<div class="req-item-text">' + esc(a.req) + '</div>' +
+        '</div>';
+      });
+      html += '</div></div>';
+    }
+
+    if (!activeDays.length) {
+      html += '<div class="picker-empty">本阶段暂无可展示的练习明细</div>';
+    } else if (state.view === 'subject') {
+      // Subject-First View (Ideal for Teacher Review & Mobile Portrait)
+      html += '<div class="subject-list">';
+      itemOrder.forEach(function (name, idx) {
+        var it = byItem[name];
+        var tempoSpan = '';
+        if (it.bpms.length) {
+          var minB = Math.min.apply(null, it.bpms);
+          var maxB = Math.max.apply(null, it.bpms);
+          tempoSpan = minB === maxB ? ('♩=' + minB) : ('♩=' + minB + ' → ' + maxB);
+        }
+        html += '<section class="subject-section">' +
+          '<div class="subject-head" style="border-left-color:' + COLORS[idx % COLORS.length] + '">' +
+            '<h2 class="subject-name">' + esc(name) + '</h2>' +
+            '<div class="subject-summary num">' +
+              (tempoSpan ? '<span class="subject-tempo-span">' + esc(tempoSpan) + '</span>' : '') +
+              (it.hasReps ? '<span>共 ' + it.reps + ' 遍</span>' : '') +
+              '<span class="subject-total">' + esc(fmtDur(it.sec)) + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="session-rows">';
+        it.rows.forEach(function (r) {
+          html += '<div class="session-row">' +
+            '<span class="s-date num">' + esc(cnDate(r.date)) + '</span>' +
+            '<span class="s-tempo num">' + esc(r.tempo || '-') + '</span>' +
+            '<span class="s-reps num">' + (r.reps != null ? (r.reps + '遍') : '-') + '</span>' +
+            '<span class="s-dur num">' + esc(fmtShort(r.sec)) + '</span>' +
+            '<span class="s-note">' + esc(r.content) + '</span>' +
+          '</div>';
+        });
+        html += '</div></section>';
+      });
+      html += '</div>';
+    } else if (state.view === 'group') {
+      // Day-First View
+      html += '<div class="day-list">';
+      activeDays.forEach(function (d) {
+        var daySec = d.sessions.reduce(function (a, s) { return a + s.sec; }, 0);
+        html += '<section>' +
+          '<div class="day-banner">' +
+            '<span class="day-banner-title num">' + esc(cnDate(d.date)) + ' · ' + esc(d.date) + '</span>' +
+            '<span class="day-banner-meta num">' + esc(fmtDur(daySec)) + ' · ' + d.sessions.length + ' 次</span>' +
+          '</div>';
+        var dayItems = {};
+        var dayOrder = [];
+        d.sessions.forEach(function (s) {
+          if (!dayItems[s.item]) { dayItems[s.item] = []; dayOrder.push(s.item); }
+          dayItems[s.item].push(s);
+        });
+        dayOrder.forEach(function (itName) {
+          var list = dayItems[itName];
+          var subSec = list.reduce(function (a, s) { return a + s.sec; }, 0);
+          html += '<div class="day-subject">' +
+            '<div class="day-subject-head">' +
+              '<span class="day-subject-name">' + esc(itName) + '</span>' +
+              '<span class="day-subject-dur num">' + esc(fmtDur(subSec)) + '</span>' +
+            '</div>';
+          list.forEach(function (s) {
+            html += '<div class="day-sess-line">' +
+              '<span class="day-sess-meta num">' +
+                '<span class="s-tempo">' + esc(s.tempo || '-') + '</span>' +
+                '<span>' + (s.reps != null ? (s.reps + '遍') : '-') + '</span>' +
+                '<span style="color:var(--muted)">' + esc(fmtShort(s.sec)) + '</span>' +
+              '</span>' +
+              '<span>' + esc(s.content) + '</span>' +
+            '</div>';
+          });
+          html += '</div>';
+        });
+        html += '</section>';
+      });
+      html += '</div>';
+    } else {
+      // Matrix Table View
+      html += '<div class="matrix-scroll-note">左右滑动查看全部日期，或点击「导出」生成 A3 横排矢量 PDF</div>';
+      html += '<div class="matrix-wrap"><table class="matrix"><thead><tr><th class="th-item" rowspan="2">科目</th>';
+      activeDays.forEach(function (d) {
+        html += '<th colspan="4">' + esc(cnDate(d.date)) + '</th>';
+      });
+      html += '</tr><tr>';
+      activeDays.forEach(function () {
+        html += '<th class="th-sub">总时长</th><th class="th-sub">速度</th><th class="th-sub">单次</th><th class="th-sub">明细</th>';
+      });
+      html += '</tr></thead><tbody>';
+
+      itemOrder.forEach(function (itName) {
+        var maxRows = 1;
+        activeDays.forEach(function (d) {
+          var count = d.sessions.filter(function (s) { return s.item === itName; }).length;
+          if (count > maxRows) maxRows = count;
+        });
+        for (var r = 0; r < maxRows; r++) {
+          html += '<tr>';
+          if (r === 0) html += '<td class="m-item" rowspan="' + maxRows + '">' + esc(itName) + '</td>';
+          activeDays.forEach(function (d) {
+            var list = d.sessions.filter(function (s) { return s.item === itName; });
+            if (!list.length) {
+              if (r === 0) html += '<td class="m-empty" rowspan="' + maxRows + '" colspan="4">-</td>';
+              return;
+            }
+            if (r === 0) {
+              var sumSec = list.reduce(function (a, s) { return a + s.sec; }, 0);
+              html += '<td class="m-total num" rowspan="' + maxRows + '">' + esc(fmtShort(sumSec)) + '</td>';
+            }
+            if (r < list.length) {
+              var s = list[r];
+              html += '<td class="m-tempo num">' + esc(s.tempo || '-') + '</td>' +
+                '<td class="num">' + esc(fmtShort(s.sec)) + '</td>' +
+                '<td class="m-detail">' + esc(s.content) + '</td>';
+            } else {
+              html += '<td class="m-empty"></td><td class="m-empty"></td><td class="m-empty"></td>';
+            }
+          });
+          html += '</tr>';
+        }
+      });
+
+      html += '</tbody><tfoot><tr><td class="m-item">日总时长</td>';
+      activeDays.forEach(function (d) {
+        var ds = d.sessions.reduce(function (a, s) { return a + s.sec; }, 0);
+        html += '<td class="m-total num" colspan="4">' + esc(fmtShort(ds)) + '</td>';
+      });
+      html += '</tr><tr><td class="m-item">小结</td><td class="m-summary num" colspan="' + (activeDays.length * 4) + '">' +
+        '本周练习 ' + activeDays.length + ' 天 · 总时长 ' + esc(fmtDur(totalSec)) +
+        '</td></tr></tfoot></table></div>';
+    }
+
+    html += '<footer class="sheet-foot num">' +
+      '<span>数据来源: practice_sessions · 展示 ' + activeDays.length + '/' + detail.days.length + ' 天</span>' +
+      '<span>服务端矢量渲染 · 手机与桌面同源底纹</span>' +
+    '</footer>';
+
+    reportSheet.innerHTML = html;
+
+    var reqToggle = document.getElementById('reqToggle');
+    if (reqToggle) {
+      reqToggle.addEventListener('click', function () {
+        state.reqOpen = !state.reqOpen;
+        reqToggle.setAttribute('aria-expanded', state.reqOpen ? 'true' : 'false');
+        document.getElementById('reqBody').classList.toggle('open', state.reqOpen);
+      });
+    }
+  }
+
+  /* ── 7. Export Modal ── */
+  function updateExportPreview() {
+    var stage = getStageByOrder(state.selectedOrder);
+    var viewLabel = state.view === 'table' ? '表格矩阵 · A3 横排' : (state.view === 'subject' ? '按科目视图 · A4 竖排 (手机友好)' : '按天视图 · A4 竖排');
+    var ext = state.exportFormat.toUpperCase();
+    var fileBase = 'Dizical-Practice-Detail-' + stage.stage_start.replace(/-/g, '').slice(2) + '-' + (stage.stage_end ? stage.stage_end.replace(/-/g, '').slice(2) : 'Legacy');
+    exportPreviewMeta.textContent = fileBase + '.' + state.exportFormat + ' · ' + viewLabel + ' · 服务端 Typst 直出 (' + ext + ')';
+  }
+
+  /* ── 8. Event Wiring ── */
+  stageTrigger.addEventListener('click', function () {
+    if (state.pickerOpen) closePicker();
+    else openPicker();
+  });
+  pickerClose.addEventListener('click', closePicker);
+  pickerBackdrop.addEventListener('click', closePicker);
+
+  btnPrevStage.addEventListener('click', function () {
+    var idx = ALL_STAGES.findIndex(function (s) { return s.stage_order === state.selectedOrder; });
+    if (idx < ALL_STAGES.length - 1) selectStage(ALL_STAGES[idx + 1].stage_order);
+  });
+  btnNextStage.addEventListener('click', function () {
+    var idx = ALL_STAGES.findIndex(function (s) { return s.stage_order === state.selectedOrder; });
+    if (idx > 0) selectStage(ALL_STAGES[idx - 1].stage_order);
+  });
+
+  quickJumps.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-jump]');
+    if (!btn) return;
+    selectStage(parseInt(btn.getAttribute('data-jump'), 10));
+    closePicker();
+  });
+
+  monthTabs.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-month]');
+    if (!btn) return;
+    state.activeMonth = btn.getAttribute('data-month');
+    renderMonthTabs();
+    renderPickerList();
+  });
+
+  pickerSearch.addEventListener('input', function () {
+    state.searchQuery = pickerSearch.value;
+    pickerSearchClear.classList.toggle('visible', state.searchQuery.length > 0);
+    renderPickerList();
+  });
+  pickerSearchClear.addEventListener('click', function () {
+    pickerSearch.value = '';
+    state.searchQuery = '';
+    pickerSearchClear.classList.remove('visible');
+    renderPickerList();
+    pickerSearch.focus();
+  });
+
+  pickerBody.addEventListener('click', function (e) {
+    var legBtn = e.target.closest('#legacyToggle');
+    if (legBtn) {
+      state.legacyOpen = !state.legacyOpen;
+      legBtn.setAttribute('aria-expanded', state.legacyOpen ? 'true' : 'false');
+      document.getElementById('legacyList').classList.toggle('open', state.legacyOpen);
+      return;
+    }
+    var row = e.target.closest('.stage-row');
+    if (!row) return;
+    selectStage(parseInt(row.getAttribute('data-order'), 10));
+    closePicker();
+  });
+
+  // Keyboard navigation inside picker
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (exportModal.classList.contains('open')) exportModal.classList.remove('open');
+      else if (state.pickerOpen) closePicker();
+      return;
+    }
+    if (!state.pickerOpen) return;
+    var rows = Array.prototype.slice.call(pickerBody.querySelectorAll('.stage-row'));
+    if (!rows.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      state.focusedIndex = Math.min(rows.length - 1, state.focusedIndex + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      state.focusedIndex = Math.max(0, state.focusedIndex - 1);
+    } else if (e.key === 'Enter' && state.focusedIndex >= 0 && rows[state.focusedIndex]) {
+      e.preventDefault();
+      rows[state.focusedIndex].click();
+      return;
+    } else {
+      return;
+    }
+    rows.forEach(function (r, idx) { r.classList.toggle('focused', idx === state.focusedIndex); });
+    if (rows[state.focusedIndex]) rows[state.focusedIndex].scrollIntoView({ block: 'nearest' });
+  });
+
+  // View Toggle
+  document.querySelectorAll('.segmented button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.view = btn.getAttribute('data-view');
+      document.querySelectorAll('.segmented button').forEach(function (b) {
+        var active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderSheet(buildStageDetail(getStageByOrder(state.selectedOrder)));
+    });
+  });
+
+  // Day Filter Drawer
+  dayFilterToggle.addEventListener('click', function () {
+    state.dayDrawerOpen = !state.dayDrawerOpen;
+    dayFilterToggle.setAttribute('aria-expanded', state.dayDrawerOpen ? 'true' : 'false');
+    dayDrawer.classList.toggle('open', state.dayDrawerOpen);
+  });
+
+  dayDrawerInner.addEventListener('change', function (e) {
+    if (e.target.type !== 'checkbox') return;
+    var date = e.target.value;
+    var detail = buildStageDetail(getStageByOrder(state.selectedOrder));
+    var checkedNow = Object.keys(state.selectedDays).filter(function (k) { return state.selectedDays[k]; });
+    if (!e.target.checked && checkedNow.length <= 1) {
+      e.target.checked = true;
+      showToast('至少保留 1 天练习记录');
+      return;
+    }
+    state.selectedDays[date] = e.target.checked;
+    renderDayDrawer(detail);
+    renderSheet(detail);
+  });
+
+  dayDrawerInner.addEventListener('click', function (e) {
+    if (e.target.id !== 'dayResetBtn') return;
+    var detail = buildStageDetail(getStageByOrder(state.selectedOrder));
+    detail.days.forEach(function (d) { state.selectedDays[d.date] = true; });
+    renderDayDrawer(detail);
+    renderSheet(detail);
+  });
+
+  // Export Modal
+  btnExport.addEventListener('click', function () {
+    updateExportPreview();
+    exportModal.classList.add('open');
+  });
+  exportClose.addEventListener('click', function () { exportModal.classList.remove('open'); });
+  exportModal.addEventListener('click', function (e) {
+    if (e.target === exportModal) exportModal.classList.remove('open');
+  });
+  document.querySelectorAll('.export-choice').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.exportFormat = btn.getAttribute('data-format');
+      document.querySelectorAll('.export-choice').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      updateExportPreview();
+    });
+  });
+  exportDownload.addEventListener('click', function () {
+    exportModal.classList.remove('open');
+    showToast('原型演示：已触发服务端 ' + state.exportFormat.toUpperCase() + ' 下载');
+  });
+  exportShare.addEventListener('click', function () {
+    exportModal.classList.remove('open');
+    showToast('原型演示：已拉起系统分享面板（微信 / 存相册）');
+  });
+
+  window.addEventListener('resize', function () {
+    if (state.pickerOpen) positionPicker();
+  });
+
+  /* ── 9. Boot ── */
+  renderQuickJumps();
+  renderMonthTabs();
+  selectStage(38, true);
+})();
+</script>
+</body>
+</html>

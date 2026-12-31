@@ -1498,6 +1498,41 @@ class Database(BaseBackend):
             cursor.execute(sql, params)
             return [dict(r) for r in cursor.fetchall()]
 
+    def get_daily_item_practice_summary(self) -> List[Dict]:
+        """按日×科目聚合全量练习 session（轻量，供 /stages 列表用）。
+
+        返回字段全部归一化为原生 Python 类型（int/str），避免 JSON 序列化问题。
+        """
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT practice_date,
+                       item_id,
+                       MAX(item_name) AS item_name,
+                       COUNT(*) AS session_count,
+                       SUM(duration_minutes) AS total_minutes,
+                       SUM(CASE WHEN COALESCE(duration_seconds, 0) > 0
+                                THEN duration_seconds
+                                ELSE COALESCE(duration_minutes, 0) * 60 END) AS total_seconds
+                FROM practice_sessions
+                GROUP BY practice_date, item_id
+                """
+            )
+            rows = cursor.fetchall()
+        out: List[Dict] = []
+        for r in rows:
+            d = dict(r)
+            out.append({
+                "practice_date": str(d.get("practice_date") or "")[:10],
+                "item_id": int(d.get("item_id") or 0),
+                "item_name": str(d.get("item_name") or ""),
+                "session_count": int(d.get("session_count") or 0),
+                "total_minutes": int(d.get("total_minutes") or 0),
+                "total_seconds": int(d.get("total_seconds") or 0),
+            })
+        return out
+
     def list_stages(self) -> List[Dict]:
         """列出历史 stage (按 stage_order 降序). 同 order 多行取 id 最大一条.
 
@@ -1539,6 +1574,11 @@ class Database(BaseBackend):
                     "stage_end": r["stage_end"],
                     "item_count": len(items),
                     "notes": r.get("notes") or "",
+                    "assigned_items": [
+                        str(it.get("item") or it.get("item_name") or "").strip()
+                        for it in items
+                        if isinstance(it, dict) and (it.get("item") or it.get("item_name"))
+                    ],
                 })
             return out
 

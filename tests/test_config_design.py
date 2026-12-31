@@ -12,6 +12,7 @@
 """
 
 import subprocess
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -19,11 +20,16 @@ from src.kid_app.app import app
 
 client = TestClient(app)
 
+# 用相对路径定位脚本: 硬编码 /Users/mt16/dev/dizical/... 会让 worktree 里的
+# 测试去 stop 主仓的服务, 而 start 走的是 worktree 自己的脚本 → 全局 9876 端口
+# 状态错乱, 全量跑时偶发 running=false (实测 flaky)。
+_SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+
 
 def _stop_intro():
     """测试 setup/teardown: 确保 9876 端口清空"""
     subprocess.run(
-        ["bash", "/Users/mt16/dev/dizical/scripts/intro-stop.sh"],
+        ["bash", str(_SCRIPTS_DIR / "intro-stop.sh")],
         capture_output=True,
         timeout=10,
     )

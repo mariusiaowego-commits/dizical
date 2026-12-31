@@ -72,12 +72,17 @@
     /* 练习日勾选条 */
     .day-filter {
       display: none;
-      flex-wrap: wrap; align-items: center; gap: 8px 10px;
-      padding: 8px 16px 10px;
+      padding: 0;
       background: #faf6ee;
       border-bottom: 1px solid var(--line);
     }
-    .day-filter.visible { display: flex; }
+    .day-filter.visible { display: block; }
+    /* inner 承担 flex (Phase 1 引入的包裹层, 原本 .day-filter 直接是 flex 容器) */
+    .day-filter-inner {
+      display: flex;
+      flex-wrap: wrap; align-items: center; gap: 8px 10px;
+      padding: 8px 16px 10px;
+    }
     .day-filter .df-label {
       font-size: 12px; font-weight: 600; color: #8b6914; flex-shrink: 0;
     }
@@ -95,7 +100,8 @@
     .day-filter .df-item input { margin: 0; accent-color: #c45c26; }
     .day-filter .df-item .df-mins { color: var(--muted); font-size: 11px; }
     .day-filter .df-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
-    .day-filter .df-hint { font-size: 11px; color: var(--muted); width: 100%; }
+    /* 练习日筛选：即选即生效 */
+  .day-filter .df-hint { font-size: 11px; color: var(--muted); width: 100%; }
     /* 视图切换: 分组 / 表格 */
     .view-toggle {
       display: inline-flex; border: 1px solid var(--line); border-radius: 8px;
@@ -537,6 +543,14 @@
        - 去掉: 阴影剥除, 暖白→纯白, padding/margin/transform 归零, min-height 强制
     */
     @media print {
+      /* sprint-26123003: iPhone Safari / Chrome iOS 的 UIPrintInteractionController 默认按省墨模式
+         剥离全部 CSS background-color / background-image, 且 iOS 打印面板【不提供】桌面端那样的
+         「打印背景图形」勾选框 → 表头 #3d2e1e 变白 (白字消失)、暖白底纹与斑马纹全丢。
+         必须显式声明 print-color-adjust: exact, 否则浏览器原生打印永远出不来底纹。 */
+      *, *::before, *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
       html, body {
         background: #e8e4dc !important;  /* 屏上 body 灰色背景 (line 29), PDF 保持所见即所得 */
         margin: 0 !important;
@@ -560,6 +574,9 @@
         margin: 0 auto !important;
         width: 100% !important;
         box-sizing: border-box;
+        /* sprint-26123003: WebKit 打印时 <body> 根背景与 .paper 自身背景的表现不一致,
+           显式补暖纸底色, 避免底纹整块丢失 (配合上面的 print-color-adjust: exact) */
+        background: var(--paper) !important;
         zoom: var(--print-zoom, 1) !important;
       }
       .paper:not(.is-landscape) {
@@ -581,34 +598,650 @@
       table.matrix tfoot { display: table-row-group !important; break-before: avoid !important; page-break-before: avoid !important; }
     }
   </style>
+  <style>
+    /* ── 顶部两行栏 (Phase 1): 主条 + 副条 ── */
+    .topbar {
+      position: sticky; top: 0; z-index: 60;
+      background: rgba(255,253,248,.96);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(6px);
+    }
+    .topbar-inner {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 16px;
+    }
+    /* SVG 图标必须显式给尺寸: 无 width/height 属性的 inline svg 会按 viewBox 撑满父容器 */
+    .topbar svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .nav-back {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 12px; border-radius: 8px;
+      background: #ede8e0; color: var(--ink);
+      font-size: 13px; text-decoration: none; flex: 0 0 auto;
+    }
+    .stage-control-wrap { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+    .stepper-group {
+      display: inline-flex; align-items: center; gap: 4px;
+      max-width: 100%; min-width: 0;
+    }
+    .step-btn {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 auto;
+    }
+    .step-btn:disabled { opacity: .35; cursor: default; }
+    .stage-trigger {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; gap: 6px;
+      min-width: 0; max-width: 100%;
+      font-size: 13px;
+    }
+    .stage-trigger .trigger-stage { font-weight: 700; white-space: nowrap; }
+    .stage-trigger .trigger-sep { color: var(--muted); }
+    .stage-trigger .trigger-dates { color: var(--muted); white-space: nowrap; }
+    .stage-trigger .trigger-chevron { color: var(--muted); flex: 0 0 auto; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .export-wrap { position: relative; display: inline-flex; align-items: stretch; }
+    .btn-primary {
+      appearance: none; border: none; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 8px;
+      background: var(--accent); color: #fff; font-weight: 600; font-size: 13px;
+    }
+    .btn-primary:hover { background: #a94e1f; }
+    .btn-primary svg { width: 15px; height: 15px; }
+    .btn-export-toggle {
+      padding: 7px 8px; margin-left: 1px;
+      border-top-left-radius: 0; border-bottom-left-radius: 0;
+      border-left: 1px solid rgba(255,255,255,0.28);
+    }
+    #btnExportPdf { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .export-menu {
+      position: absolute; right: 0; top: calc(100% + 8px);
+      width: 260px; background: #fffef9; border: 1px solid #d8ccb8;
+      border-radius: 10px; box-shadow: 0 10px 28px rgba(44,36,22,.14);
+      padding: 8px; display: none; z-index: 60;
+    }
+    .export-menu.open { display: block; }
+    .export-menu-title { font-size: 11px; color: #8c7d6b; padding: 4px 6px 6px; font-weight: 600; }
+    .export-menu-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 8px; border-radius: 7px; text-decoration: none; color: #2c2416; font-size: 13px;
+    }
+    .export-menu-item:hover { background: #faf6ee; }
+    .export-menu-item .em-tag { font-size: 11px; color: #8c7d6b; }
+    .export-menu-sep { height: 1px; background: #eadfcd; margin: 6px 2px; }
+    .export-menu-check { display: flex; align-items: center; gap: 8px; padding: 8px 6px; font-size: 13px; color: #3d2e1e; cursor: pointer; }
+    .export-menu-check input { accent-color: #c45c26; width: 15px; height: 15px; }
+    .export-menu-weak {
+      width: 100%; text-align: left; appearance: none; border: none; background: transparent;
+      padding: 8px 6px; font-size: 12px; color: #7a6a5a; cursor: pointer; border-radius: 6px;
+    }
+    .export-menu-weak:hover { background: #faf6ee; color: #2c2416; }
+    /* <a> 复用的弱入口: 需去掉下划线并继承块级排版 */
+    a.export-menu-weak { display: block; text-decoration: none; box-sizing: border-box; }
+    .export-menu-tip {
+      padding: 7px 6px; font-size: 11px; line-height: 1.5; color: #8a6a3a;
+      background: #fdf6e6; border-radius: 6px; margin: 4px 2px;
+    }
+    .export-menu-tip[hidden] { display: none; }
+    .subbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      padding: 8px 16px;
+      background: #faf6ee;
+      border-bottom: 1px solid var(--line);
+    }
+    .subbar .view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+    .subbar .view-toggle button {
+      appearance: none; border: none; background: transparent; cursor: pointer;
+      padding: 6px 12px; font-size: 12px; color: var(--muted);
+      border-right: 1px solid var(--line);
+    }
+    .subbar .view-toggle button:last-child { border-right: none; }
+    .subbar .view-toggle button.active { background: #3d2e1e; color: #fffef9; font-weight: 600; }
+    /* 数字等宽: 天数/时长/日期对齐靠它 (原型的 tabular-nums 要点) */
+    .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+    .subbar .status { font-size: 12px; color: var(--muted); }
+    .subbar .hint { font-size: 12px; color: var(--muted); }
+    .subbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+    .filter-toggle {
+      appearance: none; border: 1px solid var(--line); background: #fff;
+      border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--ink);
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
+    }
+    .filter-toggle svg { width: 15px; height: 15px; flex: 0 0 auto; }
+    .filter-toggle[aria-expanded="true"] { background: #f5f0e8; }
+    /* 兼容旧 JS/测试的隐藏 select: 必须真隐藏, 否则会跟新选择器并存 */
+    .sr-only-select {
+      position: absolute !important;
+      width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
+    /* Stage picker panel (Phase 1) */
+    .picker-backdrop {
+      position: fixed; inset: 0; background: rgba(28,22,14,.35);
+      z-index: 90; opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    }
+    .picker-backdrop.open { opacity: 1; pointer-events: auto; }
+    .stage-picker {
+      position: fixed; z-index: 100; background: #fffef9;
+      border: 1px solid #d2c0a3; border-radius: 16px;
+      box-shadow: 0 18px 48px rgba(44,36,22,.16), 0 2px 8px rgba(44,36,22,.08);
+      width: 420px; max-height: min(74vh, 640px);
+      display: flex; flex-direction: column; overflow: hidden;
+      opacity: 0; transform: translateY(-6px) scale(.99); pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .stage-picker.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .sp-handle { display: none; justify-content: center; padding: 10px 0 4px; flex-shrink: 0; }
+    .sp-handle span { width: 38px; height: 4px; border-radius: 999px; background: #d2c0a3; }
+    .sp-head { padding: 12px 14px 10px; border-bottom: 1px solid #e5d9c5; background: #fffef9; flex-shrink: 0; }
+    .sp-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .sp-title { margin: 0; font-size: 17px; font-weight: 700; color: #2c2416; }
+    .sp-close svg { width: 16px; height: 16px; }
+    .sp-close {
+      appearance: none; border: none; background: #faf6ee; width: 30px; height: 30px;
+      border-radius: 999px; cursor: pointer; color: #7a6a5a;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .sp-close:hover { background: #f3ede0; color: #2c2416; }
+    .sp-quick-jumps { display: flex; gap: 8px; margin-bottom: 10px; }
+    .sp-quick-btn {
+      flex: 1; appearance: none; border: 1px solid #e5d9c5; background: #faf6ee;
+      border-radius: 8px; padding: 7px 10px; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .sp-quick-btn:hover { border-color: #c45c26; background: #fdf1eb; }
+    .sp-quick-label { font-size: 13px; font-weight: 600; color: #2c2416; }
+    .sp-quick-meta { font-size: 13px; color: #c45c26; font-weight: 600; }
+    .sp-search-wrap { position: relative; margin-bottom: 10px; }
+    .sp-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: #8c7d6b; pointer-events: none; }
+    .sp-search {
+      width: 100%; height: 36px; padding: 0 32px 0 34px;
+      border: 1px solid #d2c0a3; border-radius: 8px; background: #fffef9;
+      font-size: 13px; color: #2c2416;
+    }
+    .sp-search:focus { outline: none; border-color: #c45c26; }
+    .sp-search-clear {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      appearance: none; border: none; background: transparent; width: 24px; height: 24px;
+      border-radius: 999px; color: #7a6a5a; cursor: pointer; display: none; align-items: center; justify-content: center;
+    }
+    .sp-search-clear.visible { display: inline-flex; }
+    .sp-month-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 14px 2px 0; -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%); mask-image: linear-gradient(to right, #000 90%, transparent 100%); }
+    .sp-month-tabs::-webkit-scrollbar { display: none; }
+    .sp-month-tab {
+      appearance: none; border: 1px solid #e5d9c5; background: #fffef9;
+      border-radius: 999px; padding: 4px 11px; font-size: 13px; color: #7a6a5a;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .sp-month-tab:hover:not(.active) { background: #faf6ee; color: #2c2416; }
+    .sp-month-tab.active { background: #3d2e1e; border-color: #3d2e1e; color: #fff; font-weight: 600; }
+    .sp-body { overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+    .sp-group-head {
+      position: sticky; top: 0; z-index: 2; background: #faf6ee; border-bottom: 1px solid #e5d9c5;
+      padding: 6px 14px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; font-weight: 600; color: #7a6a5a;
+    }
+    .sp-row {
+      width: 100%; appearance: none; border: none; border-bottom: 1px solid #f0e8da; border-left: 3px solid transparent;
+      background: #fffef9; padding: 11px 14px 11px 12px;
+      display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left; cursor: pointer;
+    }
+    .sp-row:hover { background: #faf6ee; }
+    .sp-row.focused { background: #f3ede0; }
+    .sp-row.selected { background: #fdf1eb; border-left-color: #c45c26; }
+    .sp-row.is-empty { opacity: .76; }
+    .sp-row-main { min-width: 0; }
+    .sp-row-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .sp-row-title { font-size: 14px; font-weight: 700; color: #2c2416; white-space: nowrap; }
+    .sp-current { font-size: 12px; font-weight: 700; color: #c45c26; white-space: nowrap; }
+    .sp-row-date { font-size: 13px; color: #7a6a5a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sp-row-items { font-size: 13px; color: #7a6a5a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .sp-metric { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 5px; flex-shrink: 0; }
+    .sp-metric-text { font-size: 13px; font-weight: 600; color: #2c2416; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sp-metric-empty { font-size: 13px; color: #8c7d6b; white-space: nowrap; }
+    .sp-bar-track { width: 68px; height: 5px; border-radius: 999px; background: #ece3d4; overflow: hidden; }
+    .sp-bar-fill { height: 100%; border-radius: 999px; background: #c45c26; }
+    .sp-row.selected .sp-bar-fill { background: #a14619; }
+    .sp-legacy { border-top: 1px solid #d2c0a3; background: #faf6ee; }
+    .sp-legacy-toggle {
+      width: 100%; appearance: none; border: none; background: transparent; padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+      font-size: 13px; font-weight: 600; color: #7a6a5a;
+    }
+    .sp-legacy-toggle:hover { background: #f3ede0; color: #2c2416; }
+    .sp-legacy-toggle svg { width: 16px; height: 16px; transition: transform .18s ease; }
+    .sp-legacy-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+    .sp-legacy-list { display: none; }
+    .sp-legacy-list.open { display: block; }
+    .sp-legacy-note { padding: 6px 14px 8px; font-size: 12px; color: #8c7d6b; border-bottom: 1px solid #e5d9c5; }
+    .sp-empty { padding: 32px 20px; text-align: center; color: #7a6a5a; font-size: 14px; }
+
+    @media (max-width: 767px) {
+      .topbar-inner { padding: 8px 8px; gap: 6px; }
+      .nav-back-text { display: none; }
+      .nav-back { width: 32px; padding: 0; justify-content: center; }
+      .step-btn { width: 32px; min-width: 32px; }
+      .stage-trigger { padding: 0 8px; gap: 5px; }
+      .trigger-sep { display: none; }
+      .trigger-stage { font-size: 13px; }
+      .trigger-dates { font-size: 12px; }
+      .btn-primary { padding: 0 10px; }
+      /* 手机端: 练习日按钮只留图标 (文字换行会把副条撑高) */
+      .filter-toggle { padding: 6px 8px; }
+      .filter-toggle .num { display: none; }
+      .subbar { padding: 8px 10px 4px; gap: 8px; }
+      .subbar-right { gap: 6px; }
+      .day-filter { padding: 0 10px; }
+      .stage-picker {
+        left: 0 !important; right: 0 !important; top: auto !important; bottom: 0;
+        width: 100% !important; max-width: 100%; max-height: 82dvh;
+        border-radius: 20px 20px 0 0; border-left: none; border-right: none; border-bottom: none;
+        box-shadow: 0 -10px 40px rgba(44,36,22,.2); transform: translateY(100%);
+      }
+      .stage-picker.open { transform: translateY(0); }
+      .sp-handle { display: flex; }
+      .sp-row { padding: 13px 16px 13px 13px; }
+    }
+  </style>
   <style id="printPageRule">@page { size: A4 portrait; margin: 0; }</style>  <!-- sprint 26080103 v2: 表格视图走 A3 横向 (JS 动态改) -->
+  <style>
+    /* ── Phase 3 (sprint-26123003): 方案 A-Strict 三视图 + 占比横条 + 折叠老师要求 ── */
+
+    /* A-Strict: <768px 隐藏「表格」Tab (JS 侧同时不渲染矩阵 DOM) */
+    @media screen and (max-width: 767px) {
+      .view-toggle #viewTable { display: none; }
+    }
+
+    /* 手机端顶栏日期被裁 (Stage 18 08/09–08/1): 收紧 + 省略号, 不撑破顶栏 */
+    @media screen and (max-width: 767px) {
+      .stage-trigger { overflow: hidden; }
+      .stage-trigger .trigger-dates {
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    /* 视图切换提示 (手机端自动降级) */
+    .view-hint {
+      font-size: 11px;
+      color: #8a6a3a;
+      background: #fdf6e6;
+      border-radius: 6px;
+      padding: 4px 8px;
+      line-height: 1.45;
+    }
+    .view-hint[hidden] { display: none; }
+
+    /* 科目时长占比横条 (对齐 Typst _common.typ render-dist-bar: 8pt 圆角条 + 图例) */
+    .dist-bar {
+      display: flex;
+      height: 8pt;
+      border-radius: 4pt;
+      overflow: hidden;
+      background: #ece3d4;
+      margin: 0 0 1.2mm;
+    }
+    .dist-bar .dist-seg { height: 100%; }
+
+    /* ── 按天视图: 日卡流 (手机端零横滑) ── */
+    .dayview { display: flex; flex-direction: column; gap: 2.5mm; }
+    .dv-day { break-inside: avoid; page-break-inside: avoid; }
+    .dv-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      background: #3d2e1e; color: #fffef9;
+      padding: 1.4mm 2.5mm; border-radius: 4px 4px 0 0;
+    }
+    .dv-date { font-weight: 600; font-size: 9.5pt; }
+    .dv-meta { font-size: 7.5pt; opacity: .88; }
+    .dv-groups { padding: 1mm 0; }
+    .dv-group {
+      border-left: 2.5pt solid #c9a030;
+      padding: 1mm 0 1.5mm 2.5mm; margin-bottom: 1.5mm;
+    }
+    .dv-group-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; margin-bottom: 0.8mm;
+    }
+    .dv-gname { font-weight: 600; font-size: 9.5pt; color: var(--ink); }
+    .dv-gmeta { font-size: 7.5pt; color: var(--muted); white-space: nowrap; }
+    /* 每条明细一行: 时长 / 速度 / 遍数 / 内容 —— 不用表格, 天然不横滑 */
+    .dv-sess {
+      display: flex; align-items: baseline; gap: 2mm;
+      font-size: 9pt; line-height: 1.5; padding: 0.4mm 0;
+    }
+    .dv-dur { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; min-width: 30pt; }
+    .dv-tempo { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 600; min-width: 38pt; }
+    .dv-reps { font-size: 8pt; color: var(--muted); }
+    .dv-content { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+
+    /* ── 本周老师要求 (折叠) ── */
+    .assign-fold { margin: 0 0 2mm; }
+    .assign-fold-btn {
+      appearance: none; border: 1px solid #d9c9a8; background: #fdf8ec;
+      border-radius: 6px; padding: 1.4mm 2.5mm; cursor: pointer;
+      font-size: 8.5pt; color: #6b5320; font-weight: 600; text-align: left;
+      width: 100%;
+    }
+    .af-caret { display: inline-block; margin-right: 1.5mm; transition: transform .15s ease; }
+    .assign-fold-btn[aria-expanded="true"] .af-caret { transform: rotate(90deg); }
+    .assign-fold-body { margin-top: 1.5mm; }
+    .assign-fold-body[hidden] { display: none; }
+    .af-item {
+      border-left: 2pt solid #c9a030; padding: 1mm 0 1.5mm 2.5mm; margin-bottom: 1.5mm;
+    }
+    .af-name { font-size: 9pt; font-weight: 600; color: var(--ink); }
+    .af-metro { font-size: 8pt; color: var(--gold); font-weight: 600; margin-top: 0.4mm; }
+    .af-req { font-size: 8pt; color: var(--muted); line-height: 1.5; margin-top: 0.6mm; }
+    .overview {
+      display: flex; flex-wrap: wrap; gap: 1.5mm 3mm;
+      margin-bottom: 2mm; font-size: 7pt; color: var(--muted);
+    }
+    .overview .ov {
+      background: #f3efe6; border-radius: 3px; padding: 0.6mm 1.5mm;
+      display: inline-flex; align-items: center; gap: 1mm;
+    }
+    .overview .ov b { color: var(--ink); font-weight: 600; }
+    .overview .ov .ov-dot {
+      width: 4pt; height: 4pt; border-radius: 1pt;
+      display: inline-block; flex: 0 0 auto;
+    }
+
+    /* 折叠「本周老师要求」 (默认折叠, 点击展开) */
+    .req-fold {
+      border: 0.6pt solid var(--gold);
+      background: #fdf8ec;
+      border-radius: 4px;
+      padding: 1.6mm 2mm;
+      margin-bottom: 2.5mm;
+      break-inside: avoid;
+    }
+    .req-fold > summary {
+      cursor: pointer;
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.3px;
+      list-style: none;
+      display: flex; align-items: center; gap: 1.5mm;
+    }
+    .req-fold > summary::-webkit-details-marker { display: none; }
+    .req-fold > summary::before {
+      content: '▸';
+      font-size: 8pt;
+      transition: transform 0.15s ease;
+    }
+    .req-fold[open] > summary::before { transform: rotate(90deg); }
+    .req-fold[open] > summary { margin-bottom: 1.5mm; }
+    .req-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5mm 3mm;
+    }
+    .req-item {
+      border-left: 2pt solid var(--gold);
+      padding-left: 1.5mm;
+      min-width: 0;
+    }
+    .req-item-head {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 1.5mm;
+      flex-wrap: wrap;
+    }
+    .req-item-metro {
+      color: var(--gold);
+      font-weight: 600;
+      font-size: 8pt;
+    }
+    .req-text {
+      font-size: 7.8pt;
+      color: #4a3f32;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-top: 0.5mm;
+      line-height: 1.35;
+    }
+
+    /* 周期副标题 (页眉区补回「这周从哪天到哪天」, 与 PDF range_zh 同口径) */
+    .ovw-period {
+      font-size: 8pt;
+      color: var(--muted);
+      margin-bottom: 1.5mm;
+    }
+    .ovw-period b { color: var(--ink); font-weight: 600; }
+
+    /* ── 按科目视图: 科目卡 (同曲各天纵向叠放 + 提速跨度) ── */
+    .subj-list { display: flex; flex-direction: column; gap: 2.5mm; }
+    .subj-card {
+      border-left: 2.5pt solid var(--accent);
+      padding-left: 2mm;
+      break-inside: avoid;
+    }
+    .subj-head {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 1mm 2mm; margin-bottom: 0.8mm;
+    }
+    .subj-name { font-size: 10pt; font-weight: 700; color: var(--ink); }
+    .subj-meta {
+      font-size: 8pt; color: var(--muted);
+      display: inline-flex; align-items: baseline; gap: 2mm; flex-wrap: wrap;
+    }
+    .subj-tempo { color: var(--gold); font-weight: 700; }
+    .subj-dur { color: var(--accent); font-weight: 700; }
+    .subj-rows { display: flex; flex-direction: column; }
+    .subj-row {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 0.5mm 2.5mm;
+      padding: 0.5mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt;
+      min-width: 0;
+    }
+    .subj-row .s-date { color: var(--muted); white-space: nowrap; }
+    .subj-row .s-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .subj-row .s-reps { font-weight: 600; white-space: nowrap; }
+    .subj-row .s-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .subj-row .s-note {
+      color: var(--ink);
+      flex: 1 1 12mm;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    /* ── 按科目视图: 科目卡 (色条 + 科目名 + 速度跨度 + 跨日明细) ── */
+    .subject-list { display: flex; flex-direction: column; gap: 2mm; }
+    .subject-card {
+      border-left: 2.5pt solid var(--accent);
+      padding: 0.8mm 0 1mm 2mm;
+      break-inside: avoid;
+    }
+    .subject-head {
+      display: flex; align-items: baseline; gap: 1.5mm; flex-wrap: wrap;
+      margin-bottom: 0.6mm;
+    }
+    .subject-dot { width: 6pt; height: 6pt; border-radius: 1.5pt; flex: 0 0 auto; }
+    .subject-name { font-size: 10pt; font-weight: 700; color: var(--ink); }
+    .subject-meta {
+      display: inline-flex; align-items: baseline; gap: 2mm; flex-wrap: wrap;
+      font-size: 8pt; color: var(--muted);
+    }
+    .subject-meta .sm-tempo { color: var(--gold); font-weight: 700; }
+    .subject-meta .sm-reps { color: var(--muted); }
+    .subject-meta .sm-dur { color: var(--accent); font-weight: 700; }
+    /* 每条明细一行 flex (零 table → 零横滑) */
+    .subject-sess {
+      display: flex; align-items: baseline; gap: 2mm;
+      padding: 0.35mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt; min-width: 0;
+    }
+    .subject-sess .ss-date { color: var(--muted); white-space: nowrap; min-width: 34pt; }
+    .subject-sess .ss-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .subject-sess .ss-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .subject-sess .ss-reps { font-weight: 600; white-space: nowrap; }
+    .subject-sess .ss-note { flex: 1 1 12mm; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+
+    /* ── 按天视图: 日卡 (深棕日期条 → 科目 → 明细行) ── */
+    .ovw { margin-bottom: 1mm; }
+    .day-list { display: flex; flex-direction: column; gap: 2.5mm; }
+    .day-card { break-inside: avoid; }
+    .day-banner {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; flex-wrap: wrap;
+      background: #3d2e1e; color: #fffef9;
+      padding: 0.8mm 1.8mm; border-radius: 2px;
+      font-size: 9.5pt; font-weight: 600;
+    }
+    .day-banner .dh-meta { font-weight: 400; opacity: 0.9; font-size: 8.5pt; }
+    .day-subject {
+      margin: 1mm 0 0 0.5mm;
+      padding: 0.8mm 0 1mm 1.5mm;
+      border-left: 2pt solid var(--accent);
+      break-inside: avoid;
+    }
+    .day-subject-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 2mm; flex-wrap: wrap;
+      font-size: 9.2pt; font-weight: 700; color: var(--ink);
+    }
+    .day-subject-head .dsh-meta { font-weight: 500; color: var(--muted); font-size: 8pt; }
+    .day-sess {
+      display: flex; align-items: baseline; flex-wrap: wrap;
+      gap: 0.5mm 2.5mm;
+      padding: 0.4mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt;
+      min-width: 0;
+    }
+    .day-sess .ds-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .day-sess .ds-reps { font-weight: 600; white-space: nowrap; }
+    .day-sess .ds-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .day-sess .ds-note {
+      flex: 1 1 12mm; min-width: 0;
+      color: var(--ink); overflow-wrap: anywhere;
+    }
+
+    /* 手机端: 卡片流收紧 (保证 390px 零横滑) */
+    @media screen and (max-width: 767px) {
+      .req-list { grid-template-columns: 1fr; }
+      .subj-row, .day-sess { font-size: 8pt; }
+      .subj-name { font-size: 9.5pt; }
+    }
+  </style>
 </head>
 <body>
-  <div class="toolbar no-print">
-    <a class="btn btn-back" href="/report">← 报告</a>
-    <label for="stageSelect">阶段</label>
-    <select id="stageSelect" aria-label="选择 Stage"></select>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <a class="nav-back" href="/report" aria-label="返回报告">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <span class="nav-back-text">报告</span>
+      </a>
+
+      <div class="stage-control-wrap" id="stageControlWrap">
+        <div class="stepper-group">
+          <button type="button" class="step-btn" id="btnPrevStage" aria-label="上一个阶段" title="上一阶段（较早）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <button type="button" class="stage-trigger" id="stageTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="stagePicker">
+            <span class="trigger-stage num" id="triggerStage" data-role="trigger-stage">加载中…</span>
+            <span class="trigger-sep" aria-hidden="true">·</span>
+            <span class="trigger-dates num" id="triggerDates" data-role="trigger-dates"></span>
+            <svg class="trigger-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="step-btn" id="btnNextStage" aria-label="下一个阶段" title="下一阶段（较新）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="export-wrap" id="exportWrap">
+          <button type="button" class="btn-primary" id="btnExportPdf" title="导出 PDF（矢量）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+            <span>导出 PDF</span>
+          </button>
+          <button type="button" class="btn-primary btn-export-toggle" id="btnExportToggle" aria-haspopup="menu" aria-expanded="false" aria-label="导出选项">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="export-menu" id="exportMenu" role="menu" aria-label="导出选项">
+            <div class="export-menu-title">PDF 板式</div>
+            <a class="export-menu-item" role="menuitem" data-export-view="subject" href="#"><span class="em-name">按科目 · A4 竖版</span><span class="em-tag">默认</span></a>
+            <a class="export-menu-item" role="menuitem" data-export-view="table" href="#"><span class="em-name">全周总表 · A3 横版</span><span class="em-tag">矩阵</span></a>
+            <a class="export-menu-item" role="menuitem" data-export-view="group" href="#"><span class="em-name">按天 · A4 竖版</span><span class="em-tag">按日</span></a>
+            <div class="export-menu-sep"></div>
+            <label class="export-menu-check"><input type="checkbox" id="exportIncludeAssign"> <span>附本周老师要求</span></label>
+            <div class="export-menu-sep"></div>
+            <a class="export-menu-item export-menu-weak" role="menuitem" id="btnExportDownload" href="#"><span class="em-name">直接下载 PDF 文件</span><span class="em-tag">download</span></a>
+            <div class="export-menu-tip" id="exportWechatTip" hidden>微信内若无法直接保存，点右上角 ··· 在浏览器打开，或点「直接下载 PDF 文件」。</div>
+            <button type="button" class="export-menu-weak" id="btnNativePrint">浏览器原生打印…</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="subbar no-print">
     <div class="view-toggle" role="group" aria-label="展示样式">
-      <button type="button" id="viewGroup" class="active" data-view="group">分组</button>
+      <button type="button" id="viewSubject" class="active" data-view="subject">按科目</button>
+      <button type="button" id="viewDay" data-view="day">按天</button>
       <button type="button" id="viewTable" data-view="table">表格</button>
     </div>
-    <button type="button" class="btn btn-image" id="btnImage">导出图片</button>
-    <button type="button" class="btn btn-print" id="btnPrint">打印 / PDF</button>
-    <span class="hint">A4 · 勾选练习日 → 确认展示</span>
-    <span class="status" id="statusMsg"></span>
+    <div class="subbar-right">
+      <button type="button" class="filter-toggle" id="dayFilterToggle" aria-expanded="false" aria-controls="dayFilter">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span class="num" id="dayFilterLabel">练习日</span>
+      </button>
+      <span class="status" id="statusMsg"></span>
+    </div>
+  </div>
+  <!-- 手机端被降级时的轻提示 (自动切换为按科目视图) -->
+  <div class="view-hint no-print" id="viewHint" hidden>手机端已自动切换为按科目视图，导出 PDF 可选 A3 横版总表</div>
+
+  <!-- 兼容旧 JS/测试：保留隐藏 select（值语义 = stage_order） -->
+  <select id="stageSelect" class="sr-only-select" aria-hidden="true" tabindex="-1"></select>
+
+  <!-- 选 stage 后：勾选要展示的练习日（即选即生效） -->
+  <div class="day-filter no-print" id="dayFilter" aria-label="选择练习日">
+    <div class="day-filter-inner">
+      <span class="df-label">练习日</span>
+      <div class="df-checks" id="dayChecks"></div>
+      <div class="df-actions">
+        <button type="button" class="btn-ghost" id="daySelectAll">全选</button>
+        <button type="button" class="btn-ghost" id="daySelectNone">清空</button>
+      </div>
+      <div class="df-hint" id="dayFilterHint">勾选后立即更新报告</div>
+    </div>
   </div>
 
-  <!-- 选 stage 后：勾选要展示的练习日 -->
-  <div class="day-filter no-print" id="dayFilter" aria-label="选择练习日">
-    <span class="df-label">练习日</span>
-    <div class="df-checks" id="dayChecks"></div>
-    <div class="df-actions">
-      <button type="button" class="btn-ghost" id="daySelectAll">全选</button>
-      <button type="button" class="btn-ghost" id="daySelectNone">清空</button>
-      <button type="button" class="btn-apply" id="dayApply">确认展示</button>
+  <!-- Stage Picker (Popover on desktop / Bottom sheet on mobile) -->
+  <div class="picker-backdrop" id="pickerBackdrop" aria-hidden="true"></div>
+  <section class="stage-picker" id="stagePicker" role="dialog" aria-modal="true" aria-label="选择练习阶段">
+    <div class="sp-handle" aria-hidden="true"><span></span></div>
+    <div class="sp-head">
+      <div class="sp-head-row">
+        <h2 class="sp-title">选择阶段</h2>
+        <button type="button" class="sp-close" data-role="picker-close" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="sp-quick-jumps" data-role="quick-jumps"></div>
+      <div class="sp-search-wrap">
+        <svg class="sp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" class="sp-search" data-role="picker-search" placeholder="搜索阶段号 / 月份 / 曲目（如 35 / 12月 / 小看戏）" autocomplete="off">
+        <button type="button" class="sp-search-clear" data-role="picker-search-clear" aria-label="清除搜索">×</button>
+      </div>
+      <div class="sp-month-tabs" data-role="month-tabs" role="tablist" aria-label="按月份筛选"></div>
     </div>
-    <div class="df-hint" id="dayFilterHint">勾选要出现在表格中的日期，点「确认展示」刷新</div>
-  </div>
+    <div class="sp-body" data-role="picker-body"></div>
+  </section>
 
   <div class="stage-wrap">
     <div class="paper-scale" id="paperScale">
@@ -619,16 +1252,21 @@
   </div>
 
 <script src="/static/js/duration-fmt.js"></script>
+<script src="/static/js/stage-picker.js"></script>
 <script>
 (function () {
   var stageSelect = document.getElementById('stageSelect');
   var paper = document.getElementById('paper');
   var paperScale = document.getElementById('paperScale');
   var statusMsg = document.getElementById('statusMsg');
+  var dayFilterLabel = document.getElementById('dayFilterLabel');
+  var dayFilterToggle = document.getElementById('dayFilterToggle');
+  var dayFilterEl = document.getElementById('dayFilter');
   var stagesCache = [];
   var lastPayload = null;       // 全量 stage 数据
   var draftDays = {};           // 勾选草稿 date -> true
   var appliedDays = null;       // 已确认展示的日期 Set；null=尚未确认用全选
+  var stagePicker = null;
 
   function qsInit(name) {
     try {
@@ -636,16 +1274,56 @@
     } catch (e) { return null; }
   }
 
-  // view: group | table  默认分组；URL ?view= 与 localStorage 可记
-  var viewMode = (function () {
-    var fromUrl = qsInit('view');
-    if (fromUrl === 'table' || fromUrl === 'group') return fromUrl;
+  /* ── 视图路由 (方案 A-Strict, sprint-26123003 Phase 3) ──────────────────
+     视口分流:
+       <768px  → 只给「按科目 | 按天」两个 Tab, 隐藏「表格」, 且**不渲染** 36 列矩阵 DOM
+       >=768px → 「按科目 | 按天 | 表格」三个 Tab, 记住上次选择 (首次默认 按科目)
+     手机端带 ?view=table 打开 → 自动降级为「按科目」+ 一行轻提示.
+     页面 view id: subject=按科目, day=按天, table=表格
+       (导出 PDF 的 API view 参数是 subject|group|table, 见 buildExportUrl 映射)
+  */
+  var VIEW_SUBJECT = 'subject';
+  var VIEW_DAY = 'day';
+  var VIEW_TABLE = 'table';
+  var VIEW_PREF_KEY = 'stage-print-view';
+  // 科目色板: 与 Typst _common.typ 的 palette 严格一致 (8 色, P2-2)
+  // 网页与 PDF 必须同色, 否则第 9/10 科两处颜色不同
+  var SUBJECT_PALETTE = ['#c45c26', '#8b6914', '#3d6b59', '#4b6073',
+                         '#7c5366', '#a8763e', '#5b7a6b', '#946b4a'];
+  // <768px 判定: 与 CSS 断点 767px 对齐 (768px 起算桌面端)
+  function isMobileLayout() { return (window.innerWidth || 0) <= 767; }
+  function normalizeView(v) {
+    if (v === VIEW_SUBJECT || v === VIEW_DAY || v === VIEW_TABLE) return v;
+    // 旧值 'group' = 旧「按科目」Tab, 迁移到 subject
+    if (v === 'group') return VIEW_SUBJECT;
+    return null;
+  }
+  // 用户偏好 (记住上次选择): 与实际渲染的 viewMode 分开,
+  // 手机端降级只改 viewMode, 不覆盖偏好 (桌面端下次仍回到原选择)
+  var preferredView = (function () {
+    var fromUrl = normalizeView(qsInit('view'));
+    if (fromUrl) return fromUrl;
     try {
-      var ls = localStorage.getItem('stage-print-view');
-      if (ls === 'table' || ls === 'group') return ls;
+      var ls = normalizeView(localStorage.getItem(VIEW_PREF_KEY));
+      if (ls) return ls;
     } catch (e) {}
-    return 'group';
+    return VIEW_SUBJECT;
   })();
+  // 实际渲染的视图 (手机端 table → subject 降级)
+  var viewMode = preferredView;
+  var viewDowngraded = false;   // 手机端自动降级 (提示用)
+
+  function resolveViewMode() {
+    viewDowngraded = false;
+    if (isMobileLayout() && preferredView === VIEW_TABLE) {
+      viewMode = VIEW_SUBJECT;
+      viewDowngraded = true;
+    } else {
+      viewMode = preferredView;
+    }
+    return viewMode;
+  }
+  resolveViewMode();
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -697,6 +1375,12 @@
       else u.searchParams.delete('days');
     }
     history.replaceState(null, '', u.pathname + u.search);
+  }
+
+  function setDayDrawerOpen(open) {
+    if (!dayFilterEl) return;
+    dayFilterEl.classList.toggle('visible', !!open);
+    if (dayFilterToggle) dayFilterToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   /** 从全量 payload 按已确认日期过滤，并重算 summary / by_item */
@@ -777,9 +1461,11 @@
     if (!list.length) {
       panel.classList.remove('visible');
       box.innerHTML = '';
+      if (dayFilterLabel) dayFilterLabel.textContent = '无练习日';
+      if (dayFilterToggle) { dayFilterToggle.disabled = true; dayFilterToggle.setAttribute('aria-expanded', 'false'); }
       return;
     }
-    panel.classList.add('visible');
+    if (dayFilterToggle) dayFilterToggle.disabled = false;
     // 初始化草稿：优先已确认 / URL / 全选
     if (!Object.keys(draftDays).length) {
       if (appliedDays) {
@@ -798,8 +1484,24 @@
       cb.checked = !!draftDays[d.date];
       cb.addEventListener('change', function () {
         draftDays[d.date] = cb.checked;
+        // 至少保留 1 天：避免出现空报告
+        var anyChecked = false;
+        list.forEach(function (x) { if (draftDays[x.date]) anyChecked = true; });
+        if (!anyChecked) {
+          draftDays[d.date] = true;
+          cb.checked = true;
+          statusMsg.textContent = '请至少保留 1 天';
+          statusMsg.style.color = '#b23a48';
+        } else {
+          statusMsg.style.color = '';
+          statusMsg.textContent = '';
+        }
+        lab.classList.toggle('checked', !!cb.checked);
         updateDayFilterHint();
+        // Phase 1: 即选即生效（移除二次“确认展示”）
+        applyDaySelection(true);
       });
+      lab.classList.toggle('checked', !!cb.checked);
       lab.appendChild(cb);
       var t = document.createElement('span');
       t.textContent = fmtCnDate(d.date);
@@ -826,10 +1528,11 @@
     } else {
       appliedN = list.length;
     }
-    hint.textContent = '已勾选 ' + n + '/' + list.length + ' 天 · 当前展示 ' + appliedN + ' 天 · 改勾选后点「确认展示」';
+    hint.textContent = '已选 ' + n + '/' + list.length + ' 天 · 当前展示 ' + appliedN + ' 天（勾选后立即生效）';
+    if (dayFilterLabel) dayFilterLabel.textContent = '练习日 ' + n + '/' + list.length;
   }
 
-  function applyDaySelection() {
+  function applyDaySelection(silentEmpty) {
     if (!lastPayload) return;
     var list = availableDayList(lastPayload);
     var map = {};
@@ -841,8 +1544,11 @@
       }
     });
     if (n === 0) {
-      statusMsg.textContent = '请至少勾选一天';
-      statusMsg.style.color = '#b23a48';
+      if (!silentEmpty) {
+        statusMsg.textContent = '请至少勾选一天';
+        statusMsg.style.color = '#b23a48';
+      }
+      updateDayFilterHint();
       return;
     }
     statusMsg.style.color = '';
@@ -857,10 +1563,27 @@
   }
 
   function syncViewToggle() {
-    var g = document.getElementById('viewGroup');
+    var s = document.getElementById('viewSubject');
+    var d = document.getElementById('viewDay');
     var t = document.getElementById('viewTable');
-    if (g) g.classList.toggle('active', viewMode === 'group');
-    if (t) t.classList.toggle('active', viewMode === 'table');
+    if (s) s.classList.toggle('active', viewMode === VIEW_SUBJECT);
+    if (d) d.classList.toggle('active', viewMode === VIEW_DAY);
+    if (t) t.classList.toggle('active', viewMode === VIEW_TABLE);
+    // A-Strict: 手机端隐藏「表格」Tab (CSS 兜底 + JS 属性, 保证无障碍树里也不出现)
+    if (t) {
+      if (isMobileLayout()) {
+        t.setAttribute('aria-hidden', 'true');
+        t.setAttribute('tabindex', '-1');
+        t.classList.add('is-mobile-hidden');
+      } else {
+        t.removeAttribute('aria-hidden');
+        t.removeAttribute('tabindex');
+        t.classList.remove('is-mobile-hidden');
+      }
+    }
+    // 手机端被降级时的轻提示
+    var hint = document.getElementById('viewHint');
+    if (hint) hint.hidden = !viewDowngraded;
   }
 
   /** 分组=竖向；表格=横向矩阵 */
@@ -876,12 +1599,7 @@
         ? '@page { size: A3 landscape; margin: 0; }'  /* sprint 26080103 v2: A3 横向装 7 天 */
         : '@page { size: A4 portrait; margin: 0; }';
     }
-    var hint = document.querySelector('.toolbar .hint');
-    if (hint) {
-      hint.textContent = isTable
-        ? '表格 · A3 横向 · 屏上可横滑 · 打印按内容自动分页'  /* sprint-26080801: 不再"打印一页约 X%"误导 */
-        : '分组 · 可切换表格';  /* sprint-26080802: 删 "A4 竖向" 冗余 */
-    }
+    // 顶栏文案已精简为阶段选择器 + 导出按钮；打印模式状态仍由 statusMsg 显示
   }
 
   function a3PageHeightPx() {
@@ -895,7 +1613,8 @@
     paperScale.style.transform = '';
     var a3px = a3PageHeightPx();  /* sprint 26080103 v2: A3 横向 */
     var contentH = paper.scrollHeight;
-    var modeLabel = viewMode === 'table' ? '表格·横向' : '分组·竖向';
+    var modeLabel = viewMode === 'table' ? '表格·横向'
+                 : (viewMode === 'day' ? '按天·竖向' : '按科目·竖向');
     var nDays = (lastPayload && appliedDays)
       ? Object.keys(appliedDays).filter(function (k) { return appliedDays[k]; }).length
       : ((lastPayload && lastPayload.days) ? lastPayload.days.length : 0);
@@ -915,17 +1634,22 @@
     var sum = data.summary || {};
     /* PDF 内容标题保留中文 (sprint-26080804 round 3: 只改 document.title 为日期格式, 内容标题恢复中文) */
     var title = '竹笛练习明细 · Stage ' + (data.stage_order != null ? data.stage_order : '—');
-    /* sprint-26080802: 删 styleLabel 死代码 + 删 ph-sub 周期/上课日/截止/styleLabel 拼入 */
     var isTable = viewMode === 'table';
+    // 周期信息统一由下面的 .ovw-period 呈现, 这里不再重复拼 (P2-1)
+    // 负序早期大课 (stage_order < 0): 库里 stage_end 全是重叠的 2026-03-14,
+    // 拿它当截止日会误导老师 → 只显示上课日。
+    var isLegacyStage = false;
+    try { isLegacyStage = data.stage_order != null && parseFloat(data.stage_order) < 0; } catch (e) {}
+    var periodParts = [];
+    if (data.notes) periodParts.push('备注：' + data.notes);
     var html = '';
     if (isTable) html += '<div class="table-chrome">';
 
     html += '<div class="ph">';
     html += '<div>';
     html += '<div class="ph-title">' + esc(title) + '</div>';
-    /* sprint-26080802: 删 ph-sub "周期 X ~ Y · 上课日 · 截止 · styleLabel" 冗余 */
-    if (data.notes) {
-      html += '<div class="ph-sub">备注：' + esc(data.notes) + '</div>';
+    if (periodParts.length) {
+      html += '<div class="ph-sub">' + esc(periodParts.join(' · ')) + '</div>';
     }
     html += '</div>';
     html += '<div class="ph-stats">';
@@ -933,12 +1657,47 @@
     html += '<div>' + esc(sum.practice_days || 0) + ' 天 · ' + esc(sum.session_count || 0) + ' 次 · ' + esc(sum.item_count || 0) + ' 科</div>';
     html += '</div></div>';
 
+    // 周期副标题 (中文口吻, 与 mock 的 sheet-dates / PDF range_zh 同义):
+    // 老师一眼看到「这周从哪天到哪天」。表格视图不加 (A3 已密)。
+    if (!isTable && (data.stage_start || data.stage_end || data.lesson_date)) {
+      html += '<div class="ovw-period">';
+      if (isLegacyStage) {
+        // 负序早期大课: 库里 stage_end 是重叠的 2026-03-14, 不能当周期结束日显示
+        html += '早期大课';
+        if (data.lesson_date) html += ' · 上课日 <b>' + esc(fmtCnDate(data.lesson_date)) + '</b>';
+      } else {
+        html += '本周 <b>' + esc(fmtCnDate(data.stage_start || '') + ' ~ ' + fmtCnDate(data.stage_end || '')) + '</b>';
+        if (data.lesson_date) html += ' · 上课日 ' + esc(fmtCnDate(data.lesson_date));
+      }
+      html += '</div>';
+    }
+
     // 分组视图保留科目小计；表格视图靠表内数据
     var byItem = data.by_item || [];
     if (byItem.length && !isTable) {
-      html += '<div class="overview">';
+      // 科目时长占比横条 (对齐 Typst _common.typ 的 render-dist-bar):
+      // 一眼看出本周重心, 老师 2 秒判断练了什么
+      var palette = SUBJECT_PALETTE;
+      // 占比口径统一按 seconds (与占比条一致, P2-2); 变量名同步改 totalSec
+      var totalSec = 0;
       byItem.forEach(function (it) {
-        var pct = sum.total_minutes ? Math.round(it.minutes / sum.total_minutes * 100) : 0;
+        totalSec += DizicalDur.pick(it.seconds, it.minutes);
+      });
+      if (totalSec > 0) {
+        html += '<div class="dist-bar">';
+        byItem.forEach(function (it, i) {
+          var sec = DizicalDur.pick(it.seconds, it.minutes);
+          var w = (sec / totalSec * 100).toFixed(2);
+          if (parseFloat(w) <= 0) return;
+          html += '<span class="dist-seg" style="width:' + w + '%;background:' +
+                  palette[i % palette.length] + '"></span>';
+        });
+        html += '</div>';
+      }
+      html += '<div class="overview">';
+      byItem.forEach(function (it, i) {
+        var itSec = DizicalDur.pick(it.seconds, it.minutes);
+        var pct = totalSec ? Math.round(itSec / totalSec * 100) : 0;
         // 2026-09-28 FIX-4: 字段名统一成 reps (跟后端 _filter_payload_by_days 一致).
         // 原来读 it.total_reps, 后端 payload 里根本没有这个 key, 靠 undefined 兜底
         // 重算才能出数 —— 兜底一删就会静默显「—」.
@@ -946,12 +1705,171 @@
         var repsPart = rSum != null ? (rSum + '遍') : '—';
         // 26093002: 0 不可达。科目小计来自 duration_minutes>0 的 session，pick 后秒>0，chip 不会空出时长。
         var itDur = DizicalDur.fmt(DizicalDur.pick(it.seconds, it.minutes));
-        html += '<span class="ov"><b>' + esc(it.item_name) + '</b> ' + esc(itDur) + '/' + esc(it.session_count) + '次/' + repsPart + ' ' + pct + '%</span>';
+        html += '<span class="ov"><span class="ov-dot" style="background:' +
+                palette[i % palette.length] + '"></span><b>' + esc(it.item_name) +
+                '</b> ' + esc(itDur) + '/' + esc(it.session_count) + '次/' + repsPart + ' ' + pct + '%</span>';
       });
       html += '</div>';
     }
 
+    // 本周老师要求 (默认折叠; 数据源 = /stage-detail 已返回的 assignment_items)
+    var assigns = data.assignment_items || [];
+    if (assigns.length && !isTable) {
+      html += '<div class="assign-fold" id="assignFold">';
+      html += '<button type="button" class="assign-fold-btn" id="assignFoldBtn" aria-expanded="false">';
+      html += '<span class="af-caret">▸</span> 本周老师要求（' + assigns.length + ' 项）';
+      html += '</button>';
+      html += '<div class="assign-fold-body" id="assignFoldBody" hidden>';
+      assigns.forEach(function (a) {
+        var req = a.requirements || a.requirement || '';
+        html += '<div class="af-item">';
+        html += '<div class="af-name">' + esc(a.item || a.item_name || '未知') + '</div>';
+        if (a.metronome) {
+          html += '<div class="af-metro">' + esc(a.metronome) + '</div>';
+        }
+        if (req) {
+          html += '<div class="af-req">' + esc(req).replace(/\n/g, '<br>') + '</div>';
+        }
+        html += '</div>';
+      });
+      html += '</div></div>';
+    }
+
     if (isTable) html += '</div>'; // .table-chrome
+    return html;
+  }
+
+  /**
+   * 按天视图: 日卡流（深棕日期条 → 科目 → 明细行）
+   * 手机端零横滑的主力视图: 不用 36 列矩阵, 也不用六列窄表,
+   * 每条明细一行 flex 展示, 天然不产生横向滚动。
+   * (类名与 CSS 对齐: .day-list / .day-card / .day-banner / .day-subject / .day-sess)
+   */
+  function renderBodyDay(data) {
+    var days = data.days || [];
+    if (!days.length) {
+      return '<div class="err" style="padding:12px;">本阶段暂无练习明细 (session)</div>';
+    }
+    var html = '<div class="day-list">';
+    days.forEach(function (day) {
+      var dayDur = DizicalDur.fmt(DizicalDur.pick(day.total_seconds, day.total_minutes));
+      var dayMeta = (dayDur ? dayDur + ' · ' : '') + (day.session_count || 0) + ' 次';
+      html += '<section class="day-card">';
+      html += '<div class="day-banner">';
+      html += '<span class="day-banner-title num">' + esc(fmtCnDate(day.date)) + ' · ' + esc(day.date) + '</span>';
+      html += '<span class="dh-meta num">' + esc(dayMeta) + '</span>';
+      html += '</div>';
+      (day.groups || []).forEach(function (g) {
+        var gReps = null;
+        (g.sessions || []).forEach(function (s) {
+          if (s.reps != null) gReps = (gReps == null ? 0 : gReps) + s.reps;
+        });
+        var gDur = DizicalDur.fmt(DizicalDur.pick(g.seconds, g.minutes));
+        var gMeta = (gDur ? gDur + ' · ' : '') + (g.sessions || []).length + ' 次' +
+                    (gReps != null ? ' · ' + gReps + ' 遍' : '');
+        html += '<div class="day-subject">';
+        html += '<div class="day-subject-head">';
+        html += '<span class="subj-name">' + esc(g.item_name) + '</span>';
+        html += '<span class="dsh-meta num">' + esc(gMeta) + '</span>';
+        html += '</div>';
+        (g.sessions || []).forEach(function (s) {
+          var sessSec = DizicalDur.pick(s.duration_seconds, s.duration_minutes);
+          var tempo = s.tempo_bpm ? ((s.tempo_note || '') + '=' + s.tempo_bpm) : '';
+          var content = s.content ? esc(s.content) : '<span class="empty-content">（未填写）</span>';
+          html += '<div class="day-sess">';
+          html += '<span class="ds-dur num">' + esc(DizicalDur.short(sessSec)) + '</span>';
+          if (tempo) html += '<span class="ds-tempo num">' + esc(tempo) + '</span>';
+          if (s.reps != null) html += '<span class="ds-reps num">' + esc(s.reps) + '遍</span>';
+          html += '<span class="ds-note">' + content +
+                  (s.is_extra ? ' <span class="tag-extra">额外</span>' : '') + '</span>';
+          html += '</div>';
+        });
+        html += '</div>';
+      });
+      html += '</section>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  /**
+   * 按科目视图（手机/桌面都默认）: 科目为一级分组
+   * 每科一张卡: 色条 + 科目名 + 速度跨度(自动提炼) + 合计遍数 + 总时长, 下方纵向列出跨日明细。
+   * 与「按天」的区别: 这里按科目聚合, 能一眼看出同一首曲子的跨日进展 (如 ♩=60 → 82)。
+   * 零 <table>: 明细用 flex 行, 手机端天然不横滑。
+   */
+  function renderBodySubject(data) {
+    var byItem = data.by_item || [];
+    if (!byItem.length) {
+      return '<div class="err" style="padding:12px;">本阶段暂无练习明细 (session)</div>';
+    }
+    var palette = SUBJECT_PALETTE;
+    // item_id -> [ {date, sessions} ]，从 days 反查（按日期顺序）
+    var byItemDays = {};
+    (data.days || []).forEach(function (day) {
+      (day.groups || []).forEach(function (g) {
+        var id = g.item_id;
+        if (byItemDays[id] == null) byItemDays[id] = [];
+        byItemDays[id].push({ date: day.date, group: g });
+      });
+    });
+
+    var html = '<div class="subject-list">';
+    byItem.forEach(function (it, i) {
+      var id = it.item_id;
+      var color = palette[i % palette.length];
+      // 速度跨度: 收集该科所有 session 的 bpm 与主音符
+      var bpms = [], noteCount = {};
+      var repsTotal = null;
+      (byItemDays[id] || []).forEach(function (d) {
+        (d.group.sessions || []).forEach(function (s) {
+          if (s.tempo_bpm) bpms.push(s.tempo_bpm);
+          var n = (s.tempo_note || '').trim();
+          if (n) noteCount[n] = (noteCount[n] || 0) + 1;
+          if (s.reps != null) repsTotal = (repsTotal == null ? 0 : repsTotal) + s.reps;
+        });
+      });
+      var mainNote = '♩';
+      var bestN = 0;
+      Object.keys(noteCount).forEach(function (k) {
+        if (noteCount[k] > bestN) { bestN = noteCount[k]; mainNote = k; }
+      });
+      var tempoSpan = '';
+      if (bpms.length) {
+        var mn = Math.min.apply(null, bpms), mx = Math.max.apply(null, bpms);
+        tempoSpan = (mn === mx) ? (mainNote + '=' + mn) : (mainNote + '=' + mn + ' → ' + mx);
+      }
+      var itDur = DizicalDur.fmt(DizicalDur.pick(it.seconds, it.minutes));
+
+      html += '<section class="subject-card" style="border-left-color:' + color + '">';
+      html += '<div class="subject-head">';
+      html += '<span class="subject-dot" style="background:' + color + '"></span>';
+      html += '<span class="subject-name">' + esc(it.item_name) + '</span>';
+      html += '<span class="subject-meta num">';
+      if (tempoSpan) html += '<span class="sm-tempo">' + esc(tempoSpan) + '</span>';
+      if (repsTotal != null) html += '<span class="sm-reps">' + esc(repsTotal) + '遍</span>';
+      html += '<span class="sm-dur">' + esc(itDur) + '</span>';
+      html += '</span></div>';
+
+      // 跨日明细 (日期 → 每条 session 一行)
+      (byItemDays[id] || []).forEach(function (d) {
+        (d.group.sessions || []).forEach(function (s) {
+          var sessSec = DizicalDur.pick(s.duration_seconds, s.duration_minutes);
+          var tempo = s.tempo_bpm ? ((s.tempo_note || '') + '=' + s.tempo_bpm) : '';
+          var content = s.content ? esc(s.content) : '<span class="empty-content">（未填写）</span>';
+          html += '<div class="subject-sess">';
+          html += '<span class="ss-date num">' + esc(fmtCnDate(d.date)) + '</span>';
+          html += '<span class="ss-dur num">' + esc(DizicalDur.short(sessSec)) + '</span>';
+          if (tempo) html += '<span class="ss-tempo num">' + esc(tempo) + '</span>';
+          if (s.reps != null) html += '<span class="ss-reps num">' + esc(s.reps) + '遍</span>';
+          html += '<span class="ss-note">' + content +
+                  (s.is_extra ? ' <span class="tag-extra">额外</span>' : '') + '</span>';
+          html += '</div>';
+        });
+      });
+      html += '</section>';
+    });
+    html += '</div>';
     return html;
   }
 
@@ -1225,28 +2143,25 @@
     var title = 'Dizical-Practice-Detail-' + toYYMMDD(data.stage_start) + '-' + toYYMMDD(data.stage_end);
     document.title = title + (viewMode === 'table' ? '-Table' : '-Grouped') + (nShow < nAll ? '-' + nShow + 'days' : '');
 
-    /* sprint-26080802: 删生成时间 + styleLabel 冗余, pf 块只保留数据源标识 */
-    var now = new Date();
-    var pad = function (n) { return String(n).padStart(2, '0'); };
-    var gen = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
-      + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
-
     syncPaperMode();
     var html = renderHeader(viewData);
     if (viewMode === 'table') {
       if (!nShow) {
-        html += '<div class="err" style="padding:20px;">未选择练习日，请在上方勾选后点「确认展示」</div>';
+        html += '<div class="err" style="padding:20px;">未选择练习日，请至少勾选 1 天</div>';
       } else {
         html += renderBodyTable(viewData);
       }
+    } else if (viewMode === VIEW_DAY) {
+      html += nShow ? renderBodyDay(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     } else {
-      html += nShow ? renderBodyGroup(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
+      // VIEW_SUBJECT: 按科目聚合 (不是按天! renderBodyGroup 是按天, 别用错)
+      html += nShow ? renderBodySubject(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     }
-    /* sprint-26080802: pf 块只保留 "数据: practice_sessions · 展示 N/M 天", 删生成时间 + styleLabel */
     html += '<div class="pf"><span>数据: practice_sessions · 展示 ' + esc(nShow) + '/' + esc(nAll) + ' 天</span></div>';
 
     paper.innerHTML = html;
     syncViewToggle();
+    bindAssignFold();
     if (viewMode === 'table' && nShow) {
       requestAnimationFrame(function () {
         fillMatrixToPaper();
@@ -1256,6 +2171,18 @@
     } else {
       updatePreviewStatus();
     }
+  }
+
+  /** 本周老师要求折叠栏的展开/收起 */
+  function bindAssignFold() {
+    var btn = document.getElementById('assignFoldBtn');
+    var body = document.getElementById('assignFoldBody');
+    if (!btn || !body) return;
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      body.hidden = open;
+    });
   }
 
   /** 屏上: 矩阵可撑高, 不强制 fit. 打印前由 fillMatrixForPrint 处理. */
@@ -1313,9 +2240,13 @@
   }
 
   function setViewMode(mode) {
-    if (mode !== 'group' && mode !== 'table') return;
+    if (mode !== VIEW_SUBJECT && mode !== VIEW_DAY && mode !== VIEW_TABLE) return;
+    // A-Strict: 手机端不提供表格视图 (Tab 已隐藏, 这里再兜一层)
+    if (mode === VIEW_TABLE && isMobileLayout()) mode = VIEW_SUBJECT;
+    preferredView = mode;
     viewMode = mode;
-    try { localStorage.setItem('stage-print-view', mode); } catch (e) {}
+    viewDowngraded = false;
+    try { localStorage.setItem(VIEW_PREF_KEY, mode); } catch (e) {}
     var order = stageSelect.value || (lastPayload && lastPayload.stage_order);
     setQuery(order, viewMode, appliedDays);
     syncPaperMode();
@@ -1381,19 +2312,27 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         stagesCache = (res && res.stages) || [];
-        stageSelect.innerHTML = '';
-        if (!stagesCache.length) {
-          stageSelect.innerHTML = '<option value="">无 stage 数据</option>';
-          return;
+        if (!stagePicker) {
+          stagePicker = window.StagePicker.create({
+            trigger: document.getElementById('stageTrigger'),
+            backdrop: document.getElementById('pickerBackdrop'),
+            panel: document.getElementById('stagePicker'),
+            prevBtn: document.getElementById('btnPrevStage'),
+            nextBtn: document.getElementById('btnNextStage'),
+            hiddenSelect: stageSelect,
+            onSelect: function (stage) {
+              // 切换 stage 时重置日期筛选并加载明细
+              draftDays = {};
+              appliedDays = null;
+              if (stage && stage.stage_order != null) {
+                loadDetail({ stage_order: stage.stage_order });
+              }
+            }
+          });
         }
-        stagesCache.forEach(function (s) {
-          var opt = document.createElement('option');
-          opt.value = String(s.stage_order);
-          var label = 'Stage ' + s.stage_order + ' · ' + (s.stage_start || '') + ' ~ ' + (s.stage_end || '…');
-          if (s.lesson_date) label += ' (课 ' + s.lesson_date + ')';
-          opt.textContent = label;
-          stageSelect.appendChild(opt);
-        });
+        var initOrder = qs('stage_order');
+        stagePicker.setStages(stagesCache, initOrder);
+        return stagesCache;
       });
   }
 
@@ -1433,41 +2372,40 @@
     if (v) loadDetail({ stage_order: v });
   });
 
-  document.getElementById('viewGroup').addEventListener('click', function () {
-    setViewMode('group');
+  document.getElementById('viewSubject').addEventListener('click', function () {
+    setViewMode(VIEW_SUBJECT);
+  });
+  document.getElementById('viewDay').addEventListener('click', function () {
+    setViewMode(VIEW_DAY);
   });
   document.getElementById('viewTable').addEventListener('click', function () {
-    setViewMode('table');
+    setViewMode(VIEW_TABLE);
   });
 
+  // 练习日筛选：即选即生效（不需要“确认展示”）
+  if (dayFilterToggle) {
+    dayFilterToggle.addEventListener('click', function () {
+      var open = !dayFilterEl.classList.contains('visible');
+      setDayDrawerOpen(open);
+    });
+  }
   document.getElementById('daySelectAll').addEventListener('click', function () {
     if (!lastPayload) return;
     availableDayList(lastPayload).forEach(function (d) { draftDays[d.date] = true; });
     renderDayPicker(lastPayload);
+    applyDaySelection(true);
   });
   document.getElementById('daySelectNone').addEventListener('click', function () {
     if (!lastPayload) return;
     availableDayList(lastPayload).forEach(function (d) { draftDays[d.date] = false; });
     renderDayPicker(lastPayload);
-  });
-  document.getElementById('dayApply').addEventListener('click', function () {
-    applyDaySelection();
+    updateDayFilterHint();
+    statusMsg.textContent = '请至少勾选一天';
+    statusMsg.style.color = '#b23a48';
   });
 
   syncViewToggle();
   syncPaperMode();
-
-  document.getElementById('btnPrint').addEventListener('click', function () {
-    syncPaperMode();
-    // sprint 26080103: 打印前 fillMatrixForPrint (不清行高, 让浏览器自然分页)
-    if (viewMode === 'table') fillMatrixForPrint();
-    var scale = preparePrintZoom();
-    statusMsg.style.color = '';
-    statusMsg.textContent = scale < 0.999
-      ? '打印缩放 ' + Math.round(scale * 100) + '% · 自然分页'
-      : (viewMode === 'table' ? '打印 100% · A3 横向' : '打印 100% · A4 竖向');
-    setTimeout(function () { window.print(); }, 120);
-  });
 
   // sprint-26080801: iPad Safari WKWebView 忽略 @page A3 landscape, 实际渲染走 A4 portrait.
   // 兜底: beforeprint 直接改 paper 元素 width/height, 让 iOS 物理渲染时按 paper 实际尺寸出图.
@@ -1475,9 +2413,12 @@
     if (viewMode !== 'table') return;
     var isLs = true;
     var wMm = isLs ? 420 : 210;
-    var hMm = isLs ? 297 : 297;
+    // sprint-26123003: 删掉 minHeight 赋值 (原 '297mm')。
+    // 起因: iPhone Safari / Chrome iOS 的打印输出是美信纸竖排 (MediaBox 612x792pt = 279.4mm 高),
+    // 强制 min-height 297mm 会超出 17.6mm → 稳定溢出 1 张纯白第 2 页。
+    // 保留 paper.style.width = '420mm': 那是 sprint-26080801 (commit c3d1930) 为「iPad Safari
+    // 忽略 @page A3 landscape 导致 6 天矩阵只印出 4 天」专门加的兜底, 不能动。
     paper.style.width = wMm + 'mm';
-    paper.style.minHeight = hMm + 'mm';
     paper.style.maxWidth = 'none';
     paper.style.maxHeight = 'none';
     paper.style.margin = '0';
@@ -1506,89 +2447,138 @@
     window.addEventListener('afterprint', clearPrintPaperFix);
   }
 
-  // ── 导出图片 (sprint 26080103) ──
-  document.getElementById('btnImage').addEventListener('click', function () {
-    if (!lastPayload) {
-      statusMsg.textContent = '请先加载 stage';
-      statusMsg.style.color = '#b23a48';
-      return;
-    }
-    var btn = this;
+  // ── 导出 PDF (Phase 2: stage-export Typst 矢量直出) + 浏览器原生打印兜底 ──
+  function buildExportUrl(opts) {
     var order = stageSelect.value || (lastPayload && lastPayload.stage_order);
-    var daysParam = '';
+    if (order == null || order === '') return null;
+    var params = new URLSearchParams();
+    params.set('stage_order', String(order));
+    var view = (opts && opts.view) || 'subject';
+    params.set('view', view);
+    var includeAssign = !!(opts && opts.includeAssign);
+    if (includeAssign) params.set('include_assign', '1');
+    if (opts && opts.download) params.set('download', '1');
+    // 当前确认展示的日期过滤（与页面一致）
     if (appliedDays) {
       var keys = Object.keys(appliedDays).filter(function (k) { return appliedDays[k]; }).sort();
-      if (keys.length) daysParam = '&days=' + encodeURIComponent(keys.join(','));
+      if (keys.length) params.set('days', keys.join(','));
     }
-    var url = '/api/practices/stage-image?stage_order=' + encodeURIComponent(order) + daysParam;
-    btn.disabled = true;
-    var oldText = btn.textContent;
-    btn.textContent = '正在生成…';
-    statusMsg.style.color = '';
-    statusMsg.textContent = '正在生成图片…';
-    fetch(url, { method: 'POST', cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) { throw new Error('HTTP ' + r.status); }
-        var reader = r.body.getReader();
-        var dec = new TextDecoder();
-        var buf = '';
-        function pump() {
-          return reader.read().then(function (res) {
-            if (res.done) return;
-            buf += dec.decode(res.value, { stream: true });
-            var chunks = buf.split('\n\n');
-            buf = chunks.pop() || '';
-            chunks.forEach(function (chunk) {
-              var m = chunk.match(/^data: (.+)$/m);
-              if (!m) return;
-              var evt;
-              try { evt = JSON.parse(m[1]); } catch (e) { return; }
-              if (evt.type === 'status') {
-                statusMsg.textContent = evt.message;
-                statusMsg.style.color = '';
-              } else if (evt.type === 'error') {
-                statusMsg.textContent = '图片生成失败: ' + evt.message;
-                statusMsg.style.color = '#b23a48';
-                btn.disabled = false;
-                btn.textContent = oldText;
-              } else if (evt.type === 'done') {
-                statusMsg.textContent = '图片已存到 ' + evt.data.image_path;
-                statusMsg.style.color = '';
-                btn.disabled = false;
-                btn.textContent = oldText;
-                showImageModal(evt.data);
-              }
-            });
-            return pump();
-          });
-        }
-        return pump();
-      })
-      .catch(function (e) {
-        statusMsg.textContent = '图片生成失败: ' + e.message;
-        statusMsg.style.color = '#b23a48';
-        btn.disabled = false;
-        btn.textContent = oldText;
-      });
-  });
+    return '/api/practices/stage-export?' + params.toString();
+  }
 
-  function showImageModal(data) {
-    var modal = document.createElement('div');
-    modal.id = 'imageModal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;display:flex;align-items:center;justify-content:center;';
-    modal.innerHTML = '<div style="background:#fffef9;padding:24px;border-radius:12px;max-width:560px;width:90%;">' +
-      '<h3 style="margin:0 0 12px;color:#2c2416;font-size:18px;">图片已生成 ✓</h3>' +
-      '<p style="font-size:13px;color:#7a6a5a;margin:0 0 8px;">路径:</p>' +
-      '<pre style="background:#f5f0e6;padding:8px;border-radius:6px;font-size:12px;overflow-x:auto;margin:0 0 12px;">' + esc(data.image_path) + '</pre>' +
-      '<p style="font-size:13px;color:#7a6a5a;margin:0 0 12px;">Artifact ID: ' + esc(data.report_id) + ' · Stage ' + esc(data.stage_order) + '</p>' +
-      '<button type="button" class="btn-apply" id="modalClose" style="margin-right:8px;">好</button>' +
-      '<a href="' + esc(data.image_url) + '" target="_blank" rel="noopener" class="btn-apply" style="text-decoration:none;display:inline-block;">在浏览器打开</a>' +
-      '</div>';
-    document.body.appendChild(modal);
-    document.getElementById('modalClose').addEventListener('click', function () { modal.remove(); });
+  function syncExportMenu() {
+    var menu = document.getElementById('exportMenu');
+    var chk = document.getElementById('exportIncludeAssign');
+    var includeAssign = !!(chk && chk.checked);
+    var currentView = (viewMode === 'table') ? 'table' : (viewMode === 'day' ? 'day' : 'subject');
+    // 主按钮默认：按科目 A4；若当前在表格视图则导出表格
+    var primary = document.getElementById('btnExportPdf');
+    if (primary) primary.setAttribute('data-view', currentView);
+    var isDesktop = (window.innerWidth || 0) >= 768;
+    menu && menu.querySelectorAll('[data-export-view]').forEach(function (a) {
+      var v = a.getAttribute('data-export-view');
+      var url = buildExportUrl({ view: v, includeAssign: includeAssign, download: false });
+      if (url) a.setAttribute('href', url);
+      // 桌面端新标签打开: 否则当前页被 PDF 覆盖, 丢失筛选态; 移动端保持当前页
+      // 以顺畅唤起 iOS 原生 PDF 预览器。
+      if (isDesktop) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+      else { a.removeAttribute('target'); a.removeAttribute('rel'); }
+    });
+    // 直接下载入口 (微信兜底: attachment 头, 浏览器会存文件而不是内嵌预览)
+    var dl = document.getElementById('btnExportDownload');
+    if (dl) {
+      var durl = buildExportUrl({ view: currentView, includeAssign: includeAssign, download: true });
+      if (durl) dl.setAttribute('href', durl);
+    }
+    // 微信内置浏览器提示
+    var tip = document.getElementById('exportWechatTip');
+    if (tip) {
+      var isWechat = /MicroMessenger/i.test(navigator.userAgent || '');
+      tip.hidden = !isWechat;
+    }
+  }
+
+  var exportMenu = document.getElementById('exportMenu');
+  var exportToggle = document.getElementById('btnExportToggle');
+  var btnExportPdf = document.getElementById('btnExportPdf');
+  if (btnExportPdf) {
+    btnExportPdf.addEventListener('click', function () {
+      if (!lastPayload) { statusMsg.textContent = '请先加载阶段'; statusMsg.style.color = '#b23a48'; return; }
+      var v = btnExportPdf.getAttribute('data-view') || ((viewMode === 'table') ? 'table' : (viewMode === 'day' ? 'day' : 'subject'));
+      var chk = document.getElementById('exportIncludeAssign');
+      var url = buildExportUrl({ view: v, includeAssign: !!(chk && chk.checked), download: false });
+      if (!url) { statusMsg.textContent = '缺少 stage_order'; statusMsg.style.color = '#b23a48'; return; }
+      statusMsg.style.color = '';
+      statusMsg.textContent = '正在生成 PDF…';
+      window.location.href = url;
+      setTimeout(function () { if (statusMsg.textContent === '正在生成 PDF…') statusMsg.textContent = ''; }, 2500);
+    });
+  }
+  if (exportToggle && exportMenu) {
+    exportToggle.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      syncExportMenu();
+      exportMenu.classList.toggle('open');
+      exportToggle.setAttribute('aria-expanded', exportMenu.classList.contains('open') ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) {
+      if (!exportMenu.classList.contains('open')) return;
+      if (exportMenu.contains(e.target) || exportToggle.contains(e.target) || (btnExportPdf && btnExportPdf.contains(e.target))) return;
+      exportMenu.classList.remove('open');
+      exportToggle.setAttribute('aria-expanded', 'false');
+    });
+  }
+  var includeAssignChk = document.getElementById('exportIncludeAssign');
+  if (includeAssignChk) includeAssignChk.addEventListener('change', syncExportMenu);
+  // 菜单里的链接点击后收起
+  if (exportMenu) {
+    exportMenu.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-export-view]');
+      if (!a) return;
+      // 让默认跳转发生，同时收起菜单
+      syncExportMenu();
+      exportMenu.classList.remove('open');
+      if (exportToggle) exportToggle.setAttribute('aria-expanded', 'false');
+      statusMsg.style.color = '';
+      statusMsg.textContent = '正在生成 PDF…';
+      setTimeout(function () { if (statusMsg.textContent === '正在生成 PDF…') statusMsg.textContent = ''; }, 2500);
+    });
+  }
+  var nativePrintBtn = document.getElementById('btnNativePrint');
+  if (nativePrintBtn) {
+    nativePrintBtn.addEventListener('click', function () {
+      exportMenu && exportMenu.classList.remove('open');
+      syncPaperMode();
+      // sprint 26080103: 打印前 fillMatrixForPrint (不清行高, 让浏览器自然分页)
+      if (viewMode === 'table') fillMatrixForPrint();
+      var scale = preparePrintZoom();
+      statusMsg.style.color = '';
+      statusMsg.textContent = scale < 0.999
+        ? '打印缩放 ' + Math.round(scale * 100) + '% · 自然分页'
+        : (viewMode === 'table' ? '打印 100% · A3 横向' : '打印 100% · A4 竖向');
+      setTimeout(function () { window.print(); }, 120);
+    });
+  }
+  // 兼容旧测试锚点（btnPrint）: 若存在则等价触发原生打印
+  var btnPrintCompat = document.getElementById('btnPrint');
+  if (btnPrintCompat) {
+    btnPrintCompat.addEventListener('click', function () {
+      if (nativePrintBtn) nativePrintBtn.click(); else window.print();
+    });
   }
 
   window.addEventListener('resize', function () {
+    // A-Strict: 跨 768px 断点时要重新判 viewMode (桌面表格 → 手机必须降级, 不渲染矩阵 DOM)
+    var wasMobile = (window.__wasMobileLayout !== undefined) ? window.__wasMobileLayout : isMobileLayout();
+    var nowMobile = isMobileLayout();
+    window.__wasMobileLayout = nowMobile;
+    if (nowMobile !== wasMobile) {
+      resolveViewMode();
+      syncViewToggle();
+      if (lastPayload) renderPayload(lastPayload);
+      return;
+    }
     if (viewMode === 'table' && paper.querySelector('table.matrix')) {
       fillMatrixToPaper();
     }
@@ -1602,10 +2592,11 @@
   var initOrder = qs('stage_order');
   var initDate = qs('date');
   loadStagesThenDetail().then(function () {
-    if (initOrder) {
-      loadDetail({ stage_order: initOrder });
-    } else if (initDate) {
+    var picked = stagePicker ? stagePicker.getSelectedOrder() : null;
+    if (initDate) {
       loadDetail({ date: initDate });
+    } else if (picked != null) {
+      loadDetail({ stage_order: picked });
     } else if (stagesCache.length) {
       loadDetail({ stage_order: stagesCache[0].stage_order });
     } else {

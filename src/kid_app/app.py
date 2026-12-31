@@ -1,6 +1,7 @@
 """dizical 儿童版 Web 应用"""
 
 import datetime as dt
+import asyncio
 import json
 import os
 import re
@@ -9,7 +10,7 @@ import sys
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional, List, Tuple, Dict
+from typing import Optional, List, Tuple, Dict, Literal
 from urllib.parse import quote, unquote, urlsplit
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
@@ -17,7 +18,7 @@ sys.path.insert(0, str(_ROOT))
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from src.database import db
@@ -39,6 +40,8 @@ from src.kid_app.duration_fmt import (  # 口径 B + 秒字段注解
 )
 from src.kid_app.errors import ConflictError, NotFoundError, MaintenanceBlockedError  # Sprint 09 P0-12 (PR-D)
 from pydantic import ValidationError
+
+from src.kid_app.export_stage_pdf import render_stage_pdf
 
 # ─── App ───────────────────────────────────────────────────────────────────
 app = FastAPI(title="Bamboo Flute Practice")
@@ -1447,12 +1450,93 @@ def _build_stage_detail_payload(stage: dict) -> dict:
     }
 
 
-@app.get("/api/practices/stages")
-def api_practices_stages():
-    """历史 stage 列表 (打印页切换器用). 字段全字符串, JSON 安全."""
-    stages = db.list_stages()
-    out = []
-    for s in stages:
+def _safe_iso_date(v) -> Optional[str]:
+    s = _iso_date_field(v)
+    if not s:
+        return None
+    try:
+        dt.date.fromisoformat(s)
+    except Exception:
+        return None
+    return s
+
+
+def _stage_order_num(v) -> float:
+    try:
+        return float(v)
+    except Exception:
+        return 0.0
+
+
+def _aggregate_stage_rows(stages: List[dict], daily_rows: List[dict], today: dt.date) -> List[dict]:
+    """给 list_stages() 结果补齐练习聚合字段，并修正负序早期大课窗口/排序。"""
+    by_day: Dict[str, List[dict]] = {}
+    for row in daily_rows or []:
+        day = str(row.get("practice_date") or "")[:10]
+        if not day:
+            continue
+        by_day.setdefault(day, []).append(row)
+
+    def _window_agg(win_start: Optional[str], win_end: Optional[str]) -> Dict[str, object]:
+        start_s = _safe_iso_date(win_start)
+        end_s = _safe_iso_date(win_end)
+        if not start_s or not end_s or end_s < start_s:
+            return {
+                "practice_days": 0,
+                "total_seconds": 0,
+                "total_minutes": 0,
+                "session_count": 0,
+                "practiced_item_count": 0,
+                "top_items": [],
+            }
+        day_set = set()
+        total_seconds = 0
+        total_minutes = 0
+        session_count = 0
+        item_totals: Dict[str, int] = {}  # name -> seconds
+        for day, rows in by_day.items():
+            if day < start_s or day > end_s:
+                continue
+            day_set.add(day)
+            for r in rows:
+                sec = int(r.get("total_seconds") or 0)
+                mins = int(r.get("total_minutes") or 0)
+                cnt = int(r.get("session_count") or 0)
+                name = str(r.get("item_name") or "").strip() or f"科目#{r.get('item_id')}"
+                total_seconds += sec
+                total_minutes += mins
+                session_count += cnt
+                item_totals[name] = item_totals.get(name, 0) + sec
+        top_items = [name for name, _sec in sorted(item_totals.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+        return {
+            "practice_days": len(day_set),
+            "total_seconds": total_seconds,
+            "total_minutes": total_minutes,
+            "session_count": session_count,
+            "practiced_item_count": len(item_totals),
+            "top_items": top_items,
+        }
+
+    pos = [s for s in stages if _stage_order_num(s.get("stage_order")) > 0]
+    legacy = [s for s in stages if _stage_order_num(s.get("stage_order")) < 0]
+
+    # 正序：保持 list_stages() 的 DESC（通常已是按 stage_order DESC, id DESC）
+    pos.sort(key=lambda s: (_stage_order_num(s.get("stage_order")), int(s.get("id") or 0)), reverse=True)
+
+    # 负序：先按 lesson_date ASC 推算非重叠窗口，再反转为 lesson_date DESC 输出
+    legacy.sort(key=lambda s: (_safe_iso_date(s.get("lesson_date")) or "9999-12-31", int(s.get("id") or 0)))
+
+    today_s = today.isoformat()
+    out: List[dict] = []
+
+    for s in pos:
+        start_s = _safe_iso_date(s.get("stage_start"))
+        raw_end = _safe_iso_date(s.get("stage_end"))
+        end_s = raw_end or today_s
+        if end_s > today_s:
+            end_s = today_s
+        agg = _window_agg(start_s, end_s)
+        top_items = agg["top_items"] or list(s.get("assigned_items") or [])[:3]
         out.append({
             "id": s["id"],
             "stage_order": s.get("stage_order"),
@@ -1460,14 +1544,86 @@ def api_practices_stages():
             "stage_start": _iso_date_field(s.get("stage_start")),
             "stage_end": _iso_date_field(s.get("stage_end")),
             "item_count": s.get("item_count") or 0,
+            "assigned_items": list(s.get("assigned_items") or []),
+            "practice_days": agg["practice_days"],
+            "total_seconds": agg["total_seconds"],
+            "total_minutes": agg["total_minutes"],
+            "session_count": agg["session_count"],
+            "practiced_item_count": agg["practiced_item_count"],
+            "top_items": top_items,
+            "is_legacy": False,
+            "is_current": bool(start_s and start_s <= today_s and (raw_end is None or raw_end >= today_s)),
         })
+
+    legacy_out: List[dict] = []
+    legacy_cap = "2026-03-14"
+    for i, s in enumerate(legacy):
+        start_s = _safe_iso_date(s.get("stage_start"))
+        # 下一期 lesson_date 前一天
+        if i + 1 < len(legacy):
+            next_lesson = _safe_iso_date(legacy[i + 1].get("lesson_date"))
+            if next_lesson:
+                try:
+                    win_end = (dt.date.fromisoformat(next_lesson) - dt.timedelta(days=1)).isoformat()
+                except Exception:
+                    win_end = legacy_cap
+            else:
+                win_end = legacy_cap
+        else:
+            raw_end = _safe_iso_date(s.get("stage_end")) or legacy_cap
+            win_end = raw_end if raw_end <= legacy_cap else legacy_cap
+        if start_s and win_end < start_s:
+            win_end = start_s
+        agg = _window_agg(start_s, win_end)
+        top_items = agg["top_items"] or list(s.get("assigned_items") or [])[:3]
+        legacy_out.append({
+            "id": s["id"],
+            "stage_order": s.get("stage_order"),
+            "lesson_date": _iso_date_field(s.get("lesson_date")),
+            "stage_start": _iso_date_field(s.get("stage_start")),
+            "stage_end": None,  # 负序阶段隐藏重叠 end，前端按 is_legacy 展示
+            "item_count": s.get("item_count") or 0,
+            "assigned_items": list(s.get("assigned_items") or []),
+            "practice_days": agg["practice_days"],
+            "total_seconds": agg["total_seconds"],
+            "total_minutes": agg["total_minutes"],
+            "session_count": agg["session_count"],
+            "practiced_item_count": agg["practiced_item_count"],
+            "top_items": top_items,
+            "is_legacy": True,
+            "is_current": False,
+            "_lesson_date_sort": _safe_iso_date(s.get("lesson_date")) or "",
+        })
+
+    # 负序输出：lesson_date DESC（最新 #12 在前）
+    legacy_out.sort(key=lambda x: (x.get("_lesson_date_sort") or "", int(x.get("id") or 0)), reverse=True)
+    for x in legacy_out:
+        x.pop("_lesson_date_sort", None)
+
+    # is_current 兜底：若没有任何正序阶段覆盖今天，则把最新正序阶段标记为 current
+    if pos and not any(x.get("is_current") for x in out):
+        out[0]["is_current"] = True
+
+    return out + legacy_out
+
+
+@app.get("/api/practices/stages")
+def api_practices_stages():
+    """历史 stage 列表 (打印页切换器用). 字段全字符串/基础类型, JSON 安全."""
+    stages = db.list_stages()
+    try:
+        daily_rows = db.get_daily_item_practice_summary()
+    except Exception:
+        # 兜底：聚合失败不阻断旧字段（保持向后兼容）
+        daily_rows = []
+    out = _aggregate_stage_rows(stages, daily_rows, dt.date.today())
     return JSONResponse({"ok": True, "count": len(out), "stages": out})
 
 
 @app.get("/api/practices/stage-detail")
 def api_practices_stage_detail(
     date: Optional[str] = None,
-    stage_order: Optional[int] = None,
+    stage_order: Optional[float] = None,
 ):
     """Stage 维 session 明细 (按日→科目→session). 打印页数据源.
 
@@ -1497,12 +1653,67 @@ def api_practices_stage_detail(
     return JSONResponse(payload)
 
 
+@app.get("/api/practices/stage-export")
+async def api_practices_stage_export(
+    stage_order: Optional[float] = None,
+    date: Optional[str] = None,
+    days: Optional[str] = None,
+    view: Literal["subject", "table", "group", "day"] = "subject",
+    include_assign: bool = False,
+    download: bool = False,
+):
+    """Stage 维报告导出 PDF（服务端 Typst 矢量直出，无状态）。"""
+    stage = _resolve_stage(stage_order, date)
+    if not stage:
+        return JSONResponse(
+            {"ok": False, "error": "找不到 stage (stage_order/date 都不在已有 stage 范围内)"},
+            status_code=404,
+        )
+    payload = _build_stage_detail_payload(stage)
+    if payload.get("error"):
+        return JSONResponse({"ok": False, "error": payload["error"]}, status_code=400)
+    payload = _filter_payload_by_days(payload, days)
+
+    try:
+        pdf_bytes, missing = await render_stage_pdf(payload, view=view, include_assign=include_assign)
+    except asyncio.TimeoutError:
+        return JSONResponse({"ok": False, "error": "PDF 渲染超时（15s）"}, status_code=504)
+    except FileNotFoundError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"PDF 渲染失败: {e}"}, status_code=500)
+
+    # 文件名：Dizical-Practice-Detail-{YYMMDD}-{YYMMDD}-{Subject|Table|Grouped}[-{N}days].pdf
+    start = (payload.get("stage_start") or payload.get("lesson_date") or "")[:10]
+    end = (payload.get("stage_end") or payload.get("effective_end") or start)[:10]
+    def _yy(s: str) -> str:
+        s = (s or "").replace("-", "")
+        return s[2:8] if len(s) >= 8 else "000000"
+    view_label = {"subject": "Subject", "table": "Table", "group": "Grouped", "day": "Grouped"}.get(view, "Subject")
+    fname = f"Dizical-Practice-Detail-{_yy(start)}-{_yy(end)}-{view_label}"
+    # days 过滤时追加 -Ndays
+    if days:
+        keep_n = len([x for x in str(days).split(",") if x.strip()])
+        if keep_n > 0:
+            fname += f"-{keep_n}days"
+    fname += ".pdf"
+
+    disp = "attachment" if download else "inline"
+    headers = {
+        "Content-Disposition": f'{disp}; filename="{fname}"',
+        "Cache-Control": "no-store",
+    }
+    if missing:
+        headers["X-PDF-Missing-Glyphs"] = str(len(missing))
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
+
+
 # ─── API: stage 维 report 图片 (sprint-26080103) ──────────────────────────────
 # 走 hermes chat + FAL GPT Image 2, 跟月报 /api/practice-report/generate 同模式
 # 落盘到 data/reports/stage-{order}-{timestamp}.png, 写 report_artifacts 表 (新表)
 
 
-def _resolve_stage(stage_order: Optional[int], date: Optional[str]) -> Optional[dict]:
+def _resolve_stage(stage_order: Optional[float], date: Optional[str]) -> Optional[dict]:
     """复用 api_practices_stage_detail 内部 stage 查询逻辑 (提取为共用 helper)."""
     if stage_order is not None:
         # Sprint 26081001: stage_order 可能是浮点 (0.01-0.12 早期大课), 不再 int() 强制转
@@ -1561,252 +1772,6 @@ def _filter_payload_by_days(payload: dict, days_csv: Optional[str]) -> dict:
         "item_count": len(by_item),
     }
     return payload
-
-
-@app.post("/api/practices/stage-image")
-async def api_practices_stage_image(
-    stage_order: Optional[int] = None,
-    date: Optional[str] = None,
-    days: Optional[str] = None,
-):
-    """生成 stage 维 report 图片 (SSE 流式状态).
-
-    复用 _build_stage_detail_payload 的数据, 走 hermes + FAL GPT Image 2.
-    days: 可选, "2026-07-01,2026-07-02,..." 过滤; 不传=全 stage 日子.
-    落盘: data/reports/stage-{order}-{timestamp}.png
-    写表: report_artifacts (kind='stage_image', ref_id=stage_order)
-    """
-    from src.report_templates import build_stage_image_prompt
-    from src.database import db as _db  # noqa: F401  # 用 _db._get_connection() 写表
-
-    stage = _resolve_stage(stage_order, date)
-    if not stage:
-        return JSONResponse(
-            {"ok": False, "error": "找不到 stage (stage_order/date 都不在已有 stage 范围内)"},
-            status_code=404,
-        )
-    payload = _build_stage_detail_payload(stage)
-    if payload.get("error"):
-        return JSONResponse({"ok": False, "error": payload["error"]}, status_code=400)
-    payload = _filter_payload_by_days(payload, days)
-
-    project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-
-    from fastapi.responses import StreamingResponse
-    import json as _json
-    import threading
-    import queue as _q
-    from datetime import datetime as _dt
-
-    def _generate_stream():
-        result_queue: "_q.Queue" = _q.Queue()
-
-        def run_generation():
-            try:
-                result_queue.put(("status", "构建 prompt..."))
-                prompt, aspect_ratio = build_stage_image_prompt(payload, child_name())
-                result_queue.put(("status", f"Prompt 已构建（{len(prompt)} 字符）· {aspect_ratio}"))
-
-                import subprocess
-                import tempfile
-                result_queue.put(("status", "正在调用 hermes + FAL gpt-image-2 生成图片，约需 30-60 秒..."))
-                query = f"用 image_generate 工具生成图片，prompt 如下，aspect_ratio 用 {aspect_ratio}：\n\n{prompt}"
-                with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
-                    f.write(query)
-                    tmp_path = f.name
-                shell_cmd = f'hermes chat -q "$(cat {tmp_path})" -t image_gen --yolo -Q'
-                proc = subprocess.Popen(
-                    shell_cmd, shell=True,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    cwd=project_root, bufsize=1, text=True,
-                )
-                output_lines = []
-                stdout = proc.stdout
-                if stdout is not None:
-                    for line in stdout:
-                        line = line.rstrip()
-                        output_lines.append(line)
-                        result_queue.put(("output", line))
-                proc.wait(timeout=120)
-                output = "\n".join(output_lines)
-                result_queue.put(("status", f"hermes 进程结束 (exit={proc.returncode})"))
-                try:
-                    os.unlink(tmp_path)
-                except Exception:
-                    pass
-
-                # sprint-26080103 v2: 用新解析函数 (支持 markdown URL: 格式 + 4 种 pattern)
-                from src.kid_app.utils.image_extractor import extract_image_source
-                image_source = extract_image_source(output)
-                if not image_source:
-                    result_queue.put(("error", f"未找到图片。hermes 输出:\n{output[:500]}"))
-                    return
-
-                result_queue.put(("status", "图片已获取，正在保存..."))
-                report_dir = os.path.join(project_root, "data", "reports")
-                os.makedirs(report_dir, exist_ok=True)
-                ts = _dt.now().strftime("%Y%m%d-%H%M")
-                order = payload.get("stage_order")
-                filename = f"stage-{order}-{ts}.png"
-                dest_path = os.path.join(report_dir, filename)
-
-                # sprint-26080103 v2.1: 改用 urlopen + retry + ssl context, 解决 SSL EOF + timeout
-                # 老代码 urlretrieve 缺 retry + 缺 timeout, FAL CDN 偶发 UNEXPECTED_EOF
-                if image_source.startswith("http"):
-                    from src.kid_app.utils.image_extractor import _download_image_with_retry
-                    try:
-                        _download_image_with_retry(image_source, dest_path, result_queue=result_queue)
-                    except Exception as dl_err:
-                        result_queue.put(("error", f"下载 CDN 图片失败: {dl_err}"))
-                        return
-                else:
-                    import shutil
-                    shutil.copy2(image_source, dest_path)
-
-                result_queue.put(("status", "图片已保存，正在记录到数据库..."))
-                with _db._get_connection() as conn:
-                    cur = conn.cursor()
-                    # P0-2026-08-06: SQLite 走 INTEGER PRIMARY KEY AUTOINCREMENT + created_at TEXT,
-                    # MySQL 走 BIGINT PRIMARY KEY AUTO_INCREMENT + created_at DATETIME.
-                    # 整个 DDL 分支避免 SQLite 不认 BIGINT AUTOINCREMENT 报错.
-                    if db_adapter.is_mysql_env():
-                        _ddl = (
-                            "CREATE TABLE IF NOT EXISTS report_artifacts ("
-                            " id BIGINT PRIMARY KEY AUTO_INCREMENT,"
-                            " kind TEXT NOT NULL,"
-                            " ref_id TEXT,"
-                            " prompt TEXT,"
-                            " image_path TEXT NOT NULL,"
-                            " created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                            ")"
-                        )
-                    else:
-                        _ddl = (
-                            "CREATE TABLE IF NOT EXISTS report_artifacts ("
-                            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                            " kind TEXT NOT NULL,"
-                            " ref_id TEXT,"
-                            " prompt TEXT,"
-                            " image_path TEXT NOT NULL,"
-                            " created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                            ")"
-                        )
-                    cur.execute(_ddl)
-                    cur = db_adapter.execute(conn,
-                        "INSERT INTO report_artifacts (kind, ref_id, prompt, image_path) VALUES (?, ?, ?, ?)",
-                        ("stage_image", str(order) if order is not None else None, prompt, dest_path),
-                    )
-                    artifact_id = cur.lastrowid
-                    conn.commit()
-
-                result_queue.put(("done", {
-                    "ok": True,
-                    "report_id": artifact_id,
-                    "image_path": dest_path,
-                    "image_url": f"/api/practices/stage-image/file/{artifact_id}",
-                    "stage_order": order,
-                }))
-            except Exception as e:
-                result_queue.put(("error", str(e)))
-
-        thread = threading.Thread(target=run_generation, daemon=True)
-        thread.start()
-
-        while True:
-            try:
-                msg_type, msg_data = result_queue.get(timeout=125)
-            except _q.Empty:
-                yield f"data: {_json.dumps({'type': 'error', 'message': '生成超时（125秒）'})}\n\n"
-                break
-            if msg_type == "status":
-                yield f"data: {_json.dumps({'type': 'status', 'message': msg_data})}\n\n"
-            elif msg_type == "output":
-                yield f"data: {_json.dumps({'type': 'output', 'message': msg_data})}\n\n"
-            elif msg_type == "error":
-                yield f"data: {_json.dumps({'type': 'error', 'message': msg_data})}\n\n"
-                break
-            elif msg_type == "done":
-                yield f"data: {_json.dumps({'type': 'done', 'data': msg_data})}\n\n"
-                break
-
-        thread.join(timeout=5)
-
-    return StreamingResponse(
-        _generate_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
-
-
-@app.get("/api/practices/stage-image/file/{artifact_id}")
-def api_stage_image_file(artifact_id: int):
-    """返回 stage 维 report 图片文件 (跟月报 /api/practice-report/image/{id} 同款)."""
-    from src.database import db as _db
-    from fastapi.responses import FileResponse
-    with _db._get_connection() as conn:
-        cur = conn.cursor()
-        cur = db_adapter.execute(conn, "SELECT image_path FROM report_artifacts WHERE id=?", (artifact_id,))
-        row = cur.fetchone()
-    if not row:
-        return JSONResponse({"ok": False, "error": "report not found"}, status_code=404)
-    image_path = row["image_path"] if isinstance(row, dict) else row[0]
-    if not image_path or not os.path.exists(image_path):
-        return JSONResponse({"ok": False, "error": "image file missing"}, status_code=404)
-    return FileResponse(image_path, media_type="image/png")
-
-
-@app.get("/api/practices/stage-image/history")
-def api_stage_image_history(limit: int = 20):
-    """查最近 N 个 stage 维 report artifact."""
-    from src.database import db as _db
-    with _db._get_connection() as conn:
-        cur = conn.cursor()
-        # sprint-26080103: 同 POST handler, history 也建表 (老 db 没这表就建)
-        # P0-2026-08-06: SQLite / MySQL DDL 走两套 (关键字 AUTOINCREMENT vs AUTO_INCREMENT + INTEGER vs BIGINT)
-        if db_adapter.is_mysql_env():
-            _ddl = (
-                "CREATE TABLE IF NOT EXISTS report_artifacts ("
-                " id BIGINT PRIMARY KEY AUTO_INCREMENT,"
-                " kind TEXT NOT NULL,"
-                " ref_id TEXT,"
-                " prompt TEXT,"
-                " image_path TEXT NOT NULL,"
-                " created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                ")"
-            )
-        else:
-            _ddl = (
-                "CREATE TABLE IF NOT EXISTS report_artifacts ("
-                " id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                " kind TEXT NOT NULL,"
-                " ref_id TEXT,"
-                " prompt TEXT,"
-                " image_path TEXT NOT NULL,"
-                " created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                ")"
-            )
-        cur.execute(_ddl)
-        conn.commit()
-        cur = db_adapter.execute(conn,
-            "SELECT id, kind, ref_id, image_path, created_at FROM report_artifacts "
-            "WHERE kind='stage_image' ORDER BY id DESC LIMIT ?",
-            (limit,))
-        rows = cur.fetchall()
-    out = []
-    for r in rows:
-        out.append({
-            "id": r["id"] if isinstance(r, dict) else r[0],
-            "kind": r["kind"] if isinstance(r, dict) else r[1],
-            "stage_order": r["ref_id"] if isinstance(r, dict) else r[2],
-            "image_path": r["image_path"] if isinstance(r, dict) else r[3],
-            "image_url": f"/api/practices/stage-image/file/{r['id'] if isinstance(r, dict) else r[0]}",
-            "created_at": r["created_at"] if isinstance(r, dict) else r[4],
-        })
-    return JSONResponse({"ok": True, "artifacts": out})
 
 
 def _practice_date10(column: str) -> str:

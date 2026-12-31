@@ -22,7 +22,10 @@ COPY . /app
 
 # 设置 Python 路径 (让 uvicorn 能 import src.*)
 ENV PYTHONPATH=/app
-# Phase 1b: DATABASE_URL 由 CloudRun 控制台 env 注入 (不进 Dockerfile, 避免密码泄露)
+# Phase 2: 构建期硬门禁 —— 离线用容器自带字体 (ignore_system_fonts=True)
+# 编译含全部 18+ 音乐/简谱符号与中文粗/常规体的冒烟 PDF, 零系统字体依赖
+RUN python -m src.kid_app.export_stage_pdf --self-check
+
 # 容器默认用 SQLite /tmp (跟 spike 一致, 不会因缺 env 启动失败)
 # Sprint 08: 删旧 host:port 注释, 改为通用提示 — 实际地址由 CloudRun env 注入
 # 部署时在 CloudRun → 服务设置 → 环境变量 填 DATABASE_URL
