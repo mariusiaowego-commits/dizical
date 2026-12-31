@@ -1056,6 +1056,39 @@
       overflow-wrap: anywhere;
     }
 
+    /* ── 按科目视图: 科目卡 (色条 + 科目名 + 速度跨度 + 跨日明细) ── */
+    .subject-list { display: flex; flex-direction: column; gap: 2mm; }
+    .subject-card {
+      border-left: 2.5pt solid var(--accent);
+      padding: 0.8mm 0 1mm 2mm;
+      break-inside: avoid;
+    }
+    .subject-head {
+      display: flex; align-items: baseline; gap: 1.5mm; flex-wrap: wrap;
+      margin-bottom: 0.6mm;
+    }
+    .subject-dot { width: 6pt; height: 6pt; border-radius: 1.5pt; flex: 0 0 auto; }
+    .subject-name { font-size: 10pt; font-weight: 700; color: var(--ink); }
+    .subject-meta {
+      display: inline-flex; align-items: baseline; gap: 2mm; flex-wrap: wrap;
+      font-size: 8pt; color: var(--muted);
+    }
+    .subject-meta .sm-tempo { color: var(--gold); font-weight: 700; }
+    .subject-meta .sm-reps { color: var(--muted); }
+    .subject-meta .sm-dur { color: var(--accent); font-weight: 700; }
+    /* 每条明细一行 flex (零 table → 零横滑) */
+    .subject-sess {
+      display: flex; align-items: baseline; gap: 2mm;
+      padding: 0.35mm 0;
+      border-top: 0.5pt dotted #efe6d6;
+      font-size: 8.5pt; min-width: 0;
+    }
+    .subject-sess .ss-date { color: var(--muted); white-space: nowrap; min-width: 34pt; }
+    .subject-sess .ss-dur { color: var(--accent); font-weight: 700; white-space: nowrap; }
+    .subject-sess .ss-tempo { color: var(--gold); font-weight: 600; white-space: nowrap; }
+    .subject-sess .ss-reps { font-weight: 600; white-space: nowrap; }
+    .subject-sess .ss-note { flex: 1 1 12mm; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+
     /* ── 按天视图: 日卡 (深棕日期条 → 科目 → 明细行) ── */
     .ovw { margin-bottom: 1mm; }
     .day-list { display: flex; flex-direction: column; gap: 2.5mm; }
@@ -1169,6 +1202,8 @@
       <span class="status" id="statusMsg"></span>
     </div>
   </div>
+  <!-- 手机端被降级时的轻提示 (自动切换为按科目视图) -->
+  <div class="view-hint no-print" id="viewHint" hidden>手机端已自动切换为按科目视图，导出 PDF 可选 A3 横版总表</div>
 
   <!-- 兼容旧 JS/测试：保留隐藏 select（值语义 = stage_order） -->
   <select id="stageSelect" class="sr-only-select" aria-hidden="true" tabindex="-1"></select>
@@ -1251,6 +1286,10 @@
   var VIEW_DAY = 'day';
   var VIEW_TABLE = 'table';
   var VIEW_PREF_KEY = 'stage-print-view';
+  // 科目色板: 与 Typst _common.typ 的 palette 严格一致 (8 色, P2-2)
+  // 网页与 PDF 必须同色, 否则第 9/10 科两处颜色不同
+  var SUBJECT_PALETTE = ['#c45c26', '#8b6914', '#3d6b59', '#4b6073',
+                         '#7c5366', '#a8763e', '#5b7a6b', '#946b4a'];
   // <768px 判定: 与 CSS 断点 767px 对齐 (768px 起算桌面端)
   function isMobileLayout() { return (window.innerWidth || 0) <= 767; }
   function normalizeView(v) {
@@ -1542,6 +1581,9 @@
         t.classList.remove('is-mobile-hidden');
       }
     }
+    // 手机端被降级时的轻提示
+    var hint = document.getElementById('viewHint');
+    if (hint) hint.hidden = !viewDowngraded;
   }
 
   /** 分组=竖向；表格=横向矩阵 */
@@ -1593,12 +1635,13 @@
     /* PDF 内容标题保留中文 (sprint-26080804 round 3: 只改 document.title 为日期格式, 内容标题恢复中文) */
     var title = '竹笛练习明细 · Stage ' + (data.stage_order != null ? data.stage_order : '—');
     var isTable = viewMode === 'table';
+    // 周期信息统一由下面的 .ovw-period 呈现, 这里不再重复拼 (P2-1)
+    // 负序早期大课 (stage_order < 0): 库里 stage_end 全是重叠的 2026-03-14,
+    // 拿它当截止日会误导老师 → 只显示上课日。
+    var isLegacyStage = false;
+    try { isLegacyStage = data.stage_order != null && parseFloat(data.stage_order) < 0; } catch (e) {}
     var periodParts = [];
-    if (data.stage_start || data.stage_end) {
-      periodParts.push('周期 ' + (data.stage_start || '') + ' ~ ' + (data.stage_end || '…'));
-    }
-    if (data.lesson_date) periodParts.push('上课日 ' + data.lesson_date);
-    if (data.effective_end) periodParts.push('截止 ' + data.effective_end);
+    if (data.notes) periodParts.push('备注：' + data.notes);
     var html = '';
     if (isTable) html += '<div class="table-chrome">';
 
@@ -1608,31 +1651,43 @@
     if (periodParts.length) {
       html += '<div class="ph-sub">' + esc(periodParts.join(' · ')) + '</div>';
     }
-    if (data.notes) {
-      html += '<div class="ph-sub">备注：' + esc(data.notes) + '</div>';
-    }
     html += '</div>';
     html += '<div class="ph-stats">';
     html += '<div><strong>' + esc(DizicalDur.fmt(DizicalDur.pick(sum.total_seconds, sum.total_minutes)) || '0分') + '</strong></div>';
     html += '<div>' + esc(sum.practice_days || 0) + ' 天 · ' + esc(sum.session_count || 0) + ' 次 · ' + esc(sum.item_count || 0) + ' 科</div>';
     html += '</div></div>';
 
+    // 周期副标题 (中文口吻, 与 mock 的 sheet-dates / PDF range_zh 同义):
+    // 老师一眼看到「这周从哪天到哪天」。表格视图不加 (A3 已密)。
+    if (!isTable && (data.stage_start || data.stage_end || data.lesson_date)) {
+      html += '<div class="ovw-period">';
+      if (isLegacyStage) {
+        // 负序早期大课: 库里 stage_end 是重叠的 2026-03-14, 不能当周期结束日显示
+        html += '早期大课';
+        if (data.lesson_date) html += ' · 上课日 <b>' + esc(fmtCnDate(data.lesson_date)) + '</b>';
+      } else {
+        html += '本周 <b>' + esc(fmtCnDate(data.stage_start || '') + ' ~ ' + fmtCnDate(data.stage_end || '')) + '</b>';
+        if (data.lesson_date) html += ' · 上课日 ' + esc(fmtCnDate(data.lesson_date));
+      }
+      html += '</div>';
+    }
+
     // 分组视图保留科目小计；表格视图靠表内数据
     var byItem = data.by_item || [];
     if (byItem.length && !isTable) {
       // 科目时长占比横条 (对齐 Typst _common.typ 的 render-dist-bar):
       // 一眼看出本周重心, 老师 2 秒判断练了什么
-      var palette = ['#c45c26', '#8b6914', '#3d6b59', '#4b6073', '#7c5366',
-                     '#a8763e', '#5b7a6b', '#946b4a', '#6b8f3d', '#b04a6b'];
-      var totalMin = 0;
+      var palette = SUBJECT_PALETTE;
+      // 占比口径统一按 seconds (与占比条一致, P2-2); 变量名同步改 totalSec
+      var totalSec = 0;
       byItem.forEach(function (it) {
-        totalMin += DizicalDur.pick(it.seconds, it.minutes);
+        totalSec += DizicalDur.pick(it.seconds, it.minutes);
       });
-      if (totalMin > 0) {
+      if (totalSec > 0) {
         html += '<div class="dist-bar">';
         byItem.forEach(function (it, i) {
           var sec = DizicalDur.pick(it.seconds, it.minutes);
-          var w = (sec / totalMin * 100).toFixed(2);
+          var w = (sec / totalSec * 100).toFixed(2);
           if (parseFloat(w) <= 0) return;
           html += '<span class="dist-seg" style="width:' + w + '%;background:' +
                   palette[i % palette.length] + '"></span>';
@@ -1641,7 +1696,8 @@
       }
       html += '<div class="overview">';
       byItem.forEach(function (it, i) {
-        var pct = sum.total_minutes ? Math.round(it.minutes / sum.total_minutes * 100) : 0;
+        var itSec = DizicalDur.pick(it.seconds, it.minutes);
+        var pct = totalSec ? Math.round(itSec / totalSec * 100) : 0;
         // 2026-09-28 FIX-4: 字段名统一成 reps (跟后端 _filter_payload_by_days 一致).
         // 原来读 it.total_reps, 后端 payload 里根本没有这个 key, 靠 undefined 兜底
         // 重算才能出数 —— 兜底一删就会静默显「—」.
@@ -1729,6 +1785,87 @@
           html += '</div>';
         });
         html += '</div>';
+      });
+      html += '</section>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  /**
+   * 按科目视图（手机/桌面都默认）: 科目为一级分组
+   * 每科一张卡: 色条 + 科目名 + 速度跨度(自动提炼) + 合计遍数 + 总时长, 下方纵向列出跨日明细。
+   * 与「按天」的区别: 这里按科目聚合, 能一眼看出同一首曲子的跨日进展 (如 ♩=60 → 82)。
+   * 零 <table>: 明细用 flex 行, 手机端天然不横滑。
+   */
+  function renderBodySubject(data) {
+    var byItem = data.by_item || [];
+    if (!byItem.length) {
+      return '<div class="err" style="padding:12px;">本阶段暂无练习明细 (session)</div>';
+    }
+    var palette = SUBJECT_PALETTE;
+    // item_id -> [ {date, sessions} ]，从 days 反查（按日期顺序）
+    var byItemDays = {};
+    (data.days || []).forEach(function (day) {
+      (day.groups || []).forEach(function (g) {
+        var id = g.item_id;
+        if (byItemDays[id] == null) byItemDays[id] = [];
+        byItemDays[id].push({ date: day.date, group: g });
+      });
+    });
+
+    var html = '<div class="subject-list">';
+    byItem.forEach(function (it, i) {
+      var id = it.item_id;
+      var color = palette[i % palette.length];
+      // 速度跨度: 收集该科所有 session 的 bpm 与主音符
+      var bpms = [], noteCount = {};
+      var repsTotal = null;
+      (byItemDays[id] || []).forEach(function (d) {
+        (d.group.sessions || []).forEach(function (s) {
+          if (s.tempo_bpm) bpms.push(s.tempo_bpm);
+          var n = (s.tempo_note || '').trim();
+          if (n) noteCount[n] = (noteCount[n] || 0) + 1;
+          if (s.reps != null) repsTotal = (repsTotal == null ? 0 : repsTotal) + s.reps;
+        });
+      });
+      var mainNote = '♩';
+      var bestN = 0;
+      Object.keys(noteCount).forEach(function (k) {
+        if (noteCount[k] > bestN) { bestN = noteCount[k]; mainNote = k; }
+      });
+      var tempoSpan = '';
+      if (bpms.length) {
+        var mn = Math.min.apply(null, bpms), mx = Math.max.apply(null, bpms);
+        tempoSpan = (mn === mx) ? (mainNote + '=' + mn) : (mainNote + '=' + mn + ' → ' + mx);
+      }
+      var itDur = DizicalDur.fmt(DizicalDur.pick(it.seconds, it.minutes));
+
+      html += '<section class="subject-card" style="border-left-color:' + color + '">';
+      html += '<div class="subject-head">';
+      html += '<span class="subject-dot" style="background:' + color + '"></span>';
+      html += '<span class="subject-name">' + esc(it.item_name) + '</span>';
+      html += '<span class="subject-meta num">';
+      if (tempoSpan) html += '<span class="sm-tempo">' + esc(tempoSpan) + '</span>';
+      if (repsTotal != null) html += '<span class="sm-reps">' + esc(repsTotal) + '遍</span>';
+      html += '<span class="sm-dur">' + esc(itDur) + '</span>';
+      html += '</span></div>';
+
+      // 跨日明细 (日期 → 每条 session 一行)
+      (byItemDays[id] || []).forEach(function (d) {
+        (d.group.sessions || []).forEach(function (s) {
+          var sessSec = DizicalDur.pick(s.duration_seconds, s.duration_minutes);
+          var tempo = s.tempo_bpm ? ((s.tempo_note || '') + '=' + s.tempo_bpm) : '';
+          var content = s.content ? esc(s.content) : '<span class="empty-content">（未填写）</span>';
+          html += '<div class="subject-sess">';
+          html += '<span class="ss-date num">' + esc(fmtCnDate(d.date)) + '</span>';
+          html += '<span class="ss-dur num">' + esc(DizicalDur.short(sessSec)) + '</span>';
+          if (tempo) html += '<span class="ss-tempo num">' + esc(tempo) + '</span>';
+          if (s.reps != null) html += '<span class="ss-reps num">' + esc(s.reps) + '遍</span>';
+          html += '<span class="ss-note">' + content +
+                  (s.is_extra ? ' <span class="tag-extra">额外</span>' : '') + '</span>';
+          html += '</div>';
+        });
       });
       html += '</section>';
     });
@@ -2017,7 +2154,8 @@
     } else if (viewMode === VIEW_DAY) {
       html += nShow ? renderBodyDay(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     } else {
-      html += nShow ? renderBodyGroup(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
+      // VIEW_SUBJECT: 按科目聚合 (不是按天! renderBodyGroup 是按天, 别用错)
+      html += nShow ? renderBodySubject(viewData) : '<div class="err" style="padding:20px;">未选择练习日</div>';
     }
     html += '<div class="pf"><span>数据: practice_sessions · 展示 ' + esc(nShow) + '/' + esc(nAll) + ' 天</span></div>';
 
@@ -2103,8 +2241,12 @@
 
   function setViewMode(mode) {
     if (mode !== VIEW_SUBJECT && mode !== VIEW_DAY && mode !== VIEW_TABLE) return;
+    // A-Strict: 手机端不提供表格视图 (Tab 已隐藏, 这里再兜一层)
+    if (mode === VIEW_TABLE && isMobileLayout()) mode = VIEW_SUBJECT;
+    preferredView = mode;
     viewMode = mode;
-    try { localStorage.setItem('stage-print-view', mode); } catch (e) {}
+    viewDowngraded = false;
+    try { localStorage.setItem(VIEW_PREF_KEY, mode); } catch (e) {}
     var order = stageSelect.value || (lastPayload && lastPayload.stage_order);
     setQuery(order, viewMode, appliedDays);
     syncPaperMode();
@@ -2427,6 +2569,16 @@
   }
 
   window.addEventListener('resize', function () {
+    // A-Strict: 跨 768px 断点时要重新判 viewMode (桌面表格 → 手机必须降级, 不渲染矩阵 DOM)
+    var wasMobile = (window.__wasMobileLayout !== undefined) ? window.__wasMobileLayout : isMobileLayout();
+    var nowMobile = isMobileLayout();
+    window.__wasMobileLayout = nowMobile;
+    if (nowMobile !== wasMobile) {
+      resolveViewMode();
+      syncViewToggle();
+      if (lastPayload) renderPayload(lastPayload);
+      return;
+    }
     if (viewMode === 'table' && paper.querySelector('table.matrix')) {
       fillMatrixToPaper();
     }

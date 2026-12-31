@@ -100,7 +100,9 @@ STRUCT = r"""
     })),
     hasMatrix: !!q('#paper table.matrix'),
     // 真实 class: 按科目视图 -> .days > .day-block > .item-block; 按天视图 -> .dv-day
-    hasSubject: !!q('#paper .days .day-block .item-block'),
+    hasSubject: !!q('#paper .subject-card') && !q('#paper table.sess'),
+    viewHintVisible: (() => { const h = document.getElementById('viewHint');
+      return h ? (h.hidden === false && h.offsetHeight > 0) : false; })(),
     hasDay: !!q('#paper .day-card'),
     paperClass: paper ? paper.className : '',
     url: location.search,
@@ -253,7 +255,20 @@ def run_viewport(ws, base, w, h, mobile, label, cookie, stage):
             lambda o: o.get("hasDay") is True,
             st3))
     else:
-        # 手机端: 显式切到按科目 (模拟首次访问 / localStorage 无偏好) 再验证渲染
+        # 手机端带 ?view=table 打开 → 必须自动降级为按科目 + 显示提示 + 不渲染矩阵 DOM
+        if not open_page(ws, base, w, h, mobile, cookie, stage, view="table"):
+            results.append(check("mobile_view_table_downgrade", "页面渲染完成", False, "未就绪"))
+        else:
+            time.sleep(0.8)
+            st_t = evaluate(ws, STRUCT)
+            results.append(check(
+                "mobile_view_table_downgrade",
+                "手机端 ?view=table 自动降级: 提示可见 + 无矩阵 DOM + 渲染按科目",
+                lambda o: (o.get("viewHintVisible") is True
+                           and o.get("hasMatrix") is False
+                           and o.get("hasSubject") is True),
+                st_t))
+        # 显式切到按科目 (模拟首次访问 / localStorage 无偏好) 再验证渲染
         evaluate(ws, "(()=>{const s=document.getElementById('viewSubject');if(s)s.click();return true})()")
         time.sleep(1.2)
         st_m = evaluate(ws, STRUCT)

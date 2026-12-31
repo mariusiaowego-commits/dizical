@@ -156,12 +156,24 @@ def test_T13_pf_no_generated_time():
 
 
 def test_T14_ph_sub_period_optional():
-    """Phase 1: 周期副标题恢复为可读信息（按科目/按天审阅更清楚），不再锁死‘必须无周期’."""
+    """sprint-26123003: 周期信息统一由 .ovw-period 呈现, .ph-sub 只留备注 (不再重复两处)。
+
+    Stage 2 审计 P2-1: 原来 .ph-sub 拼 '周期 X ~ Y'、下面又出 .ovw-period 的
+    '本周 X ~ Y' → 同一信息显示两遍。现在周期只在 .ovw-period, 且负序早期大课
+    (stage_order < 0) 不显示库里重叠的 2026-03-14 截止日。
+    """
     html = _read_html()
-    assert "periodParts.push('周期 ' + (data.stage_start || '') + ' ~ ' + (data.stage_end || '…'));" in html
-    assert "periodParts.push('上课日 ' + data.lesson_date);" in html
-    assert "periodParts.push('截止 ' + data.effective_end);" in html
-    assert "html += '<div class=\"ph-sub\">' + esc(periodParts.join(' · ')) + '</div>';" in html
+    # .ph-sub 只承载备注
+    assert "periodParts.push('备注：' + data.notes);" in html
+    # 周期走 .ovw-period
+    assert "ovw-period" in html
+    assert "本周 <b>" in html
+    # 负序大课走 '早期大课' 分支, 不显示重叠截止日
+    assert "早期大课" in html
+    assert "isLegacyStage" in html
+    # 旧的重复拼接必须已移除
+    assert "periodParts.push('周期 '" not in html
+    assert "periodParts.push('截止 '" not in html
 
 
 def test_T15_dash_chars_unaffected_css():
