@@ -2,7 +2,7 @@
 #import "_common.typ": *
 
 #let d = load-data()
-#setup-page(paper: "a4", flipped: false, margin: (x: 10mm, y: 9mm))
+#show: setup-page.with(paper: "a4", flipped: false, margin: (x: 10mm, y: 9mm))
 
 #render-header(d, "按科目 · A4 竖版")
 #render-kpi-strip(d)

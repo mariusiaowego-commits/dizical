@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import weakref
 import json
 import logging
 import re
@@ -29,10 +30,9 @@ TYPST_DIR = Path(__file__).resolve().parent / "templates" / "typst"
 FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 CMAP_MANIFEST = FONTS_DIR / "cmap_ranges.json"
 
-_PDF_SEMAPHORE = asyncio.Semaphore(2)
-
-# 每个事件循环各持一个信号量 (见 render_stage_pdf 的说明)
-_SEMAPHORES_BY_LOOP: "dict[Any, asyncio.Semaphore]" = {}
+# 每个事件循环各持一个信号量 (见 render_stage_pdf 的说明)。
+# 用 WeakKeyDictionary: 循环被关闭/回收后, 对应信号量自动释放, 不泄漏。
+_SEMAPHORES_BY_LOOP: "weakref.WeakKeyDictionary[Any, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
 
 
 def _semaphore_for(loop: Any) -> asyncio.Semaphore:
@@ -56,7 +56,7 @@ def _load_cmap_ranges() -> List[Tuple[int, int]]:
         raw = json.loads(CMAP_MANIFEST.read_text(encoding="utf-8"))
     except FileNotFoundError:
         logger.warning("[stage-pdf] cmap_ranges.json 缺失，缺字巡检降级为全放行")
-        return []
+        return None  # 必须返回 None: 返回 [] 会被当成「空字库」→ 所有字符都误报缺字
     codepoint_ranges = raw.get("codepoint_ranges") or []
     ranges = [(int(a), int(b)) for a, b in codepoint_ranges]
     ranges.sort()
@@ -164,7 +164,14 @@ def build_export_context(
         range_zh = f"{s} ~ {e}" if s or e else ""
         start_iso = _iso10(stage_start) or _iso10(effective_end)
 
-    end_iso = _iso10(stage_end) if stage_end else _iso10(effective_end)
+    if is_legacy:
+        # 负序早期大课: 库里的 stage_end 全是重叠的 2026-03-14 (12 期都一样),
+        # 拿它当截止日会误导老师, 也让文件名带上一段并不存在的区间。
+        # 与 range_zh 口径一致: 用上课日 lesson_date。
+        effective_end = ""
+        end_iso = _iso10(lesson_date) or _iso10(stage_start)
+    else:
+        end_iso = _iso10(stage_end) if stage_end else _iso10(effective_end)
 
     def _yymmdd(iso: Optional[str]) -> str:
         if not iso or len(iso) < 10:
@@ -195,23 +202,46 @@ def build_export_context(
         pct = round(secs / item_totals_sec * 100) if item_totals_sec else 0
         bpms: List[int] = []
         reps_total = None
+        # 音符: 收集该科实际使用的主音符 (有 ♪ 的科目不能被错印成 ♩)
+        notes_seen: List[str] = []
         for day in (payload.get("days") or []):
             for g in (day.get("groups") or []):
                 if g.get("item_id") != iid:
                     continue
-                reps_total = g.get("reps") if g.get("reps") is not None else reps_total
+                # reps 在 session 上 (group 层没有 reps 字段)
+                if g.get("reps") is not None and reps_total is None:
+                    reps_total = g.get("reps")
                 for s in (g.get("sessions") or []):
                     b = s.get("tempo_bpm")
                     if b:
                         bpms.append(int(b))
+                    r = s.get("reps")
+                    if r is not None:
+                        reps_total = (reps_total or 0) + int(r)
+                    n = (s.get("tempo_note") or "").strip()
+                    if n and n not in notes_seen:
+                        notes_seen.append(n)
+        # 主音符: 取出现最多的那个 (平票取第一个)
+        main_note = "♩"
+        if notes_seen:
+            counts: Dict[str, int] = {}
+            for day in (payload.get("days") or []):
+                for g in (day.get("groups") or []):
+                    if g.get("item_id") != iid:
+                        continue
+                    for s in (g.get("sessions") or []):
+                        n = (s.get("tempo_note") or "").strip()
+                        if n:
+                            counts[n] = counts.get(n, 0) + 1
+            main_note = max(notes_seen, key=lambda n: (counts.get(n, 0), -notes_seen.index(n)))
         by_item_out.append({
             "item_id": iid,
             "name": name,
             "dur": _fmt_seconds(secs),
             "dur_sec": secs,
             "pct": pct,
-            "tempo": _tempo_span(bpms) if bpms else "-",
-            "tempo_note": "♩",
+            "tempo": _tempo_span(bpms, note=main_note) if bpms else "-",
+            "tempo_note": main_note,
             "reps_total": f"{reps_total}遍" if reps_total is not None else "-",
             "reps_has": reps_total is not None,
             "index": idx,
@@ -340,20 +370,32 @@ def find_missing_glyphs(ctx: dict) -> list[str]:
 
 
 # ── compile_stage_pdf_sync ──
-def compile_stage_pdf_sync(render_ctx: dict, view: ExportView = "subject") -> bytes:
+def compile_stage_pdf_sync(
+    render_ctx: dict,
+    view: ExportView = "subject",
+    timestamp: Optional[int] = None,
+) -> bytes:
     """同步调用 Typst 编译，零临时文件（sys_inputs 内存传参），强制 ignore_system_fonts=True。
 
     返回 PDF 字节流。失败抛 typst.TypstException / 普通异常，由调用方捕获。
+
+    timestamp: 传给 typst 的 PDF 创建时间 (UNIX 秒, 等价 SOURCE_DATE_EPOCH)。
+        不传则用当前时间 —— PDF 里的 /CreationDate 会随秒变化, 导致同一份数据
+        两次编译的字节不同 (并发负控测试会跨秒 Flaky)。单测传固定值即可复现。
     """
     tpl = TYPST_DIR / f"stage_{view}.typ"
     if not tpl.exists():
         raise FileNotFoundError(f"Typst 模板不存在: {tpl}")
+    kwargs: Dict[str, Any] = {}
+    if timestamp is not None:
+        kwargs["timestamp"] = int(timestamp)
     return typst.compile(
         str(tpl),
         root=str(TYPST_DIR),
         font_paths=[str(FONTS_DIR)],
         ignore_system_fonts=True,
         sys_inputs={"data": json.dumps(render_ctx, ensure_ascii=False)},
+        **kwargs,
     )
 
 
@@ -362,6 +404,7 @@ async def render_stage_pdf(
     payload: dict,
     view: ExportView = "subject",
     include_assign: bool = False,
+    timestamp: Optional[int] = None,
 ) -> Tuple[bytes, list[str]]:
     """FastAPI 路由唯一入口：Semaphore(2) 限流 + asyncio.to_thread + 15s 超时保护。
 
@@ -385,7 +428,7 @@ async def render_stage_pdf(
     sem = _semaphore_for(loop)
     async with sem:
         pdf_bytes = await asyncio.wait_for(
-            asyncio.to_thread(compile_stage_pdf_sync, ctx, view),
+            asyncio.to_thread(compile_stage_pdf_sync, ctx, view, timestamp),
             timeout=_COMPILE_TIMEOUT_SEC,
         )
     return pdf_bytes, missing
@@ -509,7 +552,8 @@ def _smoke_ctx() -> dict:
         "effective_end": "2026-08-15",
         "range_zh": "8月9日 ~ 8月15日",
         "range_yymmdd": "260809-260815",
-        "notes": "符号冒烟测试 ♩♪♬ 2̇ 3̇ 5̣ 5̲ 3͟ 1͡ ᵛ ▼ ➡ ⭑ ／ — “ ” ¯ ·",
+        # 必须含全部特殊符号 + 冷僻竹笛汉字, 否则 --self-check 测不到这批字
+        "notes": f"符号冒烟测试 {text}",
         "summary": {
             "total_seconds": 2520,
             "total_minutes": 42,

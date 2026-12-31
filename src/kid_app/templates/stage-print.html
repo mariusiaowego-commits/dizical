@@ -679,6 +679,13 @@
       padding: 8px 6px; font-size: 12px; color: #7a6a5a; cursor: pointer; border-radius: 6px;
     }
     .export-menu-weak:hover { background: #faf6ee; color: #2c2416; }
+    /* <a> 复用的弱入口: 需去掉下划线并继承块级排版 */
+    a.export-menu-weak { display: block; text-decoration: none; box-sizing: border-box; }
+    .export-menu-tip {
+      padding: 7px 6px; font-size: 11px; line-height: 1.5; color: #8a6a3a;
+      background: #fdf6e6; border-radius: 6px; margin: 4px 2px;
+    }
+    .export-menu-tip[hidden] { display: none; }
     .subbar {
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
       padding: 8px 16px;
@@ -884,6 +891,8 @@
             <div class="export-menu-sep"></div>
             <label class="export-menu-check"><input type="checkbox" id="exportIncludeAssign"> <span>附本周老师要求</span></label>
             <div class="export-menu-sep"></div>
+            <a class="export-menu-item export-menu-weak" role="menuitem" id="btnExportDownload" href="#"><span class="em-name">直接下载 PDF 文件</span><span class="em-tag">download</span></a>
+            <div class="export-menu-tip" id="exportWechatTip" hidden>微信内若无法直接保存，点右上角 ··· 在浏览器打开，或点「直接下载 PDF 文件」。</div>
             <button type="button" class="export-menu-weak" id="btnNativePrint">浏览器原生打印…</button>
           </div>
         </div>
@@ -1901,11 +1910,28 @@
     // 主按钮默认：按科目 A4；若当前在表格视图则导出表格
     var primary = document.getElementById('btnExportPdf');
     if (primary) primary.setAttribute('data-view', currentView);
+    var isDesktop = (window.innerWidth || 0) >= 768;
     menu && menu.querySelectorAll('[data-export-view]').forEach(function (a) {
       var v = a.getAttribute('data-export-view');
       var url = buildExportUrl({ view: v, includeAssign: includeAssign, download: false });
       if (url) a.setAttribute('href', url);
+      // 桌面端新标签打开: 否则当前页被 PDF 覆盖, 丢失筛选态; 移动端保持当前页
+      // 以顺畅唤起 iOS 原生 PDF 预览器。
+      if (isDesktop) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+      else { a.removeAttribute('target'); a.removeAttribute('rel'); }
     });
+    // 直接下载入口 (微信兜底: attachment 头, 浏览器会存文件而不是内嵌预览)
+    var dl = document.getElementById('btnExportDownload');
+    if (dl) {
+      var durl = buildExportUrl({ view: currentView, includeAssign: includeAssign, download: true });
+      if (durl) dl.setAttribute('href', durl);
+    }
+    // 微信内置浏览器提示
+    var tip = document.getElementById('exportWechatTip');
+    if (tip) {
+      var isWechat = /MicroMessenger/i.test(navigator.userAgent || '');
+      tip.hidden = !isWechat;
+    }
   }
 
   var exportMenu = document.getElementById('exportMenu');

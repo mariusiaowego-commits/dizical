@@ -286,17 +286,26 @@ def test_export_concurrent_no_data_mix(fake_db):
         return _kid_app._build_stage_detail_payload(stage)
 
     async def run():
+        # 固定 PDF 创建时间: 否则 /CreationDate 随秒变化, 同一份数据两次编译
+        # 字节不同 → 跨秒边界会 Flaky 失败。
+        FIXED_TS = 1735689600  # 2025-01-01T00:00:00Z
+
         # 串行基线
         base = {}
         for order in (1, -1):
-            pdf, _ = await _exp.render_stage_pdf(payload_for(order), view="subject")
+            pdf, _ = await _exp.render_stage_pdf(
+                payload_for(order), view="subject", timestamp=FIXED_TS
+            )
             base[order] = hashlib.sha256(pdf).hexdigest()
         assert base[1] != base[-1], "两个 stage 的 PDF 应不同"
 
         # 同一事件循环内并发 4 路 (Semaphore(2) 限流应排队而非报错)
         orders = [1, -1, 1, -1]
         results = await asyncio.gather(
-            *[_exp.render_stage_pdf(payload_for(o), view="subject") for o in orders]
+            *[
+                _exp.render_stage_pdf(payload_for(o), view="subject", timestamp=FIXED_TS)
+                for o in orders
+            ]
         )
         for order, (pdf, missing) in zip(orders, results):
             assert missing == [], f"并发下不应有缺字: {missing}"
@@ -305,3 +314,31 @@ def test_export_concurrent_no_data_mix(fake_db):
             )
 
     asyncio.run(run())
+
+
+def test_export_table_is_a3_landscape(fake_db):
+    """stage_table 必须是 A3 横排 (1190.55 x 841.89 pt)。
+
+    回归保护: setup-page 曾写成普通函数, `set page(...)` 在函数块返回后销毁,
+    导致 A3 横排静默退回 A4 竖排 (595 x 842) —— 肉眼只看内容不易发现,
+    必须断言 MediaBox。
+
+    不依赖 pypdfium2 (PNG 链路已退役, 不能为测试引入生产依赖):
+    直接从 PDF 字节里正则取 /MediaBox。
+    """
+    import re
+
+    from src.kid_app import app as _kid_app
+    from src.kid_app.export_stage_pdf import build_export_context, compile_stage_pdf_sync
+
+    stage = _kid_app.db.get_stage_by_order(1)
+    payload = _kid_app._build_stage_detail_payload(stage)
+    ctx = build_export_context(payload, view="table", include_assign=False)
+    pdf = compile_stage_pdf_sync(ctx, view="table")
+
+    m = re.search(rb"/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]", pdf)
+    assert m, "PDF 里找不到 /MediaBox"
+    x0, y0, x1, y1 = (float(g) for g in m.groups())
+    w, h = x1 - x0, y1 - y0
+    assert w > 1100, f"table 视图应为 A3 横排 (宽 ~1190pt), 实测宽 {w:.1f}pt"
+    assert w > h, f"table 视图应横向, 实测 {w:.1f} x {h:.1f}"

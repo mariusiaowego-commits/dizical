@@ -19,10 +19,14 @@
 #let pal(i) = palette.at(calc.rem(i, palette.len()))
 #let font-stack = ("Noto Serif CJK SC", "DejaVu Sans", "Noto Sans Symbols2")
 
-#let setup-page(paper: "a4", flipped: false, margin: (x: 10mm, y: 9mm)) = {
+// 页面/文字设置必须用 show rule 包装, 不能写成普通函数:
+// 普通函数里的 `set page(...)` / `set text(...)` 在函数块返回后立即销毁,
+// 会导致纸张尺寸、底色、字体回退链、边距全部丢失 (实测 A3 横排会退回 A4 竖排)。
+#let setup-page(paper: "a4", flipped: false, margin: (x: 10mm, y: 9mm), body) = {
   set page(paper: paper, flipped: flipped, margin: margin, fill: c-paper)
   set text(font: font-stack, size: 9pt, fill: c-ink, lang: "zh", region: "CN")
   set par(leading: 0.58em)
+  body
 }
 
 #let render-header(d, view-label) = {

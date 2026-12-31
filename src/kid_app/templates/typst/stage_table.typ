@@ -2,7 +2,7 @@
 #import "_common.typ": *
 
 #let d = load-data()
-#setup-page(paper: "a3", flipped: true, margin: (x: 8mm, y: 8mm))
+#show: setup-page.with(paper: "a3", flipped: true, margin: (x: 8mm, y: 8mm))
 
 #render-header(d, "全周总表 · A3 横版")
 #render-kpi-strip(d)
