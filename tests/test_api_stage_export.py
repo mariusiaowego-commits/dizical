@@ -342,3 +342,27 @@ def test_export_table_is_a3_landscape(fake_db):
     w, h = x1 - x0, y1 - y0
     assert w > 1100, f"table 视图应为 A3 横排 (宽 ~1190pt), 实测宽 {w:.1f}pt"
     assert w > h, f"table 视图应横向, 实测 {w:.1f} x {h:.1f}"
+
+
+def test_export_route_not_shadowed_by_date_path(fake_db):
+    """回归保护: /api/practices/stage-export 不能被 /api/practices/{date_str} 抢走。
+
+    事故记录 (2026-12-31): 长期运行的服务没重启 → 请求落到 {date_str} 路由 →
+    `dt.date.fromisoformat('stage-export')` 抛错 → 返回 {"error":"无效日期格式"}。
+    根因是 FastAPI 按注册顺序匹配, 所以 stage-export 必须注册在 {date_str} 之前。
+    这个断言直接对比两个路由在 app.routes 里的下标顺序, 不依赖运行中的服务版本。
+    """
+    from src.kid_app import app as _kid_app
+
+    paths = [getattr(r, "path", "") for r in _kid_app.app.routes]
+    assert "/api/practices/stage-export" in paths, "stage-export 路由未注册"
+    assert "/api/practices/{date_str}" in paths, "{date_str} 路由未注册"
+    i_export = paths.index("/api/practices/stage-export")
+    i_date = paths.index("/api/practices/{date_str}")
+    assert i_export < i_date, (
+        f"stage-export 注册在 {{date_str}} 之后 (下标 {i_export} >= {i_date}) → "
+        "请求会被日期路由抢走并返回「无效日期格式」"
+    )
+    # 同样检查 stage-detail (历史遗留的同类路由)
+    i_detail = paths.index("/api/practices/stage-detail")
+    assert i_detail < i_date, "stage-detail 注册在 {date_str} 之后"
