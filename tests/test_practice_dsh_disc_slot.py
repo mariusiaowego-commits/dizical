@@ -24,7 +24,7 @@ def test_disc_layer_is_linked_from_a_card_only():
 
 
 def test_version_bumped_and_host_geometry_untouched():
-    assert "var DSH_VERSION = 'v3.78';" in DSH
+    assert "var DSH_VERSION = 'v3.79';" in DSH
     assert "html.cz-top-docked body { padding: 36px 0 0 !important; }" in DSH
     assert "--cz-card-shadow:0 1px 2px rgba(44, 62, 80, 0.10), 0 7px 16px -6px rgba(44, 62, 80, 0.28);" in DSH
 

@@ -60,7 +60,9 @@
   var inserted = mode === 'run' || mode === 'pause';
   var insertTl = null;
   var ejectTl = null;
+  var swapTl = null;
   var spinTween = null;
+  var spinResetTween = null;
   var spinScale = 0;
   var sparkRAF = 0;
   var sparkLast = 0;
@@ -68,6 +70,25 @@
   var sparkAcc = [0, 0];
   var clawT = { L: inserted ? 1 : 0.28, R: inserted ? 1 : 0.28 };
   var metrics = { d: 240, seam: 12, w: 420 };
+  var moSkin = null;
+  var moSession = null;
+  var ro = null;
+  var pollTimer = 0;
+  var overlayCleanups = [];
+  var slotHandle = null;
+  var ovHandle = null;
+  var zoomHandle = null;
+  var hasMountedOnce = false;
+  var surfaceReady = false;
+  var modeChanging = false;
+  var overlayWired = false;
+  var swapPendingKey = '';
+  var ovBtn = null;
+  var ovZoom = null;
+  var ovArt = null;
+  var ovCaption = null;
+  var ovClose = null;
+  var ovHiddenImgs = [];
 
   function docOf(node) { return node.ownerDocument || document; }
   function el(doc, tag, cls) {
@@ -288,11 +309,19 @@
 
   var bay = el(doc, 'div', 'dsh-disc-bay');
   var move = el(doc, 'div', 'dsh-disc-move');
-  move.appendChild(el(doc, 'div', 'dsh-disc-edge'));
-  var spin = el(doc, 'div', 'dsh-disc-spin');
-  spin.innerHTML = discArt();
-  var spec = el(doc, 'div', 'dsh-disc-spec');
-  spec.innerHTML = discSpec();
+  var spin;
+  var spec;
+  if (window.__dshDiscSurface && typeof window.__dshDiscSurface.create === 'function') {
+    slotHandle = window.__dshDiscSurface.create(doc, { uid: 'slot', variant: 'slot' });
+    slotHandle.mount = root;
+    move.appendChild(slotHandle.edge);
+    spin = slotHandle.spin;
+    spec = slotHandle.spec;
+  } else {
+    move.appendChild(el(doc, 'div', 'dsh-disc-edge'));
+    spin = el(doc, 'div', 'dsh-disc-spin');
+    spec = el(doc, 'div', 'dsh-disc-spec');
+  }
   var hit = el(doc, 'button', 'dsh-disc-hit');
   hit.type = 'button';
   hit.setAttribute('aria-label', '查看曲目完整信息');
@@ -388,41 +417,10 @@
     }
     staticBar.setAttribute('data-state', cur ? 'has-cur' : 'no-cur');
     staticBar.setAttribute('data-mode', mode === 'run' ? 'run' : (mode === 'pause' ? 'pause' : 'prep'));
+    if (surfaceReady) syncDiscSurface({ animate: true });
   }
   updateStaticBar();
-  window.setInterval(function () { try { updateStaticBar(); } catch (e) {} }, 400);
-
-  function discArt() {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" aria-hidden="true">' +
-      '<defs><radialGradient id="dshDiscBase" cx="42%" cy="38%" r="68%">' +
-      '<stop offset="0%" stop-color="#FFFDF8"/><stop offset="68%" stop-color="#F6EFE2"/><stop offset="100%" stop-color="#E7DEC9"/>' +
-      '</radialGradient></defs>' +
-      '<circle r="98" fill="url(#dshDiscBase)"/>' +
-      '<circle r="96.5" fill="none" stroke="#2C3E50" stroke-opacity="0.42" stroke-width="1"/>' +
-      '<circle r="91" fill="none" stroke="#D4AF37" stroke-opacity="0.32" stroke-width="0.75"/>' +
-      '<path d="M -72.8 -37.2 A 81.8 81.8 0 0 1 68.2 -45.2" fill="none" stroke="#FF6B6B" stroke-width="13" opacity="0.92"/>' +
-      '<path d="M 73.5 35.8 A 81.8 81.8 0 0 1 12.6 80.8" fill="none" stroke="#D4AF37" stroke-width="9" opacity="0.78"/>' +
-      '<circle cx="2.5" cy="-2" r="70" fill="none" stroke="#2C3E50" stroke-opacity="0.18" stroke-width="1.1"/>' +
-      '<circle cx="2" cy="-1.5" r="61" fill="none" stroke="#FF6B6B" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="36 14 10 14"/>' +
-      '<circle r="43" fill="none" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="22 8"/>' +
-      '<circle r="32" fill="#FFFDFB" fill-opacity="0.65" stroke="#2C3E50" stroke-opacity="0.16"/>' +
-      '<circle r="19" fill="#E8E4DC" fill-opacity="0.55" stroke="#2C3E50" stroke-opacity="0.24"/>' +
-      '<circle r="14" fill="#1C2127"/>' +
-      '</svg>';
-  }
-  function discSpec() {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" aria-hidden="true">' +
-      '<defs><linearGradient id="dshDiscSheen" x1="15%" y1="5%" x2="85%" y2="95%">' +
-      '<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46"/>' +
-      '<stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.06"/>' +
-      '<stop offset="52%" stop-color="#2C3E50" stop-opacity="0.04"/>' +
-      '<stop offset="76%" stop-color="#FFFFFF" stop-opacity="0.22"/>' +
-      '<stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>' +
-      '</linearGradient></defs>' +
-      '<circle r="98" fill="url(#dshDiscSheen)"/>' +
-      '<circle r="97.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="1"/>' +
-      '</svg>';
-  }
+  pollTimer = window.setInterval(function () { try { updateStaticBar(); } catch (e) {} }, 400);
 
 
   function ensureCss(doc) {
@@ -566,7 +564,10 @@
   function watchPawSkin() {
     if (!window.MutationObserver) return;
     try {
-      var moSkin = new MutationObserver(function () { applyPawClip(); });
+      moSkin = new MutationObserver(function () {
+        applyPawClip();
+        if (surfaceReady) syncDiscSurface({ animate: false });
+      });
       if (doc.documentElement) moSkin.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-skin', 'class', 'style'] });
       if (host && host !== doc.documentElement) moSkin.observe(host, { attributes: true, attributeFilter: ['style', 'class', 'data-skin'] });
     } catch (e) {}
@@ -658,11 +659,19 @@
     metrics.seam = panelTopLine(hr, scale);
     metrics.w = localW;
     setVars();
+    var tierChanged = applyDiscSize();
     applyPawClip();
-    if (insertTl || ejectTl) applyClaws();
+    if (insertTl || ejectTl || swapTl) applyClaws();
     else if (mode === 'run' || mode === 'pause') lockY(runY());
     else lockY(prepY());
     liftStage();
+    if (tierChanged && surfaceReady) syncDiscSurface({ animate: false });
+  }
+  function applyDiscSize() {
+    var tier = metrics.d >= 260 ? 'lg' : (metrics.d >= 180 ? 'md' : 'sm');
+    var prev = root.getAttribute('data-disc-size');
+    if (prev !== tier) root.setAttribute('data-disc-size', tier);
+    return prev !== tier;
   }
   function tierFor(w) {
     for (var i = 0; i < PAW_ORDER.length; i++) {
@@ -759,9 +768,49 @@
   function killTl() {
     if (insertTl) { insertTl.kill(); insertTl = null; }
     if (ejectTl) { ejectTl.kill(); ejectTl = null; }
+    if (swapTl) { swapTl.kill(); swapTl = null; }
+  }
+  function killSpinReset() {
+    if (!spinResetTween) return;
+    var tween = spinResetTween;
+    spinResetTween = null;
+    try { tween.kill(); } catch (e) {}
+  }
+  function spinResetToZero(dur) {
+    killSpinReset();
+    if (gs && spinTween) {
+      try { gs.killTweensOf(spinTween); } catch (e) {}
+      try { spinTween.kill(); } catch (e2) {}
+    }
+    spinTween = null;
+    spinScale = 0;
+    if (!gs) {
+      spin.style.transform = 'rotate(0deg)';
+      return;
+    }
+    var curRot = Number(gs.getProperty(spin, 'rotation'));
+    if (!isFinite(curRot)) curRot = 0;
+    var norm = ((curRot % 360) + 360) % 360;
+    var delta = norm > 180 ? norm - 360 : norm;
+    if (reduced || Math.abs(delta) < 0.5 || !(dur > 0)) {
+      gs.set(spin, { rotation: 0 });
+      return;
+    }
+    var tween = gs.to(spin, {
+      rotation: curRot - delta,
+      duration: dur,
+      ease: 'power2.out',
+      overwrite: true,
+      onComplete: function () {
+        if (spinResetTween === tween) spinResetTween = null;
+        gs.set(spin, { rotation: 0 });
+      }
+    });
+    spinResetTween = tween;
   }
   function spinStart(dur) {
     if (!gs) return;
+    killSpinReset();
     if (!spinTween) {
       spinTween = gs.to(spin, {
         rotation: '+=360',
@@ -866,6 +915,7 @@
       lockY(y0);
       clawT.L = 0.28; clawT.R = 0.28;
       applyClaws();
+      spinResetToZero(0);
       return;
     }
     var tl = gs.timeline({
@@ -873,7 +923,7 @@
       onComplete: function () { ejectTl = null; }
     });
     ejectTl = tl;
-    tl.call(function () { spinBrake(DUR.ejectBrake); }, null, 0);
+    tl.call(function () { spinBrake(DUR.ejectBrake, function () { spinResetToZero(DUR.eject - DUR.ejectBrake); }); }, null, 0);
     tweenClaw('L', 0.28, 0.42, 'power2.inOut', tl, 0.06);
     tweenClaw('R', 0.28, 0.42, 'power2.inOut', tl, 0.06);
     tl.to(move, {
@@ -1174,6 +1224,7 @@
   }
 
   function applyMode(next, prev) {
+    modeChanging = true;
     mode = next;
     root.setAttribute('data-mode', next);
     updateStaticBar();
@@ -1181,6 +1232,7 @@
     else if (next === 'run') playInsert();
     else if (next === 'pause') playPause(false);
     else playEject();
+    modeChanging = false;
   }
 
   measure();
@@ -1199,11 +1251,315 @@
   mo.observe(dash, { attributes: true, attributeFilter: ['data-mode'] });
 
   if (window.ResizeObserver) {
-    var ro = new ResizeObserver(function () { measure(); });
+    ro = new ResizeObserver(function () { measure(); });
     ro.observe(panel);
     ro.observe(host);
   } else {
     window.addEventListener('resize', measure);
+  }
+
+  surfaceReady = true;
+  wireOverlayDisc();
+  syncDiscSurface({ animate: false });
+  hasMountedOnce = true;
+  watchSessionText();
+  window.addEventListener('pagehide', cleanupDisc);
+
+  /* session 真源是 __czPracticeReady().content。空串也用它，不回落到盘面占位符。 */
+  function readSessionText() {
+    try {
+      var p = parentWin();
+      if (p && typeof p.__czPracticeReady === 'function') {
+        var ready = p.__czPracticeReady();
+        if (ready && ready.content != null) return String(ready.content);
+        return '';
+      }
+    } catch (eReady) {}
+    var elSession = document.getElementById('dashSessionText');
+    if (!elSession) return '';
+    if (elSession.getAttribute('data-empty') === '1') return '';
+    var raw = String(elSession.textContent || '').replace(/^\s+|\s+$/g, '');
+    if (raw === '--' || raw === '—' || raw === '–') return '';
+    return raw;
+  }
+  function readCategoriesMap() {
+    try {
+      var p = parentWin();
+      if (p && p.ITEM_CATEGORIES) return p.ITEM_CATEGORIES;
+    } catch (eCat) {}
+    return null;
+  }
+  function buildSurfaceState(tier) {
+    var skin = '';
+    try {
+      if (doc.documentElement) skin = doc.documentElement.getAttribute('data-skin') || '';
+    } catch (eSkin) {}
+    var cur = getCur();
+    var session = readSessionText();
+    var map = readCategoriesMap();
+    var spec = null;
+    if (window.__dshDiscSurface && typeof window.__dshDiscSurface.resolve === 'function') {
+      spec = window.__dshDiscSurface.resolve(cur, session, map);
+    }
+    return {
+      skin: skin,
+      cur: cur,
+      session: session,
+      sizeTier: tier || 'lg',
+      categoriesMap: map,
+      spec: spec
+    };
+  }
+  function paintHandles(slotState) {
+    var api = window.__dshDiscSurface;
+    if (!api || !slotState) return;
+    if (slotHandle) api.update(slotHandle, slotState);
+    var big = {
+      skin: slotState.skin,
+      cur: slotState.cur,
+      session: slotState.session,
+      sizeTier: 'lg',
+      categoriesMap: slotState.categoriesMap,
+      spec: slotState.spec
+    };
+    if (ovHandle) api.update(ovHandle, big);
+    if (zoomHandle) api.update(zoomHandle, big);
+  }
+  function syncDiscSurface(opts) {
+    if (!surfaceReady || !slotHandle || !window.__dshDiscSurface) return;
+    var api = window.__dshDiscSurface;
+    var tier = root.getAttribute('data-disc-size') || 'lg';
+    var slotState = buildSurfaceState(tier);
+    var next = api.artKey(slotState);
+    if (swapTl && swapPendingKey === next) return;
+    var wantAnim = !opts || opts.animate !== false;
+    var prev = slotHandle.artKey;
+    var animate = !!(wantAnim && !modeChanging && mode === 'prep' && !reduced && hasMountedOnce && prev && prev !== next);
+    if (animate) {
+      swapPendingKey = next;
+      playSwapDisc(slotState);
+      return;
+    }
+    swapPendingKey = '';
+    paintHandles(slotState);
+  }
+  function playSwapDisc(state) {
+    function paint() {
+      paintHandles(state);
+      spinResetToZero(0);
+    }
+    if (!gs || reduced) {
+      paint();
+      return;
+    }
+    killTl();
+    var y0 = prepY();
+    var tl = gs.timeline({
+      onComplete: function () {
+        if (swapTl === tl) swapTl = null;
+      }
+    });
+    swapTl = tl;
+    tl.to(move, {
+      x: 0, y: y0 + 22, scale: 1, duration: 0.11, ease: 'power2.in',
+      onUpdate: function () {
+        discY = Number(gs.getProperty(move, 'y')) || 0;
+        applyClaws();
+      }
+    }, 0);
+    tl.call(paint, null, 0.11);
+    tl.to(move, {
+      x: 0, y: y0, scale: 1, duration: 0.15, ease: 'power2.out',
+      onUpdate: function () {
+        discY = Number(gs.getProperty(move, 'y')) || 0;
+        applyClaws();
+      }
+    }, 0.11);
+  }
+  function bindOverlay(target, type, fn, capture) {
+    if (!target || !target.addEventListener) return;
+    target.addEventListener(type, fn, !!capture);
+    overlayCleanups.push(function () {
+      try { target.removeEventListener(type, fn, !!capture); } catch (eOff) {}
+    });
+  }
+  function restoreOverlayArt() {
+    var i;
+    if (ovArt && ovArt.classList) {
+      try { ovArt.classList.remove('is-disc-ready'); } catch (eCls) {}
+    }
+    for (i = 0; i < ovHiddenImgs.length; i++) {
+      try {
+        ovHiddenImgs[i].hidden = false;
+        if (ovHiddenImgs[i].removeAttribute) ovHiddenImgs[i].removeAttribute('hidden');
+      } catch (eImg) {}
+    }
+    ovHiddenImgs = [];
+    if (ovBtn && ovBtn.parentNode) ovBtn.parentNode.removeChild(ovBtn);
+    if (ovZoom && ovZoom.parentNode) ovZoom.parentNode.removeChild(ovZoom);
+    ovBtn = null;
+    ovZoom = null;
+    ovArt = null;
+    ovCaption = null;
+    ovClose = null;
+    ovHandle = null;
+    zoomHandle = null;
+    overlayWired = false;
+  }
+  function zoomCaptionText() {
+    var cur = getCur();
+    var name = cur && cur.name ? String(cur.name) : '未选择科目';
+    var session = readSessionText();
+    if (!session) return name;
+    return name + ' · ' + session;
+  }
+  function openOvZoom() {
+    if (!ovZoom) return;
+    syncDiscSurface({ animate: false });
+    ovZoom.hidden = false;
+    if (ovZoom.removeAttribute) ovZoom.removeAttribute('hidden');
+    ovZoom.setAttribute('aria-hidden', 'false');
+    if (ovZoom.classList) ovZoom.classList.add('is-open');
+    if (ovBtn) ovBtn.setAttribute('aria-expanded', 'true');
+    if (ovCaption) ovCaption.textContent = zoomCaptionText();
+    if (ovClose && ovClose.focus) {
+      try { ovClose.focus(); } catch (eFocus) {}
+    }
+  }
+  function closeOvZoom() {
+    if (!ovZoom || ovZoom.hidden) return;
+    ovZoom.hidden = true;
+    ovZoom.setAttribute('hidden', '');
+    ovZoom.setAttribute('aria-hidden', 'true');
+    if (ovZoom.classList) ovZoom.classList.remove('is-open');
+    if (ovBtn) {
+      ovBtn.setAttribute('aria-expanded', 'false');
+      if (ovBtn.focus) {
+        try { ovBtn.focus(); } catch (eBack) {}
+      }
+    }
+  }
+  function onOvKey(ev) {
+    if (!ovZoom || ovZoom.hidden) return;
+    var key = ev && (ev.key || ev.keyCode);
+    if (key !== 'Escape' && key !== 'Esc' && key !== 27) return;
+    closeOvZoom();
+    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    if (ev.preventDefault) ev.preventDefault();
+  }
+  function wireOverlayDisc() {
+    if (overlayWired) return;
+    if (!window.__dshDiscSurface || typeof window.__dshDiscSurface.create !== 'function') return;
+    var overlay = doc.getElementById('czCardOverlay');
+    if (!overlay || !overlay.querySelector) return;
+    var art = overlay.querySelector('.cz-popup-art');
+    if (!art) return;
+    try {
+      ovArt = art;
+      if (art.classList) art.classList.add('is-disc-ready');
+      var imgs = art.getElementsByTagName ? art.getElementsByTagName('img') : [];
+      var i;
+      ovHiddenImgs = [];
+      for (i = 0; i < imgs.length; i++) {
+        imgs[i].hidden = true;
+        imgs[i].setAttribute('hidden', '');
+        ovHiddenImgs.push(imgs[i]);
+      }
+      ovBtn = el(doc, 'button', 'dsh-ov-disc-btn');
+      ovBtn.type = 'button';
+      ovBtn.setAttribute('aria-expanded', 'false');
+      ovBtn.setAttribute('aria-label', '放大查看完整光盘封面');
+      var stage = el(doc, 'span', 'dsh-ov-disc-stage dsh-ov-disc-scope');
+      ovHandle = window.__dshDiscSurface.create(doc, { uid: 'ov', variant: 'overlay' });
+      ovHandle.mount = stage;
+      stage.appendChild(ovHandle.edge);
+      stage.appendChild(ovHandle.spin);
+      stage.appendChild(ovHandle.spec);
+      ovBtn.appendChild(stage);
+      art.appendChild(ovBtn);
+
+      ovZoom = el(doc, 'div', 'dsh-ov-zoom');
+      ovZoom.id = 'dshOvDiscZoom';
+      ovZoom.setAttribute('id', 'dshOvDiscZoom');
+      ovZoom.hidden = true;
+      ovZoom.setAttribute('hidden', '');
+      ovZoom.setAttribute('aria-hidden', 'true');
+      var scrim = el(doc, 'div', 'dsh-ov-zoom-scrim');
+      var card = el(doc, 'div', 'dsh-ov-zoom-card');
+      card.setAttribute('role', 'group');
+      card.setAttribute('aria-label', '完整光盘封面赏析');
+      var zoomDisc = el(doc, 'div', 'dsh-ov-zoom-disc dsh-ov-disc-scope');
+      zoomHandle = window.__dshDiscSurface.create(doc, { uid: 'zoom', variant: 'zoom' });
+      zoomHandle.mount = zoomDisc;
+      zoomDisc.appendChild(zoomHandle.edge);
+      zoomDisc.appendChild(zoomHandle.spin);
+      zoomDisc.appendChild(zoomHandle.spec);
+      ovCaption = el(doc, 'p', 'dsh-ov-zoom-caption');
+      ovCaption.id = 'dshOvZoomCaption';
+      ovCaption.setAttribute('id', 'dshOvZoomCaption');
+      ovClose = el(doc, 'button', 'dsh-ov-zoom-close');
+      ovClose.type = 'button';
+      ovClose.setAttribute('aria-label', '收起大图');
+      ovClose.textContent = '收起';
+      card.appendChild(zoomDisc);
+      card.appendChild(ovCaption);
+      card.appendChild(ovClose);
+      ovZoom.appendChild(scrim);
+      ovZoom.appendChild(card);
+      overlay.appendChild(ovZoom);
+
+      bindOverlay(ovBtn, 'click', function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        openOvZoom();
+      }, false);
+      bindOverlay(ovClose, 'click', function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        closeOvZoom();
+      }, false);
+      bindOverlay(scrim, 'click', function () { closeOvZoom(); }, false);
+      bindOverlay(doc, 'keydown', onOvKey, true);
+      overlayWired = true;
+    } catch (eWire) {
+      restoreOverlayArt();
+    }
+  }
+  function watchSessionText() {
+    if (moSession || !window.MutationObserver) return;
+    var elSession = document.getElementById('dashSessionText');
+    if (!elSession) return;
+    moSession = new MutationObserver(function () {
+      syncDiscSurface({ animate: true });
+    });
+    moSession.observe(elSession, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-empty']
+    });
+  }
+  function cleanupDisc() {
+    try { if (moSkin) { moSkin.disconnect(); moSkin = null; } } catch (e1) {}
+    try { if (moSession) { moSession.disconnect(); moSession = null; } } catch (e2) {}
+    try { if (stageMO) { stageMO.disconnect(); stageMO = null; } } catch (e3) {}
+    try { if (mo) { mo.disconnect(); mo = null; } } catch (e4) {}
+    try { if (ro) { ro.disconnect(); ro = null; } } catch (e5) {}
+    try { window.removeEventListener('resize', measure); } catch (e6) {}
+    if (pollTimer) { window.clearInterval(pollTimer); pollTimer = 0; }
+    try { stopSparks(); } catch (e7) {}
+    try { killTl(); } catch (e8) {}
+    try { killSpinReset(); } catch (e9) {}
+    var fns = overlayCleanups.splice(0, overlayCleanups.length);
+    var i;
+    for (i = 0; i < fns.length; i++) {
+      try { fns[i](); } catch (e10) {}
+    }
+    restoreOverlayArt();
+    try { window.removeEventListener('pagehide', cleanupDisc); } catch (e11) {}
+  }
+  function refreshSurface() {
+    try { wireOverlayDisc(); } catch (eRefresh) {}
+    syncDiscSurface({ animate: true });
   }
 
   function setSlot(name) {
@@ -1221,6 +1577,7 @@
     slot: function () { return slotCur; },
     setSlot: setSlot,
     paw: function () { return { root: PAW.root, discTip: PAW.discTip, thumbTip: PAW.thumbTip, aspect: PAW.aspect }; },
-    metrics: function () { return { d: metrics.d, seam: metrics.seam, w: metrics.w, discY: discY }; }
+    metrics: function () { return { d: metrics.d, seam: metrics.seam, w: metrics.w, discY: discY }; },
+    refreshSurface: refreshSurface
   };
 })();

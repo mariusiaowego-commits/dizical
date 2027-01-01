@@ -487,7 +487,7 @@ def test_version_regex_matches_deploy_packager():
 
 
 def test_asset_cache_version_follows_dsh_version(client):
-    """23 处 practice-dsh 静态资源的 ?v= 必须跟 DSH_VERSION 走。
+    """24 处 practice-dsh 静态资源的 ?v= 必须跟 DSH_VERSION 走。
 
     早先写死 `?v=315`，资源文件改了它也不变 —— 浏览器启发式缓存下会看到旧样式。
     引用数写成常量而不是从模板现数：现数的话，删掉一处引用期望值也跟着降，
@@ -501,8 +501,9 @@ def test_asset_cache_version_follows_dsh_version(client):
     assert "?v=315" not in html
     # 261215：5 处 GSAP 统一挪到 /static/vendor/，本目录资源从 28 处降到 23 处。
     # 261216 A10 去掉封面后删掉 3 处 practice-hero-ticket 引用，现为 20 处。
-    # 261224 A 卡光盘层加 disc-slot.css / disc-slot.js，两处都带 ?v=，现为 22 处。
-    assert len(asset_urls) == 22, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
+    # 261224 A 卡光盘层加 disc-slot.css / disc-slot.js，两处都带 ?v=，当时 22 处。
+    # 261231 CD 贴皮在 tpl-A 加 disc-manifest.js / disc-surface.js，两处都带 ?v=，现为 24 处。
+    assert len(asset_urls) == 24, "增删资源引用时同步改这个数（并确认新引用带 ?v=）"
     assert [u for u in asset_urls if not u.endswith(f"?v={ver}")] == []
     asset_versions = re.findall(r"\?v=([A-Za-z0-9._%-]+)", "\n".join(asset_urls))
     assert set(asset_versions) == {ver}

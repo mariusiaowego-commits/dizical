@@ -8585,6 +8585,7 @@ function syncRunRailCard() {
   set('czPopupRequirement', req);
   const reqEl = cd.getElementById('czPopupRequirement');
   if (reqEl) { reqEl.title = req; }
+  try { aFrame?.contentWindow?.__dshDisc?.refreshSurface?.(); } catch (eSurf) {}
 }
 
 function openCardOverlay() {
@@ -14936,6 +14937,8 @@ window.addEventListener('message', function (ev) {
 })();
 </script>
 <script>window.__DSH_ASSET_V = "{{ dsh_v }}";</script>
+<script src="/static/practice-dsh-assets/disc/disc-manifest.js?v={{ dsh_v }}"></script>
+<script src="/static/practice-dsh-assets/disc/disc-surface.js?v={{ dsh_v }}"></script>
 <script src="/static/practice-dsh-assets/disc/disc-slot.js?v={{ dsh_v }}"></script>
 </body>
 </html>
@@ -23933,7 +23936,7 @@ window.addEventListener('message', function (ev) {
   var STORE_KEY = 'canvas01_state';
   /* 练习助手构建版本：发版只改这一处。顶栏角标读它，
      完整分支 / 提交 / 构建时间来自部署时生成的 /static/build-info.json。 */
-  var DSH_VERSION = 'v3.78';
+  var DSH_VERSION = 'v3.79';
   var DSH_BUILD = null;
   var NARROW = 820;                                     /* 画布/轨的分档断点：iPad 横屏展开仍保持横排 */
 
